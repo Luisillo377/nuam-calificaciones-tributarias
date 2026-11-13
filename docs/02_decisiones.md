@@ -62,6 +62,28 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Medido en:** `02_diseno/pruebas/prueba_rendimiento_csv.html` y `02_diseno/sql/08_pruebas_rendimiento.sql`.
 
+### D8: el esquema EV2 pasa a Supabase en la nube, con endurecimiento · Decidida (13-nov-2026; RNF-01, RNF-04, RNF-05)
+**Contexto:** el SQL del EV2 (`02_diseno/sql/01`, `02`, `03`, `05`) se probó en un PostgreSQL local con un stub de `auth`. El equipo decidió no usar Supabase local: todo vive en un único proyecto compartido en la nube (`nuam-calificaciones-tributarias`).
+
+**Decisión:**
+- Los scripts se copian sin cambios de lógica a `supabase/migrations/`. Los catálogos (mercado AC y columnas SII 8–37) van en una migración porque también los necesita producción. Corredoras, usuarios y calificaciones de prueba van en `supabase/seed.sql`, que enlaza los usuarios creados en el dashboard por correo y no guarda contraseñas.
+- Ajustes obligados por Supabase real: se quita `ALTER TABLE storage.objects ENABLE RLS` (ya viene activa) y se crea el bucket privado `cargas-csv`.
+- Endurecimiento según los advisors de Supabase (`..._endurecimiento_advisors.sql`):
+  - Ningún rol de la API (`anon`, `authenticated`) puede llamar funciones internas o de trigger; solo se conceden las funciones de rol y `calcular_factores` / `ingresar_por_montos` a `authenticated`. Los triggers siguen funcionando porque Postgres no revisa EXECUTE al dispararlos.
+  - `search_path` fijo en todas las funciones.
+  - La política `fact_write` (FOR ALL) se separa en INSERT, UPDATE y DELETE con el mismo predicado. **La matriz RLS (Figura 4) no cambia**: solo deja de evaluarse dos veces en cada SELECT.
+  - Índices en las claves foráneas que usan las pantallas y las políticas.
+- Advertencia aceptada: las funciones de rol (`es_admin`, `mi_corredor`, …) son ejecutables por `authenticated` porque las necesitan las políticas RLS; solo devuelven datos del propio usuario.
+
+**Verificado en:** `supabase/pruebas/pruebas_nube.sql` (`npm run db:test`), que porta P1–P8 y S0–S7 al proyecto real: 38 de 38 pruebas OK, auto-revertidas.
+
+**Qué la cambiaría:** si el esquema crece, mover las funciones de rol a un esquema no expuesto por la API.
+
+### D9: la clave publicable va en el repositorio · Decidida (13-nov-2026; RNF-06)
+**Decisión:** `app/.env.example` trae la URL y la clave **publicable** del proyecto para que cada integrante clone y conecte sin pasos manuales. Es pública por diseño (va en el navegador) y la seguridad la da la RLS. La secret key / `service_role`, la contraseña de la base y las contraseñas de los usuarios de prueba **nunca** van al repositorio; la app se niega a arrancar si detecta una clave secreta.
+
+**Qué la cambiaría:** que el repositorio se vuelva público (no por seguridad de los datos, sino para no exponer el cupo gratuito del proyecto).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

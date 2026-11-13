@@ -1,58 +1,230 @@
 # Mantenedor de Calificaciones Tributarias · nuam
 
-Proyecto Integrado TIHV43 (INACAP). React + TypeScript (Vite) en `app/` y Supabase en la nube (Postgres, Auth, RLS, Storage).
+Proyecto Integrado TIHV43 (INACAP). Sistema web para que cada corredor mantenga sus calificaciones tributarias (factores 8 a 37) con reglas de cálculo únicas, aislamiento por corredor y bitácora de cambios.
 
-La fuente de verdad del alcance es `Informe_Diagnostico_nuam_ready_v2.pdf`. El diseño (EV2) está en `docs/02_diseno/`.
+- **Frontend:** React 19 + TypeScript (Vite), en `app/`.
+- **Backend:** Supabase en la nube (Postgres, Auth, RLS, Storage). No hay servidor propio ni base local.
+- **Fuente de verdad del alcance:** `Informe_Diagnostico_nuam_ready_v2.pdf`. El diseño (EV2) está en `docs/02_diseno/`.
+
+Todo el equipo trabaja contra **un solo proyecto Supabase compartido**: `nuam-calificaciones-tributarias` (ref `cyyrrhjvzhzykuvetfqg`).
+
+---
+
+## Paso a paso para empezar
+
+Hay dos niveles. Para programar pantallas basta con la **Parte A**. La **Parte B** solo hace falta para cambiar la base de datos (migraciones, pruebas SQL, tipos).
+
+### Parte A · Correr la app (todos)
+
+**1. Requisitos:** [Node.js 22 o superior](https://nodejs.org) y Git. Comprueba las versiones:
+
+```bash
+node --version
+```
+
+**2. Clonar el repositorio** (es privado: pide que te agreguen como colaborador en GitHub).
+
+```bash
+git clone https://github.com/Luisillo377/nuam-calificaciones-tributarias.git
+```
+
+```bash
+cd nuam-calificaciones-tributarias
+```
+
+> Recomendación: clónalo **fuera de OneDrive, Dropbox o Google Drive** (por ejemplo en `C:\dev\`). Esas carpetas sincronizan `node_modules` y `.git` y pueden corromperlos.
+
+**3. Instalar dependencias** (una sola vez, desde la raíz del repo):
+
+```bash
+npm install
+```
+
+**4. Crear tu archivo de configuración** copiando la plantilla. Ya trae la URL y la clave publicable del proyecto, no hay que editar nada:
+
+```bash
+cp app/.env.example app/.env.local
+```
+
+En PowerShell de Windows, si `cp` falla:
+
+```powershell
+Copy-Item app/.env.example app/.env.local
+```
+
+**5. Levantar la app:**
+
+```bash
+npm run dev
+```
+
+Abre <http://localhost:5173>. Debe decir **"Conectado · Auth v…"**. Si dice otra cosa, revisa [Problemas comunes](#problemas-comunes).
+
+**6. Usuarios de prueba.** Ya existen en el proyecto (datos ficticios). Las contraseñas **no están en el repositorio**: pídelas al equipo por un canal privado.
+
+| Correo | Rol | Corredora | Notas |
+|---|---|---|---|
+| `maria.perez@corredorax.cl` | Analista | Corredora X | |
+| `andres.soto@corredoray.cl` | Analista | Corredora Y | Sirve para probar que Y no ve los datos de X |
+| `jorge.silva@nuam.example` | Auditor | — | Ve todo, no modifica nada |
+| `paula.diaz@nuam.example` | Administradora | — | Necesita segundo factor (TOTP) para actuar como admin |
+
+### Parte B · Trabajar con la base de datos (quien haga migraciones o pruebas SQL)
+
+**1. Ser miembro de la organización en Supabase.** El dueño del proyecto te invita en supabase.com → *Organization settings → Team → Invite*, con rol **Developer**. Acepta la invitación desde tu correo.
+
+**2. Iniciar sesión en la CLI de Supabase** (abre el navegador; se hace una vez por computador):
+
+```bash
+npx supabase login
+```
+
+**3. Vincular tu copia del repo con el proyecto** (una vez por clon):
+
+```bash
+npm run db:link
+```
+
+**4. Comprobar que todo funciona:** lista las migraciones aplicadas en la nube. Deben aparecer las mismas que hay en `supabase/migrations/`.
+
+```bash
+npm run db:migrations
+```
+
+No necesitas la contraseña de la base: la CLI usa tu sesión.
+
+**Opcional · MCP de Supabase para Claude Code.** El repo ya trae `.mcp.json`. Abre `claude` en la carpeta del proyecto, acepta el servidor `supabase`, escribe `/mcp` → `supabase` → *Authenticate* y autoriza con tu cuenta.
+
+---
+
+## Comandos
+
+Todos se ejecutan desde la **raíz** del repositorio.
+
+### App
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Levanta la app en <http://localhost:5173> |
+| `npm run lint` | Revisa el código con oxlint |
+| `npm run typecheck` | Revisa los tipos de TypeScript |
+| `npm test` | Corre las pruebas del frontend (Vitest) |
+| `npm run build` | Genera la versión de producción en `app/dist` |
+
+Antes de subir cambios, corre los cuatro:
+
+```bash
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+### Base de datos (requiere la Parte B)
+
+| Comando | Qué hace | ¿Cambia la nube? |
+|---|---|---|
+| `npm run db:migrations` | Lista las migraciones locales y las aplicadas en la nube | No |
+| `npm run db:test` | Corre 38 pruebas de cálculo, integridad y RLS en la nube | No (se revierten solas) |
+| `npm run db:types` | Regenera `app/src/lib/database.types.ts` desde el esquema real | No |
+| `npm run db:push` | Aplica las migraciones nuevas | **Sí** (pide confirmación) |
+| `npm run db:seed` | Aplica migraciones + datos de prueba (`seed.sql`) | **Sí** (pide confirmación) |
+
+**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 38 de 38 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
+
+---
+
+## Cómo cambiar la base de datos
+
+La nube es compartida: un cambio mal hecho afecta a todo el equipo. Sigue siempre este orden:
+
+1. **Crea la migración** con la CLI (nunca inventes el nombre del archivo):
+
+   ```bash
+   npx supabase migration new nombre_descriptivo
+   ```
+
+2. Escribe el SQL en el archivo que se creó en `supabase/migrations/`. **No edites migraciones que ya están aplicadas**: crea una nueva.
+3. Si tocas tablas, funciones o políticas, toda tabla nueva lleva `ENABLE ROW LEVEL SECURITY` y sus políticas, y las políticas usan `(SELECT f())`.
+4. Revisa qué se aplicaría, sin cambiar nada:
+
+   ```bash
+   npx supabase db push --remote --dry-run
+   ```
+
+5. Avisa al equipo y aplica:
+
+   ```bash
+   npm run db:push
+   ```
+
+6. Verifica y regenera los tipos:
+
+   ```bash
+   npm run db:test
+   ```
+
+   ```bash
+   npm run db:types
+   ```
+
+7. Sube la migración, los tipos y las pruebas en el mismo commit o PR.
+
+---
+
+## Qué va y qué no va en el repositorio
+
+| Va en el repo | **Nunca** va en el repo |
+|---|---|
+| URL del proyecto y clave **publicable** (`sb_publishable_…`) en `app/.env.example` | **Secret key / `service_role`**: salta toda la seguridad RLS |
+| Migraciones, seed con datos ficticios, pruebas | Contraseña de la base de datos |
+| `.mcp.json` (solo tiene el ref del proyecto) | Contraseñas de los usuarios de prueba |
+| | Datos reales de inversionistas |
+
+La clave publicable es pública por diseño (va en el navegador); los datos los protege la RLS de la base. La app se niega a arrancar si alguien pega la `service_role` en `.env.local`.
+
+---
 
 ## Estructura
 
 | Carpeta | Contenido |
 |---|---|
 | `app/` | Frontend React + TypeScript |
-| `supabase/migrations/` | Esquema, lógica y RLS (portados de `docs/02_diseno/sql/` 01, 02, 03 y 05) |
-| `supabase/seed.sql` | Datos ficticios para el proyecto del equipo (no producción) |
-| `docs/` | Diagnóstico, diseño EV2, diagramas y pruebas SQL |
+| `app/src/lib/supabase.ts` | Cliente único de Supabase, tipado con el esquema |
+| `app/src/lib/database.types.ts` | Tipos generados con `npm run db:types` (no editar a mano) |
+| `supabase/migrations/` | Esquema, lógica de cálculo, bitácora y RLS, en orden de aplicación |
+| `supabase/seed.sql` | Datos ficticios: corredoras X e Y, roles de los 4 usuarios y 4 calificaciones oficiales |
+| `supabase/pruebas/pruebas_nube.sql` | Las 38 pruebas de `npm run db:test` |
+| `supabase/config.toml` | Configuración de la CLI. **No** controla el Auth de la nube (eso se ajusta en el dashboard) |
+| `docs/` | Diagnóstico, diseño EV2, diagramas, SQL original y registro de decisiones (`docs/02_decisiones.md`) |
 
-## Puesta en marcha
+---
 
-Requisitos: Node 22+.
+## Problemas comunes
 
-```bash
-npm install
-```
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| La app dice *"Falta VITE_SUPABASE_URL…"* | No existe `app/.env.local` | Paso A.4 |
+| La app dice *"No se pudo contactar al proyecto"* | El proyecto se pausó: el plan gratuito lo pausa tras **una semana sin uso** | El dueño lo reactiva en supabase.com → proyecto → *Restore* |
+| `npm run db:*` dice *"Access token not provided"* | No iniciaste sesión en la CLI | Paso B.2 |
+| `npm run db:*` dice *"Cannot find project ref"* | Tu clon no está vinculado | Paso B.3 |
+| La CLI dice *"You do not have permission"* | No eres miembro de la organización | Paso B.1 |
+| Un usuario no puede iniciar sesión: *WeakPasswordError* | Su contraseña no cumple la política (mín. 10, mayúscula, minúscula y número) | El dueño recrea el usuario en *Authentication → Users* |
+| El usuario inicia sesión pero no ve ningún dato | No tiene fila en `usuarios` (sin rol) o está inactivo | Revisar `seed.sql` / administración de cuentas |
+| `npm run dev` dice que el puerto 5173 está ocupado | Ya hay otra instancia corriendo | Cierra la otra terminal; el puerto es fijo porque Auth lo usa para redirecciones |
 
-Copia `app/.env.example` como `app/.env.local` y pega la **clave publicable** del proyecto (Dashboard → Project Settings → API Keys). Nunca la secret / service_role.
+---
 
-```bash
-npm run dev
-```
+## Configuración de Auth en la nube (solo el dueño del proyecto)
 
-## Base de datos (Supabase en la nube)
+Esto es lo que debe quedar configurado (se documenta por si hay que revisarlo o rehacerlo). Todo en supabase.com → *Authentication*:
 
-Una vez por equipo: iniciar sesión en la CLI y vincular el proyecto.
+- **Sign In / Providers:** registro libre desactivado (*Allow new users to sign up* = off). Las cuentas las crea el administrador (RF-16).
+- **Sign In / Providers → Email:** contraseña mínima de 10 caracteres, con minúsculas, mayúsculas y números.
+- **Multi-Factor:** TOTP habilitado (el rol administrador exige segundo factor, RNF-01).
+- **URL Configuration:** *Site URL* `http://localhost:5173` mientras no haya hosting.
 
-```bash
-npx supabase login
-```
+Para crear un usuario de prueba nuevo: *Authentication → Users → Add user → Create new user*, con **Auto Confirm User**, y luego darle rol y corredora en la tabla `usuarios`.
 
-```bash
-npm run db:link
-```
+---
 
-| Script | Qué hace |
-|---|---|
-| `npm run db:migrations` | Lista las migraciones aplicadas en la nube |
-| `npm run db:push` | Aplica las migraciones nuevas (pide confirmación) |
-| `npm run db:seed` | Aplica migraciones + `seed.sql` (crear antes los 4 usuarios de prueba en Auth) |
-| `npm run db:types` | Genera los tipos TypeScript del esquema |
-| `npm run db:test` | Corre 38 pruebas de cálculo, integridad y RLS en la nube; se revierten solas y no dejan datos. Termina con un error `REPORTE N de N pruebas OK`: ese error es intencional y es lo que revierte todo |
+## Calidad continua
 
-`supabase/config.toml` solo describe el entorno local de la CLI. La configuración de Auth del proyecto en la nube (registro deshabilitado, TOTP, política de contraseñas) se ajusta en el dashboard.
-
-## Calidad
-
-```bash
-npm run lint && npm run typecheck && npm test && npm run build
-```
-
-GitHub Actions corre lo mismo en cada push y PR.
+GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: auditoría de dependencias, lint, typecheck, pruebas y build. Un PR con el CI en rojo no se integra.

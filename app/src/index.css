@@ -1,0 +1,141 @@
+:root {
+  --fondo: #f5f5f7;
+  --superficie: #ffffff;
+  --texto: #1d1d1f;
+  --texto-suave: #6e6e73;
+  --borde: rgba(0, 0, 0, 0.08);
+  --ok: #1f8a4c;
+  --error: #c4302b;
+  --pendiente: #a1a1a6;
+
+  color-scheme: light dark;
+  font: 100%/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #000000;
+    --superficie: #1c1c1e;
+    --texto: #f5f5f7;
+    --texto-suave: #a1a1a6;
+    --borde: rgba(255, 255, 255, 0.1);
+    --ok: #30d158;
+    --error: #ff453a;
+    --pendiente: #636366;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--fondo);
+}
+
+.pantalla {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+.tarjeta {
+  width: min(100%, 32rem);
+  padding: 2rem;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--texto-suave);
+}
+
+.titulo {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.texto {
+  margin: 0.75rem 0 0;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.estado {
+  margin: 1.5rem 0 0;
+  border-top: 1px solid var(--borde);
+}
+
+.fila {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.fila dt {
+  color: var(--texto-suave);
+  font-size: 0.9375rem;
+}
+
+.fila dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.punto {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: var(--pendiente);
+  transition: background-color 200ms ease;
+}
+
+.estado[data-estado='ok'] .punto {
+  background: var(--ok);
+}
+
+.estado[data-estado='error'] .punto {
+  background: var(--error);
+}
+
+@media (max-width: 30rem) {
+  .tarjeta {
+    padding: 1.5rem;
+  }
+
+  .fila {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}

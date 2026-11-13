@@ -12,6 +12,15 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const claveRef = useRef<HTMLInputElement>(null)
 
+  // Si la sesión se cerró después de entrar (otra sesión abierta, sin rol, inactiva…),
+  // la contraseña no debe quedar escrita en el campo. Se ajusta durante el render
+  // cuando cambia el aviso (patrón recomendado por React en vez de un efecto).
+  const [avisoVisto, setAvisoVisto] = useState(avisoLogin)
+  if (avisoLogin !== avisoVisto) {
+    setAvisoVisto(avisoLogin)
+    if (avisoLogin) setClave('')
+  }
+
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (enviando) return

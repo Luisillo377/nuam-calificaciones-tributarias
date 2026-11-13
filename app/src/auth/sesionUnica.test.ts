@@ -62,6 +62,13 @@ describe('D12 · sesión única e inactividad', () => {
     expect(m).toMatch(/30 minutos sin actividad/)
     expect(mensajeOtraSesion(null, null)).toMatch(/en otro navegador\./)
   })
+
+  it('la hora va en 24 horas y sin doble punto (hallazgo de la prueba manual)', () => {
+    const m = mensajeOtraSesion('Chrome en Windows', '2026-11-13T22:44:00Z')
+    expect(m).not.toMatch(/p\.\s?m\.|a\.\s?m\./i)
+    expect(m).not.toMatch(/\.\./)
+    expect(m).toMatch(/desde las ([01]\d|2[0-3]):[0-5]\d\./)
+  })
 })
 
 describe('D12 · varias pestañas del mismo navegador', () => {

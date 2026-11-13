@@ -87,7 +87,7 @@ export function mensajeOtraSesion(navegador: string | null, desde: string | null
   const fecha = desde ? new Date(desde) : null
   const cuando =
     fecha && !Number.isNaN(fecha.getTime())
-      ? ` desde las ${fecha.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`
+      ? ` desde las ${fecha.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
       : ''
   return (
     `Ya tienes una sesión abierta ${donde}${cuando}. Por seguridad solo se permite una sesión a la vez: ` +

@@ -33,7 +33,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | **RF-01** Un usuario sin rol no entra | `estado.ts` → `sin_acceso/sin_rol`; `AuthProvider` cierra la sesión | `estado.test.ts` «RF-01: usuario autenticado sin fila…» · BD: RLS sin rol = 0 filas (S6) | ✅ |
 | **RF-01** El administrador no entra sin segundo factor | `estado.ts` → `mfa_enrolar` / `mfa_verificar` · `VerificacionPage` · BD: `es_admin()` exige `aal2` | `estado.test.ts` (3 casos RNF-01) · BD S4 (sin MFA rechazado) y S5 (con MFA permitido) | ✅ |
 | **RF-02** Cerrar sesión e invalidar el token | `AuthProvider.cerrarSesion` → `signOut({scope:'local'})` · BD: `sesion_vigente()` en `mi_rol()`/`mi_corredor()`/`usuarios_select` | BD S8 (×4) · **Manual con token real de María**: antes del logout 4 filas; después, 0 filas y la inserción devuelve **403** | ✅ |
-| **D12** Una sola sesión a la vez | BD `registrar_actividad()` + `sesion_vigente()` · `estado.ts` → `sin_acceso/otra_sesion` · aviso con navegador y hora | BD U1, U2, U4, U5 · `estado.test.ts` · `sesionUnica.test.ts` | ✅ ensayo · ⏳ prueba manual con dos navegadores (P-5) |
+| **D12** Una sola sesión a la vez | BD `registrar_actividad()` + `sesion_vigente()` · `estado.ts` → `sin_acceso/otra_sesion` · aviso con navegador y hora | BD U1, U2, U4, U5 · `estado.test.ts` · `sesionUnica.test.ts` · **Manual (13-nov, 19:4x hora Chile)**: Jorge abierto en el navegador de pruebas; al entrar como Jorge desde Chrome apareció el aviso y en la base quedó una sola sesión (la original) | ✅ |
 | **D12** Cierre tras 30 min sin actividad | BD `limite_inactividad()` · `AuthProvider` (actividad real, latido ≤ 1/min, compartida entre pestañas) | BD U3, U6 · `sesionUnica.test.ts` (límite exacto, latido, pestañas) | ✅ |
 | **D12** La tabla de actividad no es accesible por la API | RLS activa sin políticas + `REVOKE` | BD U7 | ✅ |
 | **HU-01 esc. 1** El analista ve solo las calificaciones de su corredora | RLS `calif_select` · `CalificacionesPage` (conteos) | BD S1, S2 · **Manual con la sesión real de María**: 4 oficiales, 0 de otras corredoras, 0 bitácora, 1 usuario | ✅ |
@@ -50,7 +50,7 @@ Requisito → criterio → implementación → prueba → resultado.
 
 | Ámbito | Verificación | Resultado |
 |---|---|---|
-| Pruebas frontend | `npm test` | ✅ 47/47 |
+| Pruebas frontend | `npm test` | ✅ 48/48 |
 | Pruebas de base | Ensayo revertido antes de aplicar y `npm run db:test` después de aplicar | ✅ 55/55 en el ensayo (con D12) |
 | Tipos | `npm run db:types` tras aplicar, comparado con los tipos escritos antes | ✅ idénticos |
 | Advisors de Supabase | Seguridad tras aplicar D12 | ✅ solo R-1 y R-3 (aceptados) y el INFO intencional de `sesiones_actividad` |
@@ -78,6 +78,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | A-6 | Baja | Mensaje «sin rol» engañoso si la sesión fue revocada (efecto de A-1). | Texto cubre ambos casos; con D12 la sesión revocada tiene su propio mensaje. |
 | A-7 | Media (funcional) | Durante la prueba manual, María quedó con dos sesiones vivas a la vez (Chrome y navegador de pruebas). | D12 decidida por el usuario: una sola sesión y cierre a los 30 min sin actividad. |
 | A-8 | Media (correctitud) | Revisión de D12: con dos pestañas abiertas, el reloj de la pestaña olvidada habría cerrado la sesión compartida mientras el usuario trabajaba en la otra. | La última actividad se comparte entre pestañas (`localStorage`), con pruebas. |
+| A-10 | Baja (UX) | Prueba manual de D12: la hora salía «07:44 p. m..» (doble punto) y la contraseña quedaba escrita tras el aviso. | Hora en formato 24 h («19:44») con prueba de regresión; la contraseña se borra al mostrarse cualquier aviso. |
 | A-9 | Baja (prueba) | En el primer ensayo de D12, la prueba U1 falló porque el claim `sub` quedaba de una prueba anterior (`auth.uid()` lo lee primero). | Corregida la prueba, no el código: 55/55. |
 
 ## 5. Desviaciones conscientes respecto del prototipo
@@ -98,7 +99,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | P-2 | Evidencia de HU-01 esc. 2: provocar el bloqueo por intentos fallidos y capturar el evento en *Authentication → Logs*. El límite de Supabase es **por IP**, no por cuenta (lo que define el informe). | Equipo | Sí |
 | ~~P-3~~ | ~~Aplicar migraciones en Supabase~~ → **hecho**: aplicadas, tipos regenerados y 47/47 en la base real. | Tech Lead | — |
 | P-4 | Revisión por otro integrante (Definition of Done del informe). | Equipo | Sí |
-| P-5 | Prueba manual de D12: con una sesión abierta, intentar entrar con el mismo usuario desde otro navegador y ver el aviso; dejar 30 min sin actividad y comprobar el cierre. | Equipo + Tech Lead | Sí |
+| P-5 | ~~Bloqueo del segundo navegador~~ → **verificado** con Jorge. Queda opcional observar el cierre real a los 30 min sin actividad (ya cubierto por U3, U6 y pruebas unitarias del límite exacto). | Equipo | No |
 | P-6 | Botón del administrador para cerrar las sesiones de un usuario. Mientras tanto, SQL documentado en el README. | HU-04 | No (HU-04) |
 | R-1 | Riesgo aceptado: las funciones de rol, `sesion_vigente`, `registrar_consentimiento` y `registrar_actividad` son `SECURITY DEFINER` ejecutables por `authenticated` (advertencia del advisor). Solo leen o escriben datos del propio usuario, identificado por su JWT. El aviso «RLS sin políticas» en `sesiones_actividad` es intencional: la tabla solo se usa desde esas funciones. | — | No |
 | R-3 | La protección contra contraseñas filtradas (HaveIBeenPwned) está desactivada; en Supabase es una función del plan Pro. Mitigación: política de 10 caracteres con mayúsculas, minúsculas y números. Si el proyecto pasa a Pro, activarla. | — | No |
@@ -109,8 +110,8 @@ Requisito → criterio → implementación → prueba → resultado.
 
 | Criterio | Estado |
 |---|---|
-| Cumple sus criterios de aceptación | ✅ código · ✅ María verificada · ⏳ evidencia manual P-1, P-2, P-5 |
-| Pasa sus pruebas | ✅ 47 frontend · ✅ 55 base |
+| Cumple sus criterios de aceptación | ✅ código · ✅ María, Jorge y sesión única verificados · ⏳ evidencia manual P-1 (Paula, Andrés) y P-2 |
+| Pasa sus pruebas | ✅ 48 frontend · ✅ 55 base |
 | Respeta las políticas RLS | ✅ |
 | Revisada por otro integrante | ⏳ P-4 |
 | Documentación actualizada | ✅ este documento · decisiones D10, D11 y D12 en `docs/02_decisiones.md` · README «Sesiones» |

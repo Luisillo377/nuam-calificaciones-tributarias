@@ -1,51 +1,64 @@
-import { useEffect, useState } from 'react'
-import { comprobarConexion, env, type EstadoConexion } from './lib/supabase'
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { AuthProvider } from './auth/AuthProvider'
+import { RutaAcceso, RutaProtegida, SoloRoles } from './rutas/Guardias'
+import LoginPage from './paginas/LoginPage'
+import VerificacionPage from './paginas/VerificacionPage'
+import AppLayout from './paginas/AppLayout'
+import CalificacionesPage from './paginas/CalificacionesPage'
+import PendientePage from './paginas/PendientePage'
+import { Cargando } from './componentes/Cargando'
 
-type Estado = { estado: 'cargando' } | EstadoConexion
+// Solo en desarrollo (break-ui): no entra al build de producción.
+const PeoresCasos = import.meta.env.DEV ? lazy(() => import('./dev/PeoresCasos')) : null
 
-/**
- * Pantalla provisoria del Sprint 2: confirma que el frontend llega al proyecto
- * Supabase. HU-01 (T06, 19–20 nov) la reemplaza por el inicio de sesión.
- */
 export default function App() {
-  const [estado, setEstado] = useState<Estado>({ estado: 'cargando' })
-  const host = new URL(env.supabaseUrl).host
-
-  useEffect(() => {
-    const control = new AbortController()
-    comprobarConexion(control.signal)
-      .then(setEstado)
-      .catch(() => {
-        /* abortado al desmontar */
-      })
-    return () => control.abort()
-  }, [])
-
+  if (PeoresCasos && window.location.pathname === '/_dev/peores-casos') {
+    return (
+      <Suspense fallback={<Cargando />}>
+        <PeoresCasos />
+      </Suspense>
+    )
+  }
   return (
-    <main className="pantalla">
-      <section className="tarjeta" aria-live="polite">
-        <p className="eyebrow">nuam · Mantenedor de calificaciones tributarias</p>
-        <h1 className="titulo">Base del proyecto lista</h1>
-        <p className="texto">
-          React + TypeScript conectado a Supabase. El inicio de sesión por rol llega con la HU-01.
-        </p>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<RutaAcceso paso="/login"><LoginPage /></RutaAcceso>} />
+          <Route path="/verificacion" element={<RutaAcceso paso="/verificacion"><VerificacionPage /></RutaAcceso>} />
 
-        <dl className="estado" data-estado={estado.estado}>
-          <div className="fila">
-            <dt>Proyecto</dt>
-            <dd className="mono">{host}</dd>
-          </div>
-          <div className="fila">
-            <dt>Conexión</dt>
-            <dd>
-              <span className="punto" aria-hidden="true" />
-              {estado.estado === 'cargando' && 'Comprobando…'}
-              {estado.estado === 'ok' && `Conectado${estado.version ? ` · Auth ${estado.version}` : ''}`}
-              {estado.estado === 'error' && estado.detalle}
-            </dd>
-          </div>
-        </dl>
-      </section>
-    </main>
+          <Route element={<RutaProtegida><AppLayout /></RutaProtegida>}>
+            <Route index element={<Navigate to="/calificaciones" replace />} />
+            <Route path="/calificaciones" element={<CalificacionesPage />} />
+            <Route
+              path="/bitacora"
+              element={
+                <SoloRoles roles={['administrador', 'auditor']}>
+                  <PendientePage
+                    titulo="Bitácora de auditoría"
+                    historia="HU-03"
+                    texto="Quién creó, modificó o eliminó cada calificación, con sus valores anteriores y nuevos."
+                  />
+                </SoloRoles>
+              }
+            />
+            <Route
+              path="/usuarios"
+              element={
+                <SoloRoles roles={['administrador']}>
+                  <PendientePage
+                    titulo="Usuarios y roles"
+                    historia="HU-04"
+                    texto="Cada usuario tiene un rol y, si es analista, una corredora. Las cuentas se desactivan, no se borran."
+                  />
+                </SoloRoles>
+              }
+            />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   )
 }

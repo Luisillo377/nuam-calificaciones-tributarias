@@ -1,0 +1,172 @@
+/**
+ * SOLO DESARROLLO (break-ui): muestra las pantallas de HU-01 con datos demo y
+ * con el peor caso realista, sin tocar Supabase. Ruta: /_dev/peores-casos?data=worst
+ * No se incluye en producción: App.tsx solo la registra si import.meta.env.DEV.
+ */
+import { useMemo, useState, type ReactNode } from 'react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { Contexto, type ContextoAuth } from '../auth/contexto'
+import type { EstadoAuth, Perfil } from '../auth/estado'
+import { MENSAJES } from '../auth/errores'
+import AppLayout from '../paginas/AppLayout'
+import PendientePage from '../paginas/PendientePage'
+import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
+
+type Caso = 'demo' | 'worst' | 'one'
+
+const PERFILES: Record<Caso, Perfil> = {
+  demo: {
+    id: 'demo',
+    nombre: 'María Pérez',
+    correo: 'maria.perez@corredorax.cl',
+    rol: 'analista',
+    activo: true,
+    corredora: { id: 1, razonSocial: 'Corredora X' },
+  },
+  // Nombres reales chilenos largos: 58 y 98 caracteres (límites 100 y 120 en la base)
+  worst: {
+    id: 'worst',
+    nombre: 'María de los Ángeles Wiśniewska-Kowalczyk Errázuriz',
+    correo: 'maria.de.los.angeles.wisniewska-kowalczyk@larrainvial-corredora-de-bolsa.cl',
+    rol: 'analista',
+    activo: true,
+    corredora: { id: 7, razonSocial: 'Larraín Vial S.A. Corredora de Bolsa y Administradora General de Fondos de Inversión' },
+  },
+  one: {
+    id: 'one',
+    nombre: 'Jo',
+    correo: 'jo@x.cl',
+    rol: 'analista',
+    activo: true,
+    corredora: { id: 2, razonSocial: 'BCI' },
+  },
+}
+
+export default function PeoresCasos() {
+  // Sin hooks de router: esta página se monta fuera del BrowserRouter de la app.
+  const [params, setParamsState] = useState(() => new URLSearchParams(window.location.search))
+  const setParams = (p: Record<string, string>) => {
+    const nuevos = new URLSearchParams(p)
+    window.history.replaceState(null, '', `?${nuevos}`)
+    setParamsState(nuevos)
+  }
+  const caso = (['demo', 'worst', 'one'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
+  const pantalla = params.get('pantalla') === 'login' ? 'login' : 'menu'
+  const perfil = PERFILES[caso]
+
+  const valor = useMemo<ContextoAuth>(() => {
+    const estado: EstadoAuth = { tipo: 'listo', perfil, aal: 'aal1' }
+    const nada = async () => null
+    return {
+      estado,
+      avisoLogin: null,
+      iniciarSesion: nada,
+      cerrarSesion: async () => {},
+      enrolarTotp: async () => ({ error: 'demo' }),
+      verificarTotp: nada,
+    }
+  }, [perfil])
+
+  return (
+    <>
+      {pantalla === 'menu' ? (
+        <Contexto.Provider value={valor}>
+          <MemoryRouter initialEntries={['/calificaciones']}>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route
+                  path="/calificaciones"
+                  element={<PendientePage titulo="Calificaciones tributarias" historia="HU-05" texto={`Ves los ajustes de ${perfil.corredora?.razonSocial}.`} />}
+                />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </Contexto.Provider>
+      ) : (
+        <LoginEstatico caso={caso} correo={perfil.correo} />
+      )}
+      <Selector
+        caso={caso}
+        pantalla={pantalla}
+        onCambio={(c, p) => setParams({ data: c, pantalla: p })}
+      />
+    </>
+  )
+}
+
+function LoginEstatico({ caso, correo }: { caso: Caso; correo: string }) {
+  const mensaje = caso === 'worst' ? MENSAJES.claveDebil : caso === 'one' ? MENSAJES.bloqueado : null
+  return (
+    <PantallaAcceso>
+      <h1 className="acceso-titulo">Iniciar sesión</h1>
+      <p className="acceso-texto">Ingresa con la cuenta que te asignó el administrador.</p>
+      {mensaje && <Aviso tono="error">{mensaje}</Aviso>}
+      <form className="formulario" onSubmit={(e) => e.preventDefault()}>
+        <div className="campo">
+          <label htmlFor="correo-dev">Correo</label>
+          <input id="correo-dev" type="email" defaultValue={correo} aria-invalid={mensaje ? true : undefined} />
+        </div>
+        <div className="campo">
+          <label htmlFor="clave-dev">Contraseña</label>
+          <div className="campo-con-accion">
+            <input id="clave-dev" type="password" defaultValue="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
+            <button type="button" className="boton-texto campo-accion">Mostrar</button>
+          </div>
+        </div>
+        <button type="submit" className="boton boton-primario boton-ancho">Ingresar</button>
+      </form>
+    </PantallaAcceso>
+  )
+}
+
+function Selector({
+  caso,
+  pantalla,
+  onCambio,
+}: {
+  caso: Caso
+  pantalla: 'login' | 'menu'
+  onCambio: (c: Caso, p: 'login' | 'menu') => void
+}) {
+  const boton = (activo: boolean, texto: ReactNode, fn: () => void) => (
+    <button
+      type="button"
+      onClick={fn}
+      style={{
+        border: 0,
+        padding: '4px 10px',
+        borderRadius: 999,
+        background: activo ? '#fff' : 'transparent',
+        boxShadow: activo ? '0 1px 2px rgba(0,0,0,.2)' : 'none',
+        font: '12px system-ui',
+        color: '#222',
+        cursor: 'pointer',
+      }}
+    >
+      {texto}
+    </button>
+  )
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        bottom: 12,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        display: 'flex',
+        gap: 8,
+        padding: 4,
+        background: '#e5e5e5',
+        borderRadius: 999,
+        zIndex: 1000,
+      }}
+    >
+      {boton(caso === 'demo', 'Demo data', () => onCambio('demo', pantalla))}
+      {boton(caso === 'worst', 'Worst case', () => onCambio('worst', pantalla))}
+      {boton(caso === 'one', 'One', () => onCambio('one', pantalla))}
+      <span style={{ width: 1, background: '#bbb' }} />
+      {boton(pantalla === 'menu', 'Menú', () => onCambio(caso, 'menu'))}
+      {boton(pantalla === 'login', 'Login', () => onCambio(caso, 'login'))}
+    </div>
+  )
+}

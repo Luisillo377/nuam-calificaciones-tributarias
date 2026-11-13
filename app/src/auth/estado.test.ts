@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { resolverEstado, rutaDeEstado, type DatosSesion, type Perfil } from './estado'
+
+const analista: Perfil = {
+  id: 'u1',
+  nombre: 'María Pérez',
+  correo: 'maria.perez@corredorax.cl',
+  rol: 'analista',
+  activo: true,
+  corredora: { id: 1, razonSocial: 'Corredora X' },
+}
+const admin: Perfil = { ...analista, id: 'u4', nombre: 'Paula Díaz', rol: 'administrador', corredora: null }
+const auditor: Perfil = { ...analista, id: 'u3', nombre: 'Jorge Silva', rol: 'auditor', corredora: null }
+
+const base: DatosSesion = {
+  haySesion: true,
+  perfil: analista,
+  aalActual: 'aal1',
+  aalSiguiente: 'aal1',
+  factorTotpVerificado: null,
+}
+
+describe('resolverEstado · HU-01', () => {
+  it('sin sesión → anónimo y va al login', () => {
+    const e = resolverEstado({ ...base, haySesion: false })
+    expect(e).toEqual({ tipo: 'anonimo' })
+    expect(rutaDeEstado(e)).toBe('/login')
+  })
+
+  it('RF-01: usuario autenticado sin fila en usuarios no entra', () => {
+    const e = resolverEstado({ ...base, perfil: null })
+    expect(e).toEqual({ tipo: 'sin_acceso', motivo: 'sin_rol' })
+    expect(rutaDeEstado(e)).toBe('/login')
+  })
+
+  it('HU-04: cuenta desactivada no entra', () => {
+    expect(resolverEstado({ ...base, perfil: { ...analista, activo: false } })).toEqual({
+      tipo: 'sin_acceso',
+      motivo: 'inactivo',
+    })
+  })
+
+  it('analista con credenciales correctas entra sin segundo factor', () => {
+    const e = resolverEstado(base)
+    expect(e).toEqual({ tipo: 'listo', perfil: analista, aal: 'aal1' })
+    expect(rutaDeEstado(e)).toBeNull()
+  })
+
+  it('auditor entra sin segundo factor', () => {
+    expect(resolverEstado({ ...base, perfil: auditor }).tipo).toBe('listo')
+  })
+
+  it('RNF-01: administrador sin factor enrolado debe enrolarlo', () => {
+    const e = resolverEstado({ ...base, perfil: admin })
+    expect(e).toEqual({ tipo: 'mfa_enrolar', perfil: admin })
+    expect(rutaDeEstado(e)).toBe('/verificacion')
+  })
+
+  it('RNF-01: administrador con factor verificado pero en aal1 debe verificarlo', () => {
+    const e = resolverEstado({ ...base, perfil: admin, aalSiguiente: 'aal2', factorTotpVerificado: 'f1' })
+    expect(e).toEqual({ tipo: 'mfa_verificar', perfil: admin, factorId: 'f1' })
+  })
+
+  it('administrador en aal2 entra', () => {
+    const e = resolverEstado({ ...base, perfil: admin, aalActual: 'aal2', aalSiguiente: 'aal2', factorTotpVerificado: 'f1' })
+    expect(e).toEqual({ tipo: 'listo', perfil: admin, aal: 'aal2' })
+  })
+
+  it('un analista que activó un factor también debe usarlo', () => {
+    const e = resolverEstado({ ...base, aalSiguiente: 'aal2', factorTotpVerificado: 'f9' })
+    expect(e).toEqual({ tipo: 'mfa_verificar', perfil: analista, factorId: 'f9' })
+  })
+
+  it('sin nivel AAL informado se asume aal1 (nunca aal2 por defecto)', () => {
+    expect(resolverEstado({ ...base, perfil: admin, aalActual: null }).tipo).toBe('mfa_enrolar')
+  })
+
+  it('la desactivación se revisa antes que el segundo factor', () => {
+    expect(resolverEstado({ ...base, perfil: { ...admin, activo: false } }).tipo).toBe('sin_acceso')
+  })
+})

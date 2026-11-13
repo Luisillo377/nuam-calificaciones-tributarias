@@ -1,0 +1,222 @@
+-- =====================================================================
+-- Pruebas del modelo, el cálculo y la RLS sobre el proyecto Supabase real.
+-- Porta P1–P8 (04_pruebas_modelo.sql) y S0–S7 (06_pruebas_seguridad.sql).
+--
+-- NO DEJA DATOS: todo corre en un solo bloque que termina con
+-- RAISE EXCEPTION 'REPORTE ...', así Postgres revierte cada fila de prueba
+-- (usuarios, calificaciones, bitácora, archivos). El reporte viaja en el
+-- mensaje de ese error. Si una prueba falla, el reporte dice FALLA.
+--
+-- Ejecutar:  npm run db:test
+-- =====================================================================
+
+-- Ayudantes temporales: se crean y se revierten con el resto
+CREATE FUNCTION public.t_como(p_uid text, p_aal text DEFAULT 'aal1') RETURNS void
+LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claim.sub', coalesce(p_uid, ''), true),
+         set_config('request.jwt.claims', CASE WHEN p_uid IS NULL THEN '{}' ELSE
+                    json_build_object('sub', p_uid, 'role', 'authenticated', 'aal', p_aal)::text END, true);
+$$;
+
+-- Ejecuta sentencias y confirma que la base las rechaza o que RLS las deja sin efecto
+CREATE FUNCTION public.t_debe_fallar(p_nombre text, p_sql text[]) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE s text; n bigint; total bigint := 0;
+BEGIN
+  SET CONSTRAINTS ALL IMMEDIATE;
+  FOREACH s IN ARRAY p_sql LOOP EXECUTE s; GET DIAGNOSTICS n = ROW_COUNT; total := total + n; END LOOP;
+  IF total = 0 THEN RETURN 'OK    ' || p_nombre || ' (RLS: 0 filas)'; END IF;
+  RETURN 'FALLA ' || p_nombre || ' (afectó ' || total || ' filas)';
+EXCEPTION WHEN OTHERS THEN
+  RETURN 'OK    ' || p_nombre || ' (rechazada: ' || split_part(SQLERRM, ':', 1) || ')';
+END $$;
+GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]) TO authenticated, anon;
+
+DO $prueba$
+DECLARE
+  r      text[] := ARRAY[]::text[];
+  n      bigint;
+  v_txt  text;
+  v_id   bigint;
+  f8 numeric; f9 numeric; f10 numeric; f11 numeric;
+  MARIA  CONSTANT text := 'a1111111-0000-4000-8000-000000000001';
+  ANDRES CONSTANT text := 'a1111111-0000-4000-8000-000000000002';
+  JORGE  CONSTANT text := 'a1111111-0000-4000-8000-000000000003';
+  PAULA  CONSTANT text := 'a1111111-0000-4000-8000-000000000004';
+  CAMILA CONSTANT text := 'a1111111-0000-4000-8000-000000000005';
+  cx int; cy int;
+  fallas int;
+
+  -- agrega una línea OK/FALLA según una condición
+BEGIN
+  SET CONSTRAINTS ALL IMMEDIATE;
+
+  -- ---------- Datos de prueba (se revierten al final) ----------------
+  INSERT INTO corredores (rut, razon_social) VALUES ('99.000.001-1', 'PRUEBA Corredora X') RETURNING id INTO cx;
+  INSERT INTO corredores (rut, razon_social) VALUES ('99.000.002-2', 'PRUEBA Corredora Y') RETURNING id INTO cy;
+  INSERT INTO auth.users (id, email, aud, role) VALUES
+    (MARIA::uuid,  'prueba.maria@nuam.test',  'authenticated', 'authenticated'),
+    (ANDRES::uuid, 'prueba.andres@nuam.test', 'authenticated', 'authenticated'),
+    (JORGE::uuid,  'prueba.jorge@nuam.test',  'authenticated', 'authenticated'),
+    (PAULA::uuid,  'prueba.paula@nuam.test',  'authenticated', 'authenticated'),
+    (CAMILA::uuid, 'prueba.camila@nuam.test', 'authenticated', 'authenticated');
+  INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, activo) VALUES
+    (MARIA::uuid,  '9.000.001-1', 'María (prueba)',  'prueba.maria@nuam.test',  'analista',      cx,   true),
+    (ANDRES::uuid, '9.000.002-2', 'Andrés (prueba)', 'prueba.andres@nuam.test', 'analista',      cy,   true),
+    (JORGE::uuid,  '9.000.003-3', 'Jorge (prueba)',  'prueba.jorge@nuam.test',  'auditor',       NULL, true),
+    (PAULA::uuid,  '9.000.004-4', 'Paula (prueba)',  'prueba.paula@nuam.test',  'administrador', NULL, true),
+    (CAMILA::uuid, '9.000.005-5', 'Camila (prueba)', 'prueba.camila@nuam.test', 'analista',      cx,   false);
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TADP', 'AC', 'PRUEBA ADP'), ('TAGG', 'AC', 'PRUEBA AGG');
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TADP', '2025-04-01', 133947, NULL, 'OFICIAL ADP', 'SISTEMA', PAULA::uuid),
+         (2025, 'AC', 'TAGG', '2025-03-06', 135010, NULL, 'OFICIAL AGG', 'SISTEMA', PAULA::uuid);
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT c.id, s.numero, 0 FROM calificaciones c CROSS JOIN columnas_sii s WHERE c.instrumento IN ('TADP', 'TAGG');
+  -- ajuste local de la Corredora Y sobre AGG (RF-08)
+  PERFORM t_como(ANDRES);
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, calificacion_oficial_id, creado_por)
+  SELECT ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, cy, descripcion, 'MANUAL', id, ANDRES::uuid
+    FROM calificaciones WHERE instrumento = 'TAGG' AND corredor_id IS NULL;
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT c.id, s.numero, CASE s.numero WHEN 8 THEN 0.7 WHEN 11 THEN 0.3 ELSE 0 END
+    FROM calificaciones c CROSS JOIN columnas_sii s WHERE c.instrumento = 'TAGG' AND c.corredor_id = cy;
+
+  -- ---------- P1 · Cálculo con el ejemplo verificado del HDU ---------
+  SELECT max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 9),
+         max(factor) FILTER (WHERE columna = 10), max(factor) FILTER (WHERE columna = 11)
+    INTO f8, f9, f10, f11
+    FROM calcular_factores('{"8":192770580,"9":64161878,"10":0,"11":111812860,"25":71298705,"30":15837333}');
+  r := r || CASE WHEN f8 = 0.52277431 AND f9 = 0.17400052 AND f10 = 0 AND f11 = 0.30322517
+                 THEN 'OK    P1 cálculo: F8=0,52277431 F9=0,17400052 F11=0,30322517'
+                 ELSE format('FALLA P1 cálculo: F8=%s F9=%s F10=%s F11=%s', f8, f9, f10, f11) END;
+
+  -- ---------- P3 · Validaciones de integridad ------------------------
+  r := r || t_debe_fallar('P3 suma F8-F16 = 1,05 (RF-06)', ARRAY[
+    format($q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+              VALUES (2025,'AC','TADP','2025-06-30',134999,%s,'PRUEBA','MANUAL','%s')$q$, cx, MARIA),
+    $q$INSERT INTO factores (calificacion_id, columna, factor)
+       SELECT currval(pg_get_serial_sequence('calificaciones','id')), numero,
+              CASE numero WHEN 8 THEN 0.6 WHEN 9 THEN 0.2 WHEN 11 THEN 0.25 ELSE 0 END FROM columnas_sii$q$]);
+  r := r || t_debe_fallar('P3 montos 8 a 19 en cero (HU-06)', ARRAY[$q$SELECT * FROM calcular_factores('{"8":0,"9":0,"25":1000}')$q$]);
+  r := r || t_debe_fallar('P3 llave de negocio duplicada (RF-11)', ARRAY[
+    format($q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+              VALUES (2025,'AC','TADP','2025-04-01',133947,NULL,'DUPLICADA','SISTEMA','%s')$q$, PAULA)]);
+  r := r || t_debe_fallar('P3 factor fuera de rango 0..1', ARRAY[
+    $q$UPDATE factores SET factor = 1.5 WHERE columna = 8 AND calificacion_id = (SELECT id FROM calificaciones WHERE instrumento='TADP' AND corredor_id IS NULL)$q$]);
+  r := r || t_debe_fallar('P3 analista sin corredora (CHECK)', ARRAY[
+    $q$UPDATE usuarios SET corredor_id = NULL WHERE correo = 'prueba.maria@nuam.test'$q$]);
+  r := r || t_debe_fallar('P3 origen ARCHIVO sin carga (CHECK)', ARRAY[
+    format($q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+              VALUES (2025,'AC','TADP','2025-07-01',135500,%s,'SIN CARGA','ARCHIVO','%s')$q$, cx, MARIA)]);
+
+  -- ---------- S0 · Todas las tablas de public con RLS ----------------
+  SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
+   WHERE ns.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
+  r := r || CASE WHEN n = 0 THEN 'OK    S0 RLS activa en todas las tablas de public' ELSE format('FALLA S0 %s tablas sin RLS', n) END;
+
+  -- ---------- S1 · María (analista, Corredora X) ---------------------
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id := ingresar_por_montos(
+    '{"ejercicio":2025,"mercado":"AC","instrumento":"TJEEP","fecha_pago":"02-01-2025","descripcion":"JEEP ACC 1X1"}',
+    '{"8":192770580,"9":64161878,"10":0,"11":111812860,"25":71298705,"30":15837333}');
+  SELECT secuencia_evento::text INTO v_txt FROM calificaciones WHERE id = v_id;
+  r := r || CASE WHEN v_txt::bigint > 10000 THEN 'OK    S1/P2 María ingresa TJEEP por montos (secuencia ' || v_txt || ' > 10.000)'
+                 ELSE 'FALLA S1/P2 secuencia ' || v_txt END;
+  SELECT count(*) INTO n FROM calificaciones WHERE corredor_id = cy;
+  r := r || CASE WHEN n = 0 THEN 'OK    S1 María no ve el ajuste de la Corredora Y' ELSE format('FALLA S1 María ve %s filas de Y', n) END;
+  r := r || t_debe_fallar('S1 María lee la bitácora', ARRAY[$q$SELECT 1 FROM bitacora$q$]);
+  r := r || t_debe_fallar('S1 María se cambia el rol a administradora', ARRAY[$q$UPDATE usuarios SET rol = 'administrador' WHERE id = auth.uid()$q$]);
+  r := r || t_debe_fallar('S1 María modifica la versión oficial', ARRAY[$q$UPDATE calificaciones SET descripcion = 'X' WHERE corredor_id IS NULL$q$]);
+  r := r || t_debe_fallar('S1 María elimina una calificación oficial', ARRAY[$q$DELETE FROM calificaciones WHERE corredor_id IS NULL$q$]);
+  r := r || t_debe_fallar('S1 María crea una calificación a nombre de Y', ARRAY[
+    format($q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+              VALUES (2025,'AC','TADP','2025-08-01',140000,%s,'SUPLANTACION','MANUAL',auth.uid())$q$, cy)]);
+  r := r || t_debe_fallar('S1 María sube un CSV a la carpeta de Y', ARRAY[
+    format($q$INSERT INTO storage.objects (bucket_id, name, owner) VALUES ('cargas-csv','%s/x.csv',auth.uid())$q$, cy)]);
+  r := r || t_debe_fallar('S1 María sube un archivo que no es CSV', ARRAY[
+    format($q$INSERT INTO storage.objects (bucket_id, name, owner) VALUES ('cargas-csv','%s/script.exe',auth.uid())$q$, cx)]);
+  r := r || t_debe_fallar('S1 María llama una función interna por RPC', ARRAY[$q$SELECT fn_foto_calificacion(1)$q$]);
+  RESET ROLE;
+
+  -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM v_grilla_calificaciones WHERE instrumento = 'TJEEP';
+  r := r || CASE WHEN n = 0 THEN 'OK    S2 Andrés no ve TJEEP de la Corredora X (ni en la vista)' ELSE 'FALLA S2 Andrés ve TJEEP' END;
+  r := r || t_debe_fallar('S2 Andrés modifica un factor de TJEEP', ARRAY[
+    $q$UPDATE factores SET factor = 0 WHERE columna = 8 AND calificacion_id IN (SELECT id FROM calificaciones WHERE instrumento = 'TJEEP')$q$]);
+  r := r || t_debe_fallar('S2 Andrés elimina TJEEP', ARRAY[$q$DELETE FROM calificaciones WHERE instrumento = 'TJEEP'$q$]);
+  RESET ROLE;
+
+  -- ---------- S3 · Jorge (auditor) ve todo y no modifica nada ---------
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM bitacora;
+  r := r || CASE WHEN n > 0 THEN format('OK    S3 Jorge lee la bitácora (%s registros)', n) ELSE 'FALLA S3 Jorge no ve la bitácora' END;
+  r := r || t_debe_fallar('S3 Jorge elimina calificaciones', ARRAY[$q$DELETE FROM calificaciones$q$]);
+  r := r || t_debe_fallar('S3 Jorge borra la bitácora', ARRAY[$q$DELETE FROM bitacora$q$]);
+  RESET ROLE;
+
+  -- ---------- S4 · Paula sin segundo factor (aal1) --------------------
+  PERFORM t_como(PAULA, 'aal1');
+  SET LOCAL ROLE authenticated;
+  r := r || t_debe_fallar('S4 Paula publica una oficial sin MFA (aal1)', ARRAY[
+    $q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+       VALUES (2025,'AC','TADP','2025-09-01',140002,NULL,'OFICIAL','SISTEMA',auth.uid())$q$]);
+  RESET ROLE;
+
+  -- ---------- S5 · Paula con segundo factor (aal2) --------------------
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+    VALUES (2025,'AC','TADP','2025-09-01',140002,NULL,'OFICIAL','SISTEMA',auth.uid());
+    r := r || 'OK    S5 Paula con MFA publica una calificación oficial'::text;
+  EXCEPTION WHEN OTHERS THEN
+    r := r || ('FALLA S5 Paula con MFA no pudo publicar: ' || SQLERRM);
+  END;
+  r := r || t_debe_fallar('S5 Paula modifica el ajuste de la Corredora Y', ARRAY[format($q$UPDATE calificaciones SET descripcion = 'X' WHERE corredor_id = %s$q$, cy)]);
+  r := r || t_debe_fallar('S5 Paula elimina un usuario', ARRAY[$q$DELETE FROM usuarios WHERE correo = 'prueba.camila@nuam.test'$q$]);
+  r := r || t_debe_fallar('S5 Paula elimina la columna SII 37', ARRAY[$q$DELETE FROM columnas_sii WHERE numero = 37$q$]);
+  UPDATE usuarios SET activo = false WHERE id = ANDRES::uuid;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  r := r || CASE WHEN n = 1 THEN 'OK    S5 Paula desactiva a Andrés' ELSE 'FALLA S5 Paula no pudo desactivar a Andrés' END;
+  RESET ROLE;
+
+  -- ---------- S6 · Inactivos y anónimo no ven nada --------------------
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n = 0 THEN 'OK    S6 Andrés desactivado no ve calificaciones' ELSE format('FALLA S6 Andrés desactivado ve %s', n) END;
+  RESET ROLE;
+  PERFORM t_como(CAMILA);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n = 0 THEN 'OK    S6 Camila inactiva no ve calificaciones' ELSE format('FALLA S6 Camila ve %s', n) END;
+  RESET ROLE;
+  PERFORM t_como(NULL);
+  SET LOCAL ROLE anon;
+  r := r || t_debe_fallar('S6 anónimo lee calificaciones', ARRAY[$q$SELECT 1 FROM calificaciones$q$]);
+  r := r || t_debe_fallar('S6 anónimo ejecuta calcular_factores', ARRAY[$q$SELECT * FROM calcular_factores('{"8":1}')$q$]);
+  RESET ROLE;
+
+  -- ---------- P6/P7/S7 · Bitácora --------------------------------------
+  PERFORM t_como(MARIA);
+  DELETE FROM calificaciones WHERE instrumento = 'TJEEP';
+  SELECT count(*) INTO n FROM bitacora WHERE accion = 'DELETE' AND valor_anterior ->> 'instrumento' = 'TJEEP'
+                                         AND valor_anterior -> 'factores' ->> '8' IS NOT NULL;
+  r := r || CASE WHEN n = 1 THEN 'OK    P6 eliminar TJEEP guarda la foto completa con factores' ELSE 'FALLA P6 sin foto en bitácora' END;
+  SELECT count(*) INTO n FROM bitacora WHERE usuario_id = MARIA::uuid AND accion = 'INSERT';
+  r := r || CASE WHEN n >= 1 THEN 'OK    S7 la bitácora registra el INSERT de María con su usuario' ELSE 'FALLA S7 INSERT de María sin registrar' END;
+  r := r || t_debe_fallar('P8 UPDATE sobre la bitácora', ARRAY[$q$UPDATE bitacora SET accion = 'INSERT'$q$]);
+  r := r || t_debe_fallar('P8 DELETE sobre la bitácora', ARRAY[$q$DELETE FROM bitacora$q$]);
+
+  SELECT count(*) INTO fallas FROM unnest(r) AS x WHERE x LIKE 'FALLA%';
+  -- El mensaje lleva el resumen y las fallas; DETAIL lleva una línea por prueba.
+  RAISE EXCEPTION USING
+    MESSAGE = format('REPORTE %s de %s pruebas OK (todo revertido)%s', array_length(r, 1) - fallas, array_length(r, 1),
+                     coalesce(' | ' || (SELECT string_agg(x, ' | ') FROM unnest(r) AS x WHERE x LIKE 'FALLA%'), '')),
+    DETAIL  = array_to_string(ARRAY(SELECT split_part(x, ' (', 1) FROM unnest(r) AS x), E'\n');
+END $prueba$;

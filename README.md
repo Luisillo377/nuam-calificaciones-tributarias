@@ -45,6 +45,7 @@ npm run db:link
 | `npm run db:push` | Aplica las migraciones nuevas (pide confirmación) |
 | `npm run db:seed` | Aplica migraciones + `seed.sql` (crear antes los 4 usuarios de prueba en Auth) |
 | `npm run db:types` | Genera los tipos TypeScript del esquema |
+| `npm run db:test` | Corre 38 pruebas de cálculo, integridad y RLS en la nube; se revierten solas y no dejan datos. Termina con un error `REPORTE N de N pruebas OK`: ese error es intencional y es lo que revierte todo |
 
 `supabase/config.toml` solo describe el entorno local de la CLI. La configuración de Auth del proyecto en la nube (registro deshabilitado, TOTP, política de contraseñas) se ajusta en el dashboard.
 

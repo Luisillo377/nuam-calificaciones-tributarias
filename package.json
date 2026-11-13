@@ -18,7 +18,8 @@
     "db:migrations": "supabase migration list --remote",
     "db:push": "supabase db push --remote",
     "db:seed": "supabase db push --remote --include-seed",
-    "db:types": "supabase gen types typescript --remote --schema public > app/src/lib/database.types.ts"
+    "db:types": "supabase gen types typescript --remote --schema public > app/src/lib/database.types.ts",
+    "db:test": "supabase db query --remote --yes -f supabase/pruebas/pruebas_nube.sql"
   },
   "devDependencies": {
     "supabase": "3.1.0"

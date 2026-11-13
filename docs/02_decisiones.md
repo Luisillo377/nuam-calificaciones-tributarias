@@ -118,6 +118,15 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Verificado en:** `supabase/pruebas/pruebas_nube.sql`, pruebas U1–U7; `app/src/auth/sesionUnica.test.ts` y `estado.test.ts`.
 
+### D13: límite de intentos de inicio de sesión · Decidida por el usuario (13-nov-2026; HU-01 esc. 2, RNF-01)
+**Contexto:** en la prueba manual, 10 intentos fallidos no activaron el bloqueo: el límite de Supabase Auth venía en 30 inicios de sesión cada 5 minutos por IP. El bloqueo por cuenta (*Password Verification Hook*) solo existe en los planes Team y Enterprise; en el plan Free no se puede imponer de forma que no se salte llamando directo a la API.
+
+**Opciones:** 5, 10 o mantener 30 por IP cada 5 minutos.
+
+**Decisión:** **10 por IP cada 5 minutos** (Authentication → Rate Limits → *Sign-ups and sign-ins*; también en `supabase/config.toml`). Con 5, un usuario que se equivoca dos veces y entra bien ya gasta la mitad; el límite cuenta todos los ingresos, también los correctos, y una oficina comparte IP. El mensaje de la app dice «Por seguridad, bloqueamos temporalmente el inicio de sesión desde este equipo… Espera 5 minutos».
+
+**Limitación aceptada:** el bloqueo es por IP, no por cuenta (riesgo R-5 de la auditoría de HU-01). Coincide con lo que define el informe (Tabla de seguridad: «límite de intentos de inicio de sesión de Supabase Auth»).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

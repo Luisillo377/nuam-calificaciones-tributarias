@@ -97,7 +97,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
 | ~~P-1~~ | ~~Prueba manual de los 4 usuarios~~ → **hecha** el 13-nov por el equipo; evidencia en la base y en la auditoría de Auth. | Equipo | — |
-| P-2 | Bajar el límite de *Sign-ins* en *Authentication → Rate Limits* (hoy 30 cada 5 min por IP), repetir los intentos y capturar el mensaje de bloqueo y el `429` en los logs. | Dueño del proyecto + Tech Lead | Sí |
+| P-2 | Bajar el límite a **10 cada 5 min por IP** (D13) en *Authentication → Rate Limits*, repetir los intentos y capturar el mensaje de bloqueo y el `429` en los logs. | Dueño del proyecto + Tech Lead | Sí |
 | ~~P-3~~ | ~~Aplicar migraciones en Supabase~~ → **hecho**: aplicadas, tipos regenerados y 47/47 en la base real. | Tech Lead | — |
 | P-4 | Revisión por otro integrante (Definition of Done del informe). | Equipo | Sí |
 | P-5 | ~~Bloqueo del segundo navegador~~ → **verificado** con Jorge. Queda opcional observar el cierre real a los 30 min sin actividad (ya cubierto por U3, U6 y pruebas unitarias del límite exacto). | Equipo | No |
@@ -117,4 +117,4 @@ Requisito → criterio → implementación → prueba → resultado.
 | Pasa sus pruebas | ✅ 49 frontend · ✅ 55 base |
 | Respeta las políticas RLS | ✅ |
 | Revisada por otro integrante | ⏳ P-4 |
-| Documentación actualizada | ✅ este documento · decisiones D10, D11 y D12 en `docs/02_decisiones.md` · README «Sesiones» |
+| Documentación actualizada | ✅ este documento · decisiones D10 a D13 en `docs/02_decisiones.md` · README «Sesiones» |

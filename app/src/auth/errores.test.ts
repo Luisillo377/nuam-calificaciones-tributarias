@@ -20,7 +20,7 @@ describe('mensajeAuth', () => {
   it('el aviso de bloqueo dice que es por seguridad y cuánto esperar', () => {
     expect(MENSAJES.bloqueado).toMatch(/por seguridad/i)
     expect(MENSAJES.bloqueado).toMatch(/bloqueamos/i)
-    expect(MENSAJES.bloqueado).toMatch(/5 minutos/)
+    expect(MENSAJES.bloqueado).toMatch(/espera unos minutos/i)
   })
 
   it('cuenta bloqueada en Auth', () => {

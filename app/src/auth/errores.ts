@@ -14,7 +14,7 @@ export const MENSAJES = {
   credenciales:
     'Correo o contraseña incorrectos. Después de varios intentos fallidos el acceso se bloquea por un tiempo.',
   bloqueado:
-    'Por seguridad, bloqueamos temporalmente el inicio de sesión desde este equipo por demasiados intentos. Espera 5 minutos e inténtalo de nuevo.',
+    'Por seguridad, bloqueamos temporalmente el inicio de sesión desde este equipo por demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
   desactivada: 'Tu cuenta está desactivada. Contacta al administrador de la Bolsa.',
   claveDebil: 'Tu contraseña ya no cumple la política de seguridad. Pide al administrador que la restablezca.',
   codigoInvalido: 'El código no es válido o ya expiró. Revisa que la hora de tu teléfono esté sincronizada.',

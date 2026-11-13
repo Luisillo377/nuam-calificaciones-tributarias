@@ -119,13 +119,15 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 **Verificado en:** `supabase/pruebas/pruebas_nube.sql`, pruebas U1–U7; `app/src/auth/sesionUnica.test.ts` y `estado.test.ts`.
 
 ### D13: límite de intentos de inicio de sesión · Decidida por el usuario (13-nov-2026; HU-01 esc. 2, RNF-01)
-**Contexto:** en la prueba manual, 10 intentos fallidos no activaron el bloqueo: el límite de Supabase Auth venía en 30 inicios de sesión cada 5 minutos por IP. El bloqueo por cuenta (*Password Verification Hook*) solo existe en los planes Team y Enterprise; en el plan Free no se puede imponer de forma que no se salte llamando directo a la API.
+**Contexto:** en la prueba manual, 10 intentos fallidos no activaron el bloqueo. Según la documentación de Supabase (*Auth → Rate limits*), el ingreso con contraseña usa el endpoint `/auth/v1/token`, limitado **por IP** a 150 solicitudes cada 5 minutos con ráfagas de hasta 30 (balde de fichas). Ese mismo límite cubre la renovación de sesiones. El campo «Sign-ups and sign-ins» del dashboard **no** se aplica al login con contraseña. El bloqueo **por cuenta** (*Password Verification Hook*) solo existe en los planes Team y Enterprise.
 
-**Opciones:** 5, 10 o mantener 30 por IP cada 5 minutos.
+**Opciones:** (A) usar el límite nativo y documentarlo; (B) bajar el límite del endpoint `/token` (no cambia la ráfaga de 30 y arriesga la renovación de sesiones en oficinas que comparten IP); (C) bloqueo propio por cuenta con Edge Function y hook de token (≈1 día, eludible llamando directo a la API).
 
-**Decisión:** **10 por IP cada 5 minutos** (Authentication → Rate Limits → *Sign-ups and sign-ins*; también en `supabase/config.toml`). Con 5, un usuario que se equivoca dos veces y entra bien ya gasta la mitad; el límite cuenta todos los ingresos, también los correctos, y una oficina comparte IP. El mensaje de la app dice «Por seguridad, bloqueamos temporalmente el inicio de sesión desde este equipo… Espera 5 minutos».
+**Decisión del usuario:** **(A)**. Tras unos 30 intentos seguidos desde la misma IP, Supabase responde `429` y luego deja pasar aproximadamente un intento cada 2 segundos; la app muestra «Por seguridad, bloqueamos temporalmente el inicio de sesión desde este equipo… Espera unos minutos». Cada intento fallido queda en los registros de Auth. Es lo que define el informe (Tabla de seguridad: «límite de intentos de inicio de sesión de Supabase Auth»).
 
-**Limitación aceptada:** el bloqueo es por IP, no por cuenta (riesgo R-5 de la auditoría de HU-01). Coincide con lo que define el informe (Tabla de seguridad: «límite de intentos de inicio de sesión de Supabase Auth»).
+**Corrección:** una primera versión de esta decisión fijaba «10 por IP cada 5 minutos» en el campo «Sign-ups and sign-ins»; se descartó al verificar en la documentación que ese campo no controla el login con contraseña.
+
+**Qué la cambiaría:** que el docente exija bloqueo por cuenta (opción C) o que el proyecto pase al plan Team (hook nativo).
 
 ## Historial
 

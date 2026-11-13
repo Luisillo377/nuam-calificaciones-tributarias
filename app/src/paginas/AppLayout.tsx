@@ -35,7 +35,9 @@ export default function AppLayout() {
 
         <div className="menu-usuario">
           <p className="menu-usuario-nombre">{perfil.nombre}</p>
-          <p className="menu-usuario-rol">{descripcionPerfil(perfil)}</p>
+          <p className="menu-usuario-rol" title={descripcionPerfil(perfil)}>
+            {descripcionPerfil(perfil)}
+          </p>
         </div>
         <button type="button" className="menu-salir" onClick={() => void salir()} disabled={saliendo}>
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">

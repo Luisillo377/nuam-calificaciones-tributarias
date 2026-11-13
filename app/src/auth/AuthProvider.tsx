@@ -17,13 +17,14 @@ type FilaPerfil = {
   correo: string
   rol: Perfil['rol']
   activo: boolean
+  consentimiento_en: string | null
   corredor: { id: number; razon_social: string } | null
 }
 
 async function leerPerfil(uid: string): Promise<Perfil | null> {
   const { data, error } = await supabase
     .from('usuarios')
-    .select('id, nombre, correo, rol, activo, corredor:corredores(id, razon_social)')
+    .select('id, nombre, correo, rol, activo, consentimiento_en, corredor:corredores(id, razon_social)')
     .eq('id', uid)
     .maybeSingle<FilaPerfil>()
   if (error) throw error
@@ -35,6 +36,7 @@ async function leerPerfil(uid: string): Promise<Perfil | null> {
     rol: data.rol,
     activo: data.activo,
     corredora: data.corredor ? { id: data.corredor.id, razonSocial: data.corredor.razon_social } : null,
+    consentimientoEn: data.consentimiento_en,
   }
 }
 
@@ -125,9 +127,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? mensajeAuth(error) : null
   }, [])
 
+  const aceptarConsentimiento = useCallback(async () => {
+    const { error } = await supabase.rpc('registrar_consentimiento')
+    if (error) return MENSAJES.generico
+    // Ningún evento de Auth avisa de este cambio: se recalcula el estado a mano.
+    const { data } = await supabase.auth.getSession()
+    await refrescar(data.session)
+    return null
+  }, [refrescar])
+
   const valor = useMemo<ContextoAuth>(
-    () => ({ estado, avisoLogin, iniciarSesion, cerrarSesion, enrolarTotp, verificarTotp }),
-    [estado, avisoLogin, iniciarSesion, cerrarSesion, enrolarTotp, verificarTotp],
+    () => ({ estado, avisoLogin, iniciarSesion, cerrarSesion, enrolarTotp, verificarTotp, aceptarConsentimiento }),
+    [estado, avisoLogin, iniciarSesion, cerrarSesion, enrolarTotp, verificarTotp, aceptarConsentimiento],
   )
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }

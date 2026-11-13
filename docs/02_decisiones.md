@@ -84,6 +84,20 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Qué la cambiaría:** que el repositorio se vuelva público (no por seguridad de los datos, sino para no exponer el cupo gratuito del proyecto).
 
+### D10: cerrar sesión invalida el token en la base · Decidida (13-nov-2026; RF-02, HU-01)
+**Contexto:** la métrica de RF-02 dice «tras cerrar sesión, una consulta con el token anterior es rechazada». Un JWT de Supabase sigue siendo válido hasta que expira (1 h), aunque la sesión se haya cerrado. La prueba S8 lo demostró: el token anterior seguía leyendo datos y podía insertar calificaciones.
+
+**Opciones:** (a) exigir en la base que la sesión del JWT exista en `auth.sessions`; (b) bajar la duración del JWT a pocos minutos (achica la ventana, no la cierra); (c) documentarlo como limitación.
+
+**Decisión:** (a). `sesion_vigente()` se agrega a `mi_rol()`, `mi_corredor()` y a la política `usuarios_select`, así que todas las políticas RLS la heredan. Es la recomendación de Supabase para garantías estrictas; cuesta una búsqueda por clave primaria por consulta (no por fila, por el patrón `(SELECT f())`). La matriz RLS (Figura 4) no cambia: solo exige además una sesión viva.
+
+**Verificado en:** `supabase/pruebas/pruebas_nube.sql`, pruebas S8.
+
+### D11: consentimiento del primer ingreso · Decidida (13-nov-2026; Ley 19.628, prototipo pantalla 04)
+**Decisión:** antes de operar, cada usuario acepta que sus acciones quedan en la bitácora. Lo registra la función `registrar_consentimiento()`, que solo modifica `consentimiento_en` de la propia fila, no reescribe una fecha ya registrada y exige sesión vigente y cuenta activa. El administrador pasa primero el segundo factor y después el consentimiento.
+
+**Verificado en:** `supabase/pruebas/pruebas_nube.sql`, pruebas C1–C5.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

@@ -4,6 +4,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import { RutaAcceso, RutaProtegida, SoloRoles } from './rutas/Guardias'
 import LoginPage from './paginas/LoginPage'
 import VerificacionPage from './paginas/VerificacionPage'
+import ConsentimientoPage from './paginas/ConsentimientoPage'
 import AppLayout from './paginas/AppLayout'
 import CalificacionesPage from './paginas/CalificacionesPage'
 import PendientePage from './paginas/PendientePage'
@@ -26,6 +27,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<RutaAcceso paso="/login"><LoginPage /></RutaAcceso>} />
           <Route path="/verificacion" element={<RutaAcceso paso="/verificacion"><VerificacionPage /></RutaAcceso>} />
+          <Route path="/consentimiento" element={<RutaAcceso paso="/consentimiento"><ConsentimientoPage /></RutaAcceso>} />
 
           <Route element={<RutaProtegida><AppLayout /></RutaProtegida>}>
             <Route index element={<Navigate to="/calificaciones" replace />} />

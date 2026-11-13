@@ -11,6 +11,8 @@ export interface ContextoAuth {
   enrolarTotp: () => Promise<{ factorId: string; qr: string; secreto: string } | { error: string }>
   /** Verifica un código de 6 dígitos y sube la sesión a aal2. */
   verificarTotp: (factorId: string, codigo: string) => Promise<string | null>
+  /** Registra en la base que el usuario aceptó el registro de sus acciones. */
+  aceptarConsentimiento: () => Promise<string | null>
 }
 
 export const Contexto = createContext<ContextoAuth | null>(null)

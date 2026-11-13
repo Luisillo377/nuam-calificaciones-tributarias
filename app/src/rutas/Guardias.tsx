@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useAuth } from '../auth/contexto'
-import { rutaDeEstado, type Rol } from '../auth/estado'
+import { rutaDeEstado, type Rol, type RutaAcceso as Paso } from '../auth/estado'
 import { puedeVer } from '../auth/navegacion'
 import { Cargando } from '../componentes/Cargando'
 
@@ -27,7 +27,7 @@ export function SoloRoles({ roles, children }: { roles: readonly Rol[]; children
 }
 
 /** Pantallas de acceso: si ya hay sesión completa, se va a la app. */
-export function RutaAcceso({ paso, children }: { paso: '/login' | '/verificacion'; children: ReactNode }) {
+export function RutaAcceso({ paso, children }: { paso: Paso; children: ReactNode }) {
   const { estado } = useAuth()
   const ubicacion = useLocation()
   if (estado.tipo === 'cargando') return <Cargando />

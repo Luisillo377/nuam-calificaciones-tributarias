@@ -373,6 +373,52 @@ input {
   margin-top: 0.1rem;
 }
 
+/* ---------- Consentimiento (pantalla 04) --------------------------- */
+.consentimiento {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.consentimiento li {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+.consentimiento li::before {
+  content: 'i';
+  position: absolute;
+  left: 0;
+  top: 0.15rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--marca);
+  border-radius: 50%;
+  color: var(--marca);
+  font: 600 0.6875rem/1 system-ui, sans-serif;
+}
+
+.casilla {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.casilla input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--marca);
+}
+
 /* ---------- Segundo factor ----------------------------------------- */
 .qr {
   justify-self: center;
@@ -446,6 +492,8 @@ body > #root > .cargando {
   padding: 1.25rem 0.875rem;
   background: var(--superficie);
   border-right: 1px solid var(--borde);
+  overflow-y: auto; /* con zoom alto o pantallas bajas, «Cerrar sesión» sigue alcanzable */
+  overscroll-behavior: contain;
 }
 
 .menu-marca {
@@ -504,6 +552,11 @@ body > #root > .cargando {
   font-size: 0.75rem;
   color: var(--texto-suave);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .menu-salir {
@@ -595,6 +648,7 @@ body > #root > .cargando {
 
   .app {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr; /* el menú no se estira a media pantalla */
   }
   .menu {
     position: static;
@@ -602,12 +656,26 @@ body > #root > .cargando {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    column-gap: 0.5rem;
     border-right: 0;
     border-bottom: 1px solid var(--borde);
   }
-  .menu-marca,
-  .menu-usuario {
+  .menu-marca {
     display: none;
+  }
+  /* En celular el usuario sigue visible (equipos compartidos), en una línea */
+  .menu-usuario {
+    order: -1;
+    flex: 1 0 100%;
+    padding: 0.5rem 0.75rem;
+    background: transparent;
+  }
+  .menu-usuario-nombre,
+  .menu-usuario-rol {
+    display: inline;
+  }
+  .menu-usuario-rol::before {
+    content: ' · ';
   }
   .menu-lista {
     display: flex;

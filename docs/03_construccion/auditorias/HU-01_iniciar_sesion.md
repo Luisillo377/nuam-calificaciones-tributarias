@@ -1,0 +1,105 @@
+# Auditoría · HU-01 Iniciar sesión según el rol
+
+| Campo | Valor |
+|---|---|
+| Historia | HU-01 · *Como usuario del sistema, quiero iniciar y cerrar sesión con mis credenciales y un segundo factor cuando corresponda, para acceder solo a las funciones de mi rol.* (Informe Diagnóstico, Anexo B) |
+| Épica / Sprint | E1 Acceso seguro y auditoría · Sprint 2 (13–27 nov) · tarea T06 del cronograma EV2 |
+| Requisitos | RF-01 Iniciar sesión · RF-02 Cerrar sesión · RNF-01 Seguridad (Auth, segundo factor, RBAC) · RNF-06 (HTTPS) |
+| Diseño de referencia | Diagrama `05_procesos_secuencia_login_rls.drawio` · Prototipo Figma, pantallas 01–05, 25, 29 |
+| Fecha | 13-nov-2026 |
+| Auditor | Claude (Tech Lead), a pedido del equipo |
+| Estado | **Aprobada con pendientes declarados** (ver §6) |
+
+## 1. Alcance auditado
+
+| Capa | Archivos |
+|---|---|
+| Lógica de sesión (pura, probada) | `app/src/auth/estado.ts`, `errores.ts`, `navegacion.ts` |
+| Integración con Supabase Auth | `app/src/auth/AuthProvider.tsx`, `contexto.ts` |
+| Rutas y guardias | `app/src/rutas/Guardias.tsx`, `app/src/App.tsx` |
+| Pantallas | `app/src/paginas/LoginPage.tsx`, `VerificacionPage.tsx`, `ConsentimientoPage.tsx`, `AppLayout.tsx`, `CalificacionesPage.tsx`, `PendientePage.tsx`, `app/src/componentes/*` |
+| Base de datos | `supabase/migrations/20261113212917_sesion_vigente.sql` (RF-02), `20261113213734_consentimiento.sql` (pantalla 04) |
+| Pruebas | `app/src/auth/*.test.ts` (Vitest) · `supabase/pruebas/pruebas_nube.sql` (`npm run db:test`) |
+
+## 2. Trazabilidad
+
+Requisito → criterio → implementación → prueba → resultado.
+
+| Requisito / criterio | Implementación | Prueba | Resultado |
+|---|---|---|---|
+| **RF-01** Entrar con correo y contraseña | `AuthProvider.iniciarSesion` → `signInWithPassword` · `LoginPage` | Manual (§6, P-1) | ⏳ Pendiente de prueba manual |
+| **RF-01** Mensaje sin revelar qué campo falló (OWASP A07) | `errores.ts` → `MENSAJES.credenciales` | `errores.test.ts` «credenciales incorrectas», «correo inexistente = mismo mensaje» | ✅ |
+| **RF-01** Un usuario sin rol no entra | `estado.ts` → `sin_acceso/sin_rol`; `AuthProvider` cierra la sesión | `estado.test.ts` «RF-01: usuario autenticado sin fila…» · BD: RLS sin rol = 0 filas (S6) | ✅ |
+| **RF-01** El administrador no entra sin segundo factor | `estado.ts` → `mfa_enrolar` / `mfa_verificar` · `VerificacionPage` · BD: `es_admin()` exige `aal2` | `estado.test.ts` (3 casos RNF-01) · BD S4 (sin MFA rechazado) y S5 (con MFA permitido) | ✅ |
+| **RF-02** Cerrar sesión e invalidar el token | `AuthProvider.cerrarSesion` → `signOut({scope:'local'})` · BD: `sesion_vigente()` en `mi_rol()`/`mi_corredor()`/`usuarios_select` | BD S8 (×4): con sesión vigente ve datos; tras cerrar sesión el mismo token no lee, no ve su perfil ni puede insertar | ✅ aplicada en la base real |
+| **HU-01 esc. 1** El analista ve solo las calificaciones de su corredora | RLS `calif_select` · `CalificacionesPage` (conteos) | BD S1, S2 | ✅ |
+| **HU-01 esc. 1** El analista no ve las opciones de administración | `navegacion.ts` `navPorRol` · `SoloRoles` en `/bitacora`, `/usuarios` | `navegacion.test.ts` (5 casos) | ✅ |
+| **HU-01 esc. 2** Superados los intentos, se rechazan nuevos intentos por un tiempo | Límite de intentos de Supabase Auth (decisión del informe, Tabla de seguridad) · `errores.ts` mapea 429 / `over_request_rate_limit` | `errores.test.ts` «HU-01 esc. 2» | ✅ mensaje · ⏳ evidencia real (P-2) |
+| **HU-01 esc. 2** El evento queda en el registro de auditoría | Registro de auditoría de Supabase Auth | — | ⏳ evidencia real (P-2) |
+| **RNF-01** RBAC: cada perfil accede solo a sus funciones | RLS (fuente de verdad) + menú y rutas por rol | BD S0–S7 · `navegacion.test.ts` | ✅ |
+| **RNF-01** Tokens con expiración | JWT 1 h + rotación de refresh token (config. Supabase) | — | ✅ por configuración |
+| **RNF-06** HTTPS | `env.ts` rechaza URL sin `https` | `env.test.ts` «rechaza http sin TLS» | ✅ |
+| **RF-16 / HU-04** Cuenta desactivada no entra | `estado.ts` → `sin_acceso/inactivo` · BD `mi_rol()` exige `activo` | `estado.test.ts` · BD S6 | ✅ |
+| **Pantalla 04 / Ley 19.628** Consentimiento en el primer ingreso | `estado.ts` → `consentimiento` · `ConsentimientoPage` · BD `registrar_consentimiento()` | `estado.test.ts` (2 casos) · BD C1–C5 | ✅ aplicada en la base real |
+
+## 3. Lista de verificación de calidad
+
+| Ámbito | Verificación | Resultado |
+|---|---|---|
+| Pruebas frontend | `npm test` | ✅ 34/34 |
+| Pruebas de base | Ensayo revertido antes de aplicar y `npm run db:test` después de aplicar | ✅ 47/47 en ambos |
+| Tipos | `npm run db:types` tras aplicar, comparado con los tipos escritos antes | ✅ idénticos |
+| Advisors de Supabase | Seguridad tras aplicar | ✅ solo R-1 y R-3 (aceptados) |
+| Estático | `npm run lint`, `npm run typecheck` | ✅ sin advertencias |
+| Build | `npm run build` | ✅ · la ruta `/_dev/peores-casos` no entra al bundle |
+| Secretos | Búsqueda de `service_role`, `sb_secret`, tokens | ✅ ninguno; solo la clave publicable (D9) |
+| XSS | Sin `dangerouslySetInnerHTML` ni `innerHTML`; el QR es una imagen `data:` devuelta por Supabase | ✅ |
+| Autorización | La UI nunca concede acceso: oculta opciones, pero la RLS decide | ✅ |
+| Contraseñas | `autocomplete="current-password"`, máx. 72 (límite bcrypt), botón Mostrar/Ocultar | ✅ |
+| Accesibilidad | Labels en todos los campos, `aria-invalid`, errores con `role="alert"`, foco al campo tras error, foco visible, `lang="es-CL"`, reducción de movimiento | ✅ |
+| Celular | 16 px en inputs (sin zoom iOS), `inputMode`/`autocomplete="one-time-code"` en el código, safe-area | ✅ |
+| Fidelidad al prototipo | Pantallas 01–05 y menú 25/29 comparadas con Figma | ✅ (desviaciones en §5) |
+| break-ui | Peor caso (nombres de 58 y 98 caracteres), un solo carácter, admin, 320 px, zoom 200 %, modo oscuro | ✅ 4 hallazgos corregidos (§4) |
+
+## 4. Hallazgos y resolución
+
+| # | Severidad | Hallazgo | Resolución |
+|---|---|---|---|
+| A-1 | **Alta** (seguridad) | RF-02 no se cumplía: tras cerrar sesión, el token anterior seguía leyendo datos y **podía insertar calificaciones** hasta su expiración (1 h). Prueba S8: 3 fallas sobre la base actual. | Migración `sesion_vigente`: las funciones de rol exigen que la sesión exista en `auth.sessions`. S8 pasa. Aplicada el 13-nov-2026. |
+| A-2 | Media (correctitud) | El resumen contaba filas en el navegador; con más de 1.000 calificaciones los números serían incorrectos (límite de la API). | Conteos en la base (`count: 'exact', head: true`). |
+| A-3 | Media (funcional) | La pantalla 04 del prototipo (consentimiento) no estaba implementada; el usuario no puede escribir su `consentimiento_en`. | Función `registrar_consentimiento()` (solo su propia fila, idempotente) + pantalla + pruebas C1–C5. Aplicada el 13-nov-2026. |
+| A-4 | Alta (usabilidad) | break-ui #1: con zoom 200 % o pantallas bajas, «Cerrar sesión» quedaba inalcanzable. | `overflow-y: auto` en el menú; verificado a 1280×480 al 200 %. |
+| A-5 | Baja | break-ui #2–#4: menú estirado en celular, usuario oculto en celular, razón social larga en 4 líneas. | Corregidos y verificados a 320 px. |
+| A-6 | Baja | Mensaje «sin rol» engañoso si la sesión fue revocada (efecto de A-1). | Texto cubre ambos casos. |
+
+## 5. Desviaciones conscientes respecto del prototipo
+
+| Prototipo | Implementación | Motivo |
+|---|---|---|
+| Código de 6 casillas separadas | Un solo campo con espaciado | Pegar el código y el autocompletado de iOS/Android funcionan mejor en un campo único; misma apariencia. |
+| Textos con códigos de requisito («(RNF-01)», «(HU-07)») | Sin códigos | Son anotaciones del prototipo, no texto para el usuario final. |
+| «Analista tributaria», «Administradora» | «Análisis tributario», «Administración» | No inferir género a partir del nombre. |
+| Botones de atajo «entrar como…» | No existen | Eran solo del prototipo; en la app serían una puerta trasera. |
+| (no existía) | Pantalla de enrolamiento TOTP con QR | Paula no tiene factor; sin enrolamiento nunca llegaría a aal2. |
+
+## 6. Pendientes y riesgos (declarados, no ocultos)
+
+| ID | Pendiente | Responsable | Bloquea DoD |
+|---|---|---|---|
+| P-1 | Prueba manual del login con los 4 usuarios (María, Andrés, Jorge, Paula con TOTP) y cierre de sesión. El asistente no puede enviar contraseñas a un host remoto. | Equipo | Sí |
+| P-2 | Evidencia de HU-01 esc. 2: provocar el bloqueo por intentos fallidos y capturar el evento en *Authentication → Logs*. El límite de Supabase es **por IP**, no por cuenta (lo que define el informe). | Equipo | Sí |
+| ~~P-3~~ | ~~Aplicar migraciones en Supabase~~ → **hecho**: aplicadas, tipos regenerados y 47/47 en la base real. | Tech Lead | — |
+| P-4 | Revisión por otro integrante (Definition of Done del informe). | Equipo | Sí |
+| R-1 | Riesgo aceptado: las funciones de rol y `registrar_consentimiento` son `SECURITY DEFINER` ejecutables por `authenticated` (advertencia del advisor). Solo leen o escriben la fila del propio usuario. | — | No |
+| R-3 | La protección contra contraseñas filtradas (HaveIBeenPwned) está desactivada; en Supabase es una función del plan Pro. Mitigación: política de 10 caracteres con mayúsculas, minúsculas y números. Si el proyecto pasa a Pro, activarla. | — | No |
+| R-2 | Riesgo aceptado: los tokens viven en `localStorage` (comportamiento estándar de supabase-js); mitigado sin `innerHTML` en la app y con RF-02. | — | No |
+
+## 7. Definition of Done (Informe, §Plan de sprints)
+
+| Criterio | Estado |
+|---|---|
+| Cumple sus criterios de aceptación | ✅ código · ⏳ evidencia manual P-1, P-2 |
+| Pasa sus pruebas | ✅ 34 frontend · ✅ 47 base real |
+| Respeta las políticas RLS | ✅ |
+| Revisada por otro integrante | ⏳ P-4 |
+| Documentación actualizada | ✅ este documento · decisiones D10 y D11 en `docs/02_decisiones.md` |

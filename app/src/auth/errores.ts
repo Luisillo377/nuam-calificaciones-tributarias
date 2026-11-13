@@ -19,7 +19,8 @@ export const MENSAJES = {
   codigoInvalido: 'El código no es válido o ya expiró. Revisa que la hora de tu teléfono esté sincronizada.',
   codigoExpirado: 'El código expiró. Ingresa el código que muestra ahora tu app autenticadora.',
   sinConexion: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.',
-  sinRol: 'Tu cuenta no tiene un rol asignado. Contacta al administrador de la Bolsa.',
+  sinRol:
+    'No se pudo validar tu acceso: tu cuenta no tiene un rol asignado o tu sesión ya no es válida. Vuelve a ingresar o contacta al administrador de la Bolsa.',
   inactivo: 'Tu cuenta está desactivada. Contacta al administrador de la Bolsa.',
   generico: 'No se pudo completar la operación. Intenta de nuevo en unos segundos.',
 } as const

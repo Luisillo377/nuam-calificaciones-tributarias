@@ -498,6 +498,8 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["rol_usuario"]
       }
+      registrar_consentimiento: { Args: never; Returns: string }
+      sesion_vigente: { Args: never; Returns: boolean }
     }
     Enums: {
       origen_calif: "SISTEMA" | "MANUAL" | "ARCHIVO"

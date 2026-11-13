@@ -19,19 +19,17 @@ export default function CalificacionesPage() {
 
   useEffect(() => {
     let vigente = true
-    supabase
-      .from('calificaciones')
-      .select('corredor_id')
-      .then(({ data, error: e }) => {
-        if (!vigente) return
-        if (e) return setError('No se pudieron leer las calificaciones.')
-        const filas = data ?? []
-        setResumen({
-          oficiales: filas.filter((f) => f.corredor_id === null).length,
-          propias: corredoraId === null ? 0 : filas.filter((f) => f.corredor_id === corredoraId).length,
-          otras: filas.filter((f) => f.corredor_id !== null && f.corredor_id !== corredoraId).length,
-        })
-      })
+    // Conteos en la base (head: true): no traen filas ni chocan con el límite de 1.000 de la API.
+    const contar = () => supabase.from('calificaciones').select('id', { count: 'exact', head: true })
+    Promise.all([
+      contar().is('corredor_id', null),
+      corredoraId === null ? Promise.resolve({ count: 0, error: null }) : contar().eq('corredor_id', corredoraId),
+      corredoraId === null ? contar().not('corredor_id', 'is', null) : contar().not('corredor_id', 'is', null).neq('corredor_id', corredoraId),
+    ]).then(([oficiales, propias, otras]) => {
+      if (!vigente) return
+      if (oficiales.error || propias.error || otras.error) return setError('No se pudieron leer las calificaciones.')
+      setResumen({ oficiales: oficiales.count ?? 0, propias: propias.count ?? 0, otras: otras.count ?? 0 })
+    })
     return () => {
       vigente = false
     }

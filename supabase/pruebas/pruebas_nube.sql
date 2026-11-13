@@ -15,7 +15,8 @@ CREATE FUNCTION public.t_como(p_uid text, p_aal text DEFAULT 'aal1') RETURNS voi
 LANGUAGE sql AS $$
   SELECT set_config('request.jwt.claim.sub', coalesce(p_uid, ''), true),
          set_config('request.jwt.claims', CASE WHEN p_uid IS NULL THEN '{}' ELSE
-                    json_build_object('sub', p_uid, 'role', 'authenticated', 'aal', p_aal)::text END, true);
+                    json_build_object('sub', p_uid, 'role', 'authenticated', 'aal', p_aal,
+                                      'session_id', p_uid)::text END, true);   -- sesión de prueba con el mismo id del usuario
 $$;
 
 -- Ejecuta sentencias y confirma que la base las rechaza o que RLS las deja sin efecto
@@ -60,6 +61,9 @@ BEGIN
     (JORGE::uuid,  'prueba.jorge@nuam.test',  'authenticated', 'authenticated'),
     (PAULA::uuid,  'prueba.paula@nuam.test',  'authenticated', 'authenticated'),
     (CAMILA::uuid, 'prueba.camila@nuam.test', 'authenticated', 'authenticated');
+  -- Una sesión abierta por usuario (RF-02: las funciones de rol exigen sesión vigente)
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
+  SELECT id, id, now(), now() FROM auth.users WHERE email LIKE 'prueba.%@nuam.test';
   INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, activo) VALUES
     (MARIA::uuid,  '9.000.001-1', 'María (prueba)',  'prueba.maria@nuam.test',  'analista',      cx,   true),
     (ANDRES::uuid, '9.000.002-2', 'Andrés (prueba)', 'prueba.andres@nuam.test', 'analista',      cy,   true),
@@ -212,6 +216,51 @@ BEGIN
   r := r || CASE WHEN n >= 1 THEN 'OK    S7 la bitácora registra el INSERT de María con su usuario' ELSE 'FALLA S7 INSERT de María sin registrar' END;
   r := r || t_debe_fallar('P8 UPDATE sobre la bitácora', ARRAY[$q$UPDATE bitacora SET accion = 'INSERT'$q$]);
   r := r || t_debe_fallar('P8 DELETE sobre la bitácora', ARRAY[$q$DELETE FROM bitacora$q$]);
+
+  -- ---------- C1–C5 · Consentimiento del primer ingreso (pantalla 04) --
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    v_txt := registrar_consentimiento()::text;
+    r := r || 'OK    C1 Jorge registra su consentimiento'::text;
+  EXCEPTION WHEN OTHERS THEN
+    r := r || ('FALLA C1 ' || SQLERRM);
+  END;
+  BEGIN
+    r := r || CASE WHEN registrar_consentimiento()::text = v_txt
+                   THEN 'OK    C2 aceptar de nuevo no cambia la fecha original'
+                   ELSE 'FALLA C2 la fecha de consentimiento cambió' END;
+  EXCEPTION WHEN OTHERS THEN
+    r := r || ('FALLA C2 ' || SQLERRM);
+  END;
+  RESET ROLE;
+  SELECT count(*) INTO n FROM usuarios WHERE correo LIKE 'prueba.%@nuam.test' AND consentimiento_en IS NOT NULL;
+  r := r || CASE WHEN n = 1 THEN 'OK    C3 solo cambió la fila de Jorge' ELSE format('FALLA C3 %s filas con consentimiento', n) END;
+  PERFORM t_como(CAMILA);
+  SET LOCAL ROLE authenticated;
+  r := r || t_debe_fallar('C4 Camila (inactiva) registra consentimiento', ARRAY[$q$SELECT registrar_consentimiento()$q$]);
+  RESET ROLE;
+  PERFORM t_como(NULL);
+  SET LOCAL ROLE anon;
+  r := r || t_debe_fallar('C5 anónimo registra consentimiento', ARRAY[$q$SELECT registrar_consentimiento()$q$]);
+  RESET ROLE;
+
+  -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n > 0 THEN format('OK    S8 con sesión vigente María ve %s calificaciones', n) ELSE 'FALLA S8 María no ve nada con sesión vigente' END;
+  RESET ROLE;
+  DELETE FROM auth.sessions WHERE id = MARIA::uuid;          -- lo que hace signOut() en el servidor
+  SET LOCAL ROLE authenticated;                              -- mismo JWT de antes (sub y session_id intactos)
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n = 0 THEN 'OK    S8 tras cerrar sesión, el token anterior no ve calificaciones' ELSE format('FALLA S8 token revocado ve %s calificaciones', n) END;
+  SELECT count(*) INTO n FROM usuarios;
+  r := r || CASE WHEN n = 0 THEN 'OK    S8 tras cerrar sesión, el token anterior no lee ni su perfil' ELSE format('FALLA S8 token revocado lee %s usuarios', n) END;
+  r := r || t_debe_fallar('S8 token revocado ingresa una calificación', ARRAY[
+    format($q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+              VALUES (2025,'AC','TADP','2025-10-01',140100,%s,'TRAS LOGOUT','MANUAL',auth.uid())$q$, cx)]);
+  RESET ROLE;
 
   SELECT count(*) INTO fallas FROM unnest(r) AS x WHERE x LIKE 'FALLA%';
   -- El mensaje lleva el resumen y las fallas; DETAIL lleva una línea por prueba.

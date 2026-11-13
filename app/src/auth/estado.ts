@@ -15,6 +15,8 @@ export interface Perfil {
   rol: Rol
   activo: boolean
   corredora: { id: number; razonSocial: string } | null
+  /** Fecha en que aceptó el registro de sus acciones (pantalla 04, Ley 19.628). */
+  consentimientoEn: string | null
 }
 
 export type MotivoSinAcceso = 'sin_rol' | 'inactivo'
@@ -25,6 +27,7 @@ export type EstadoAuth =
   | { tipo: 'sin_acceso'; motivo: MotivoSinAcceso }
   | { tipo: 'mfa_enrolar'; perfil: Perfil }
   | { tipo: 'mfa_verificar'; perfil: Perfil; factorId: string }
+  | { tipo: 'consentimiento'; perfil: Perfil }
   | { tipo: 'listo'; perfil: Perfil; aal: NivelAal }
 
 export interface DatosSesion {
@@ -61,11 +64,17 @@ export function resolverEstado(d: DatosSesion): EstadoAuth {
       : { tipo: 'mfa_enrolar', perfil: d.perfil }
   }
 
+  // Primer ingreso: aceptar el registro de acciones antes de operar (después del 2FA,
+  // para que nadie sin segundo factor deje constancia a nombre del administrador).
+  if (!d.perfil.consentimientoEn) return { tipo: 'consentimiento', perfil: d.perfil }
+
   return { tipo: 'listo', perfil: d.perfil, aal }
 }
 
 /** Pantalla a la que corresponde ir según el estado (null = la app). */
-export function rutaDeEstado(estado: EstadoAuth): '/login' | '/verificacion' | null {
+export type RutaAcceso = '/login' | '/verificacion' | '/consentimiento'
+
+export function rutaDeEstado(estado: EstadoAuth): RutaAcceso | null {
   switch (estado.tipo) {
     case 'anonimo':
     case 'sin_acceso':
@@ -73,6 +82,8 @@ export function rutaDeEstado(estado: EstadoAuth): '/login' | '/verificacion' | n
     case 'mfa_enrolar':
     case 'mfa_verificar':
       return '/verificacion'
+    case 'consentimiento':
+      return '/consentimiento'
     default:
       return null
   }

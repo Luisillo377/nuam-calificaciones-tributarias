@@ -10,9 +10,11 @@ import type { EstadoAuth, Perfil } from '../auth/estado'
 import { MENSAJES } from '../auth/errores'
 import AppLayout from '../paginas/AppLayout'
 import PendientePage from '../paginas/PendientePage'
+import ConsentimientoPage from '../paginas/ConsentimientoPage'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
 
-type Caso = 'demo' | 'worst' | 'one'
+type Caso = 'demo' | 'worst' | 'one' | 'admin'
+type Pantalla = 'login' | 'menu' | 'consentimiento'
 
 const PERFILES: Record<Caso, Perfil> = {
   demo: {
@@ -22,6 +24,7 @@ const PERFILES: Record<Caso, Perfil> = {
     rol: 'analista',
     activo: true,
     corredora: { id: 1, razonSocial: 'Corredora X' },
+    consentimientoEn: '2026-11-13T00:00:00Z',
   },
   // Nombres reales chilenos largos: 58 y 98 caracteres (límites 100 y 120 en la base)
   worst: {
@@ -31,6 +34,16 @@ const PERFILES: Record<Caso, Perfil> = {
     rol: 'analista',
     activo: true,
     corredora: { id: 7, razonSocial: 'Larraín Vial S.A. Corredora de Bolsa y Administradora General de Fondos de Inversión' },
+    consentimientoEn: '2026-11-13T00:00:00Z',
+  },
+  admin: {
+    id: 'admin',
+    nombre: 'Bartholomew Fitzgerald-Montgomery Ugarte',
+    correo: 'b.fitzgerald-montgomery@nuam.example',
+    rol: 'administrador',
+    activo: true,
+    corredora: null,
+    consentimientoEn: '2026-11-13T00:00:00Z',
   },
   one: {
     id: 'one',
@@ -39,6 +52,7 @@ const PERFILES: Record<Caso, Perfil> = {
     rol: 'analista',
     activo: true,
     corredora: { id: 2, razonSocial: 'BCI' },
+    consentimientoEn: '2026-11-13T00:00:00Z',
   },
 }
 
@@ -50,12 +64,12 @@ export default function PeoresCasos() {
     window.history.replaceState(null, '', `?${nuevos}`)
     setParamsState(nuevos)
   }
-  const caso = (['demo', 'worst', 'one'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
-  const pantalla = params.get('pantalla') === 'login' ? 'login' : 'menu'
+  const caso = (['demo', 'worst', 'one', 'admin'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
+  const pantalla = (['login', 'consentimiento'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
   const perfil = PERFILES[caso]
 
   const valor = useMemo<ContextoAuth>(() => {
-    const estado: EstadoAuth = { tipo: 'listo', perfil, aal: 'aal1' }
+    const estado: EstadoAuth = { tipo: 'listo', perfil, aal: perfil.rol === 'administrador' ? 'aal2' : 'aal1' }
     const nada = async () => null
     return {
       estado,
@@ -64,19 +78,24 @@ export default function PeoresCasos() {
       cerrarSesion: async () => {},
       enrolarTotp: async () => ({ error: 'demo' }),
       verificarTotp: nada,
+      aceptarConsentimiento: nada,
     }
   }, [perfil])
 
   return (
     <>
-      {pantalla === 'menu' ? (
+      {pantalla === 'consentimiento' ? (
+        <Contexto.Provider value={valor}>
+          <ConsentimientoPage />
+        </Contexto.Provider>
+      ) : pantalla === 'menu' ? (
         <Contexto.Provider value={valor}>
           <MemoryRouter initialEntries={['/calificaciones']}>
             <Routes>
               <Route element={<AppLayout />}>
                 <Route
                   path="/calificaciones"
-                  element={<PendientePage titulo="Calificaciones tributarias" historia="HU-05" texto={`Ves los ajustes de ${perfil.corredora?.razonSocial}.`} />}
+                  element={<PendientePage titulo="Calificaciones tributarias" historia="HU-05" texto={perfil.corredora ? `Ves los ajustes de ${perfil.corredora.razonSocial}.` : 'Administras la versión oficial de la Bolsa.'} />}
                 />
               </Route>
             </Routes>
@@ -125,8 +144,8 @@ function Selector({
   onCambio,
 }: {
   caso: Caso
-  pantalla: 'login' | 'menu'
-  onCambio: (c: Caso, p: 'login' | 'menu') => void
+  pantalla: Pantalla
+  onCambio: (c: Caso, p: Pantalla) => void
 }) {
   const boton = (activo: boolean, texto: ReactNode, fn: () => void) => (
     <button
@@ -164,9 +183,11 @@ function Selector({
       {boton(caso === 'demo', 'Demo data', () => onCambio('demo', pantalla))}
       {boton(caso === 'worst', 'Worst case', () => onCambio('worst', pantalla))}
       {boton(caso === 'one', 'One', () => onCambio('one', pantalla))}
+      {boton(caso === 'admin', 'Admin', () => onCambio('admin', pantalla))}
       <span style={{ width: 1, background: '#bbb' }} />
       {boton(pantalla === 'menu', 'Menú', () => onCambio(caso, 'menu'))}
       {boton(pantalla === 'login', 'Login', () => onCambio(caso, 'login'))}
+      {boton(pantalla === 'consentimiento', 'Consent.', () => onCambio(caso, 'consentimiento'))}
     </div>
   )
 }

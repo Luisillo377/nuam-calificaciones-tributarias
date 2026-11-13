@@ -36,7 +36,7 @@ export default function LoginPage() {
 
       {mensaje && <Aviso tono="error">{mensaje}</Aviso>}
 
-      <form className="formulario" onSubmit={enviar} noValidate={false}>
+      <form className="formulario" onSubmit={enviar}>
         <div className="campo">
           <label htmlFor="correo">Correo</label>
           <input

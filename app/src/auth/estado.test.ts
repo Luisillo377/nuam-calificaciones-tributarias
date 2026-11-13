@@ -8,6 +8,7 @@ const analista: Perfil = {
   rol: 'analista',
   activo: true,
   corredora: { id: 1, razonSocial: 'Corredora X' },
+  consentimientoEn: '2026-11-13T12:00:00Z',
 }
 const admin: Perfil = { ...analista, id: 'u4', nombre: 'Paula Díaz', rol: 'administrador', corredora: null }
 const auditor: Perfil = { ...analista, id: 'u3', nombre: 'Jorge Silva', rol: 'auditor', corredora: null }
@@ -73,6 +74,20 @@ describe('resolverEstado · HU-01', () => {
 
   it('sin nivel AAL informado se asume aal1 (nunca aal2 por defecto)', () => {
     expect(resolverEstado({ ...base, perfil: admin, aalActual: null }).tipo).toBe('mfa_enrolar')
+  })
+
+  it('primer ingreso: sin consentimiento va a la pantalla 04', () => {
+    const e = resolverEstado({ ...base, perfil: { ...analista, consentimientoEn: null } })
+    expect(e.tipo).toBe('consentimiento')
+    expect(rutaDeEstado(e)).toBe('/consentimiento')
+  })
+
+  it('el administrador sin consentimiento primero pasa el segundo factor', () => {
+    const sinConsentir = { ...admin, consentimientoEn: null }
+    expect(resolverEstado({ ...base, perfil: sinConsentir }).tipo).toBe('mfa_enrolar')
+    expect(
+      resolverEstado({ ...base, perfil: sinConsentir, aalActual: 'aal2', aalSiguiente: 'aal2', factorTotpVerificado: 'f1' }).tipo,
+    ).toBe('consentimiento')
   })
 
   it('la desactivación se revisa antes que el segundo factor', () => {

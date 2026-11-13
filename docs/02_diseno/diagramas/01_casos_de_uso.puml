@@ -1,0 +1,77 @@
+@startuml casos_de_uso_nuam
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Usuario autenticado" as Usuario
+actor "Analista tributario\ndel corredor" as Analista
+actor "Administrador\nde la Bolsa" as Administrador
+actor "Auditor" as Auditor
+Analista -|> Usuario
+Administrador -|> Usuario
+Auditor -|> Usuario
+
+rectangle "Sistema Mantenedor de Calificaciones Tributarias nuam" {
+  usecase "Iniciar sesión\nRF-01" as RF01
+  usecase "Cerrar sesión\nRF-02" as RF02
+  usecase "Consultar calificaciones\nRF-03" as RF03
+  usecase "Ingresar calificación\nRF-04" as RF04
+  usecase "Calcular factores por montos\nRF-05" as RF05
+  usecase "Ingresar factores\nRF-06" as RF06
+  usecase "Modificar calificación\nRF-07" as RF07
+  usecase "Ajustar calificación oficial\nRF-08" as RF08
+  usecase "Eliminar calificación\nRF-09" as RF09
+  usecase "Copiar calificación\nRF-10" as RF10
+  usecase "Cargar factores por archivo\nRF-11" as RF11
+  usecase "Cargar montos por archivo\nRF-12" as RF12
+  usecase "Ver formato de archivo\nRF-13" as RF13
+  usecase "Publicar calificación oficial\nRF-14" as RF14
+  usecase "Registrar usuario\nRF-15" as RF15
+  usecase "Desactivar usuario\nRF-16" as RF16
+  usecase "Consultar bitácora\nRF-17" as RF17
+  usecase "Consultar calificaciones de todas las corredoras\nRF-18" as RF18
+  usecase "Exportar calificaciones\nRF-19" as RF19
+}
+
+Usuario --> RF01
+Usuario --> RF02
+Analista --> RF03
+Analista --> RF04
+Analista --> RF05
+Analista --> RF06
+Analista --> RF07
+Analista --> RF08
+Analista --> RF09
+Analista --> RF10
+Analista --> RF11
+Analista --> RF12
+Analista --> RF13
+Administrador --> RF14
+Administrador --> RF15
+Administrador --> RF16
+Auditor --> RF17
+Auditor --> RF18
+Auditor --> RF19
+Administrador --> RF17
+RF03 ..> RF01 : <<include>>
+RF04 ..> RF01 : <<include>>
+RF05 ..> RF01 : <<include>>
+RF06 ..> RF01 : <<include>>
+RF07 ..> RF01 : <<include>>
+RF08 ..> RF01 : <<include>>
+RF09 ..> RF01 : <<include>>
+RF10 ..> RF01 : <<include>>
+RF11 ..> RF01 : <<include>>
+RF12 ..> RF01 : <<include>>
+RF13 ..> RF01 : <<include>>
+RF14 ..> RF01 : <<include>>
+RF15 ..> RF01 : <<include>>
+RF16 ..> RF01 : <<include>>
+RF17 ..> RF01 : <<include>>
+RF18 ..> RF01 : <<include>>
+RF19 ..> RF01 : <<include>>
+
+note right of Administrador
+  Inicia sesión con segundo factor (RF-01).
+end note
+@enduml

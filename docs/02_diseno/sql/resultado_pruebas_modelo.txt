@@ -1,0 +1,103 @@
+== P1 · Cálculo de factores con los montos de ejemplo del HDU (hoja 3.2) ==
+ columna |       monto        |   factor   
+---------+--------------------+------------
+       8 | 192770580.00000000 | 0.52277431
+       9 |  64161878.00000000 | 0.17400052
+      10 |         0.00000000 | 0.00000000
+      11 | 111812860.00000000 | 0.30322517
+      25 |  71298705.00000000 | 0.19335488
+      30 |  15837333.00000000 | 0.04294924
+
+== P2 · Ingreso por montos de JEEP (instrumento no inscrito) como María Pérez, Corredora X ==
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+
+ id_jeep 
+---------
+       5
+
+ instrumento | fecha_pago | secuencia_evento | origen | corredor_id |    f08     |    f09     |    f10     |    f11     |    f25     |    f30     | suma_f08_f16 
+-------------+------------+------------------+--------+-------------+------------+------------+------------+------------+------------+------------+--------------
+ JEEP        | 02-01-2025 |        100000809 | MANUAL |           1 | 0.52277431 | 0.17400052 | 0.00000000 | 0.30322517 | 0.19335488 | 0.04294924 |   1.00000000
+
+== P3 · Validaciones e integridad: la base debe rechazar cada caso ==
+                                                                                         debe_fallar                                                                                         
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Suma F8-F16 = 1,05 (RF-06) → OK, rechazada: SUMA_FACTORES: la suma de los factores 8 al 16 es 1,05000000 y no puede superar 1
+ Montos 8 a 19 en cero (HU-06 esc. 2) → OK, rechazada: MONTOS_EN_CERO: los montos de las columnas 8 a 19 suman cero; no se pueden calcular los factores
+ Llave de negocio duplicada (RF-11) → OK, rechazada: duplicate key value violates unique constraint "uq_calificacion_llave"
+ Factor fuera de rango 0..1 → OK, rechazada: new row for relation "factores" violates check constraint "factores_factor_check"
+ Columna inexistente (FK a columnas_sii) → OK, rechazada: insert or update on table "factores" violates foreign key constraint "factores_columna_fkey"
+ Borrar una corredora con datos (ON DELETE RESTRICT) → OK, rechazada: update or delete on table "corredores" violates foreign key constraint "usuarios_corredor_id_fkey" on table "usuarios"
+ Analista sin corredora (CHECK) → OK, rechazada: new row for relation "usuarios" violates check constraint "ck_usuarios_corredor"
+ Origen ARCHIVO sin carga asociada (CHECK) → OK, rechazada: new row for relation "calificaciones" violates check constraint "ck_origen_archivo"
+
+== P4 · Ajuste local de la Corredora X sobre la calificación oficial de ADP (RF-08) ==
+ instrumento |     version     | origen  |    f08     
+-------------+-----------------+---------+------------
+ ADP         | Bolsa (oficial) | SISTEMA | 0.00000000
+ ADP         | Corredora X     | MANUAL  | 1.00000000
+
+== P5 · Carga masiva: registro del archivo y upsert por llave de negocio (RF-11) ==
+ filas_aguas_a |     descripcion_final     
+---------------+---------------------------
+             1 | DIVIDENDO DEFINITIVO N°45
+
+ id |  tipo  |       nombre_archivo        |                    ruta_storage                     | filas_total | estado  
+----+--------+-----------------------------+-----------------------------------------------------+-------------+---------
+  1 | FACTOR | factores_2025_corregido.csv | cargas-csv/1/2026-11-09_factores_2025_corregido.csv |         120 | GRABADA
+
+== P6 · Eliminar JEEP: los factores se borran en cascada y la bitácora conserva la foto ==
+ factores_huerfanos 
+--------------------
+                  0
+
+== P7 · Bitácora en JSONB (datos semiestructurados) ==
+ id |      fecha       |   usuario   | accion | origen  |                             valor_anterior                             |                              valor_nuevo                               
+----+------------------+-------------+--------+---------+------------------------------------------------------------------------+------------------------------------------------------------------------
+  1 | 13-11-2026 00:58 | Paula Díaz  | INSERT | SISTEMA | {}                                                                     | {"id": 1, "isfut": false, "origen": "SISTEMA", "mercado": "AC", "carga
+  7 | 13-11-2026 00:58 | María Pérez | INSERT | MANUAL  | {}                                                                     | {"id": 9, "isfut": false, "origen": "MANUAL", "mercado": "AC", "carga_
+  8 | 13-11-2026 00:58 | María Pérez | UPDATE | MANUAL  | {"monto": null, "factor": 0.00000000, "columna": 8}                    | {"monto": null, "factor": 1.00000000, "columna": 8}
+  9 | 13-11-2026 00:58 | María Pérez | INSERT | ARCHIVO | {}                                                                     | {"id": 10, "isfut": false, "origen": "ARCHIVO", "mercado": "AC", "carg
+ 10 | 13-11-2026 00:58 | María Pérez | UPDATE | ARCHIVO | {"descripcion": "DIVIDENDO DEFINITIVO"}                                | {"descripcion": "DIVIDENDO DEFINITIVO N°45"}
+ 11 | 13-11-2026 00:58 | María Pérez | DELETE | MANUAL  | {"id": 5, "isfut": false, "origen": "MANUAL", "mercado": "AC", "carga_ | {}
+
+-- Foto completa guardada al eliminar JEEP:
+                      foto_eliminada                       
+-----------------------------------------------------------
+ {                                                        +
+     "id": 5,                                             +
+     "isfut": false,                                      +
+     "origen": "MANUAL",                                  +
+     "mercado": "AC",                                     +
+     "carga_id": null,                                    +
+     "factores": {                                        +
+         "8": 0.52277431,                                 +
+         "9": 0.17400052,                                 +
+         "11": 0.30322517,                                +
+         "25": 0.19335488,                                +
+         "30": 0.04294924                                 +
+     },                                                   +
+     "ejercicio": 2025,                                   +
+     "creado_por": "11111111-1111-1111-1111-111111111111",+
+     "fecha_pago": "2025-01-02",                          +
+     "corredor_id": 1,                                    +
+     "descripcion": "JEEP ACC 1X1",                       +
+     "instrumento": "JEEP",                               +
+     "secuencia_evento": 100000809,                       +
+     "factor_actualizacion": 0.00000000,                  +
+     "calificacion_oficial_id": null                      +
+ }
+
+-- Consulta sobre el JSON: cambios que dejaron el factor 8 en 1
+ id | accion |   antes    |  despues   
+----+--------+------------+------------
+  8 | UPDATE | 0.00000000 | 1.00000000
+
+== P8 · La bitácora no se puede modificar ni borrar (RNF-05) ==
+                                                debe_fallar                                                
+-----------------------------------------------------------------------------------------------------------
+ UPDATE sobre la bitácora → OK, rechazada: BITACORA_INALTERABLE: la bitácora es de solo inserción (RNF-05)
+ DELETE sobre la bitácora → OK, rechazada: BITACORA_INALTERABLE: la bitácora es de solo inserción (RNF-05)
+

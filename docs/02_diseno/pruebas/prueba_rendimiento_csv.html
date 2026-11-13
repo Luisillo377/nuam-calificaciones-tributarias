@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>perf csv</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+</head><body><pre id="out">listo</pre>
+<script>
+// Genera un CSV de N filas con el formato de carga por factores (separador ;, decimales con coma)
+function generarCsv(n, conError) {
+  const cols = ['EJERCICIO','MERCADO','INSTRUMENTO','FEC_PAGO','SEC_EVE','DESCRIPCION'];
+  for (let c = 8; c <= 37; c++) cols.push('F' + c);
+  const lineas = [cols.join(';')];
+  for (let i = 1; i <= n; i++) {
+    const f = Array(30).fill('0,00000000');
+    f[0] = '0,52277431'; f[1] = '0,17400052'; f[3] = '0,30322517'; f[17] = '0,19335488'; f[22] = '0,04294924';
+    const dia = String(1 + (i % 28)).padStart(2, '0');
+    const fecha = (conError && i === 15) ? '31-02-2025' : `${dia}-03-2025`;
+    lineas.push(['2025', 'AC', 'ADP', fecha, String(200000 + i), '=CARGA ' + i, ...f].join(';'));
+  }
+  return lineas.join('\n');
+}
+// Validación de la vista previa: tipos, fecha real, 8 decimales y suma F8–F16 <= 1
+function validar(filas) {
+  const errores = [];
+  const reFecha = /^(\d{2})-(\d{2})-(\d{4})$/, reDec = /^\d+(,\d{1,8})?$/;
+  filas.forEach((r, i) => {
+    const fila = i + 1;   // fila de datos, sin contar el encabezado (como en el escenario del HDU)
+    const m = reFecha.exec(r.FEC_PAGO);
+    const d = m && new Date(+m[3], +m[2] - 1, +m[1]);
+    if (!m || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[1]) errores.push({fila, columna: 'FEC_PAGO'});
+    if (!/^\d{4}$/.test(r.EJERCICIO)) errores.push({fila, columna: 'EJERCICIO'});
+    let suma = 0;
+    for (let c = 8; c <= 37; c++) {
+      const v = r['F' + c];
+      if (!reDec.test(v)) { errores.push({fila, columna: 'F' + c}); continue; }
+      if (c <= 16) suma += Math.round(parseFloat(v.replace(',', '.')) * 1e8);
+    }
+    if (suma > 1e8) errores.push({fila, columna: 'F8-F16'});
+    // neutraliza fórmulas en texto (CSV injection)
+    if (/^[=+\-@]/.test(r.DESCRIPCION)) r.DESCRIPCION = "'" + r.DESCRIPCION;
+  });
+  return errores;
+}
+window.medir = function (n, repeticiones) {
+  const res = [];
+  for (const conError of [false, true]) {
+    const csv = generarCsv(n, conError);
+    const tiempos = [];
+    let errores = [];
+    for (let k = 0; k < repeticiones; k++) {
+      const t0 = performance.now();
+      const p = Papa.parse(csv, {header: true, delimiter: ';', skipEmptyLines: true});
+      errores = validar(p.data);
+      tiempos.push(performance.now() - t0);
+    }
+    tiempos.sort((a, b) => a - b);
+    res.push({archivo: conError ? 'con error en la fila 15' : 'válido', filas: n, bytes: csv.length,
+              mediana_ms: Math.round(tiempos[Math.floor(tiempos.length / 2)]), max_ms: Math.round(tiempos[tiempos.length - 1]),
+              errores: errores.slice(0, 3)});
+  }
+  document.getElementById('out').textContent = JSON.stringify(res, null, 1);
+  return res;
+};
+</script></body></html>

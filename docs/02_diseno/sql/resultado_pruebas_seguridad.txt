@@ -1,0 +1,104 @@
+== S0 · Tablas del esquema public sin RLS (debe ser ninguna) ==
+ tablas_sin_rls 
+----------------
+              0
+
+== S1 · María Pérez (analista, Corredora X) ingresa JEEP por montos con RLS activo ==
+ id_jeep 
+---------
+       6
+
+ version_visible | calificaciones 
+-----------------+----------------
+ Bolsa (oficial) |              4
+ Corredora X     |              1
+
+                                                                 t_debe_fallar                                                                 
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ María lee la bitácora → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ María se cambia el rol a administradora → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ María modifica la versión oficial de ADP → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ María elimina una calificación oficial → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ María crea una calificación a nombre de la Corredora Y → OK, rechazada: new row violates row-level security policy for table "calificaciones"
+ María sube un archivo a la carpeta de la Corredora Y → OK, rechazada: new row violates row-level security policy for table "objects"
+ María sube un archivo que no es CSV → OK, rechazada: new row violates row-level security policy for table "objects"
+ Instrumento con texto malicioso (inyección) → OK, rechazada: value too long for type character varying(20)
+
+                         resultado                         
+-----------------------------------------------------------
+ María sube factores_2025.csv a su carpeta → OK, permitido
+
+== S2 · Andrés Soto (analista, Corredora Y) intenta ver y cambiar datos de la Corredora X (HU-02) ==
+ version_visible | calificaciones 
+-----------------+----------------
+ Bolsa (oficial) |              4
+ Corredora Y     |              1
+
+ filas_jeep_visibles 
+---------------------
+                   0
+
+                                             t_debe_fallar                                              
+--------------------------------------------------------------------------------------------------------
+ Andrés modifica el factor 8 de JEEP (Corredora X) → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ Andrés elimina JEEP (Corredora X) → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ Andrés lista los CSV de la Corredora X → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+
+== S3 · Jorge Silva (auditor): ve todo, no modifica nada ==
+ calificaciones_visibles | registros_bitacora_visibles | usuarios_visibles 
+-------------------------+-----------------------------+-------------------
+                       6 |                           6 |                 5
+
+                                                     t_debe_fallar                                                     
+-----------------------------------------------------------------------------------------------------------------------
+ Jorge ingresa una calificación → OK, rechazada: new row violates row-level security policy for table "calificaciones"
+ Jorge elimina calificaciones → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ Jorge borra la bitácora → OK, rechazada: permission denied for table bitacora
+
+== S4 · Paula Díaz (administradora) SIN segundo factor (aal1) ==
+ calificaciones_visibles | bitacora_visible 
+-------------------------+------------------
+                       0 |                0
+
+                                                             t_debe_fallar                                                             
+---------------------------------------------------------------------------------------------------------------------------------------
+ Paula publica una calificación oficial sin MFA → OK, rechazada: new row violates row-level security policy for table "calificaciones"
+
+== S5 · Paula Díaz (administradora) CON segundo factor (aal2) ==
+ version_visible | calificaciones 
+-----------------+----------------
+ Bolsa (oficial) |              4
+
+                              resultado                               
+----------------------------------------------------------------------
+ Paula publica la calificación oficial AIG 01-09-2025 → OK, permitido
+
+                                            t_debe_fallar                                             
+------------------------------------------------------------------------------------------------------
+ Paula modifica el ajuste de la Corredora Y → OK, sin efecto: 0 filas afectadas (RLS las oculta)
+ Paula elimina un usuario → OK, rechazada: permission denied for table usuarios
+ Paula elimina un catálogo (columna SII 37) → OK, rechazada: permission denied for table columnas_sii
+
+                   resultado                   
+-----------------------------------------------
+ Paula desactiva a Andrés Soto → OK, permitido
+
+== S6 · Andrés Soto después de ser desactivado, Camila Reyes (inactiva) y usuario anónimo ==
+       usuario        | calificaciones_visibles 
+----------------------+-------------------------
+ Andrés (desactivado) |                       0
+
+      usuario      | calificaciones_visibles 
+-------------------+-------------------------
+ Camila (inactiva) |                       0
+
+                                         t_debe_fallar                                          
+------------------------------------------------------------------------------------------------
+ Usuario anónimo lee calificaciones → OK, rechazada: permission denied for table calificaciones
+
+== S7 · La bitácora registró las acciones hechas con RLS activo ==
+ id |   usuario   | accion | origen  |                           detalle                            
+----+-------------+--------+---------+--------------------------------------------------------------
+  6 | María Pérez | INSERT | MANUAL  | {"id": 6, "isfut": false, "origen": "MANUAL", "mercado": "AC
+  7 | Paula Díaz  | INSERT | SISTEMA | {"id": 10, "isfut": false, "origen": "SISTEMA", "mercado": "
+

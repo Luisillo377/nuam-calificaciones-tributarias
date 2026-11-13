@@ -1,0 +1,100 @@
+# =====================================================================
+# Mantenedor de Calificaciones Tributarias nuam · TIHV43
+# Stack: React + TypeScript (Vite) · Supabase (Postgres, Auth, Edge Functions)
+# =====================================================================
+
+# --- Secretos y variables de entorno ---------------------------------
+# Nunca subir claves. Solo se versiona la plantilla .env.example.
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+# Edge Functions: secretos locales que lee `supabase functions serve`
+supabase/functions/.env
+supabase/functions/**/.env
+
+# --- Supabase CLI ----------------------------------------------------
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+# Volcados de la base (pueden traer datos o usuarios de prueba)
+*.dump
+*.backup
+dump*.sql
+backup*.sql
+
+# --- Node / Vite / React / TypeScript --------------------------------
+node_modules/
+.pnpm-store/
+dist/
+dist-ssr/
+build/
+.vite/
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+logs/
+*.log
+
+# --- Pruebas y cobertura ---------------------------------------------
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# --- Editores --------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+
+# --- Sistema operativo y OneDrive ------------------------------------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# --- Office, draw.io y temporales de edición -------------------------
+# Archivos de bloqueo de Word/Excel/PowerPoint abiertos
+~$*
+# Respaldos automáticos de draw.io
+*.drawio.bkp
+.$*.bkp
+*.tmp
+*.bak
+
+# --- Entregas empaquetadas -------------------------------------------
+# Los .rar de cada EV se generan desde el repo; no se versionan.
+*.rar
+*.zip
+*.7z
+
+# --- Herramientas locales y carpetas ajenas al proyecto --------------
+# Repositorio externo clonado aquí; no es parte del proyecto nuam.
+watermarks-remover/
+# Salida de graphify (se regenera)
+graphify-out/
+# Ajustes personales de Claude Code (las skills compartidas sí se versionan)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# --- Docker ----------------------------------------------------------
+docker-data/
+.docker/

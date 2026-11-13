@@ -1,0 +1,60 @@
+-- Ejecución del 12-11-2026 sobre PostgreSQL 15.19 (Docker), con RLS activo.
+-- Línea base ANTES de optimizar (misma prueba R2): factores 65,9 s y COMMIT cancelado tras más de 9 min.
+-- Optimización aplicada: (SELECT ...) en las políticas RLS y validación de suma solo para columnas 8-16 con SECURITY DEFINER.
+
+Time: 16.586 ms
+== R1 · calcular_factores() con el ejemplo del HDU, 10.000 veces ==
+ calculos |   f8_min   |   f8_max   
+----------+------------+------------
+   300000 | 0.52277431 | 0.52277431
+
+Time: 133.200 ms
+== R2 · Carga de 10.000 calificaciones y 300.000 factores en una sola transacción (María, Corredora X, RLS activo) ==
+Time: 0.551 ms
+Time: 0.198 ms
+Time: 0.186 ms
+Time: 3.387 ms
+Time: 526.771 ms
+Time: 6787.338 ms (00:06.787)
+Time: 20534.297 ms (00:20.534)
+Time: 0.303 ms
+ calificaciones_grabadas | factores_grabados | registros_bitacora 
+-------------------------+-------------------+--------------------
+                   10000 |            300000 |              10000
+
+Time: 163.596 ms
+== R3 · Volver a cargar el mismo archivo (upsert por llave de negocio): no debe duplicar ==
+Time: 0.387 ms
+Time: 0.188 ms
+Time: 2412.000 ms (00:02.412)
+Time: 0.219 ms
+ calificaciones_de_la_carga_tras_repetir 
+-----------------------------------------
+                                   10000
+
+Time: 3.586 ms
+== R4 · Consulta de la grilla con filtros (primera página de 50) como María, sobre 10.000 calificaciones ==
+Time: 0.404 ms
+Time: 0.196 ms
+ filas_visibles_maria 
+----------------------
+                10004
+
+Time: 487.397 ms
+ id | instrumento | fecha_pago |    f08     |    f09     |    f11     
+----+-------------+------------+------------+------------+------------
+  1 | ADP         | 01-04-2025 | 0.00000000 | 0.00000000 | 0.00000000
+  2 | ADPCL       | 01-04-2025 | 0.00000000 | 0.00000000 | 0.00000000
+  3 | AGG         | 06-03-2025 | 0.00000000 | 0.00000000 | 0.00000000
+
+Time: 551.510 ms
+Time: 0.224 ms
+== R5 · Aislamiento a escala: Andrés Soto (Corredora Y) consulta lo mismo ==
+Time: 0.585 ms
+Time: 0.202 ms
+ filas_visibles_andres | filas_de_la_corredora_x 
+-----------------------+-------------------------
+                     4 |                       0
+
+Time: 14.509 ms
+Time: 0.180 ms

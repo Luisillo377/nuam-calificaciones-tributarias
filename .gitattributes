@@ -1,0 +1,40 @@
+# Finales de línea consistentes entre Windows, macOS y Linux (CI).
+# Todo texto se guarda con LF en el repositorio.
+* text=auto eol=lf
+
+# Scripts de Windows necesitan CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Texto explícito
+*.sql      text eol=lf diff=sql
+*.md       text eol=lf diff=markdown
+*.ts       text eol=lf
+*.tsx      text eol=lf
+*.js       text eol=lf
+*.json     text eol=lf
+*.css      text eol=lf
+*.html     text eol=lf diff=html
+*.puml     text eol=lf
+*.drawio   text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.csv      text eol=lf
+*.sh       text eol=lf
+
+# Binarios: sin conversión ni diff de texto
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.rar  binary
+*.zip  binary

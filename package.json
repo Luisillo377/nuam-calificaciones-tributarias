@@ -14,7 +14,7 @@
     "lint": "npm run lint -w app",
     "typecheck": "npm run typecheck -w app",
     "test": "npm run test -w app",
-    "db:link": "supabase link --project-ref swucucpedfqynagzxhto",
+    "db:link": "supabase link --project-ref cyyrrhjvzhzykuvetfqg",
     "db:migrations": "supabase migration list --remote",
     "db:push": "supabase db push --remote",
     "db:seed": "supabase db push --remote --include-seed",

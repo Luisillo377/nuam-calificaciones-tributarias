@@ -28,18 +28,18 @@ Requisito → criterio → implementación → prueba → resultado.
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **RF-01** Entrar con correo y contraseña | `AuthProvider.iniciarSesion` → `signInWithPassword` · `LoginPage` | Manual con María en el navegador de pruebas (13-nov, 22:14 UTC): ingreso correcto, sesión registrada en `auth.sessions` | ✅ María · ⏳ Jorge, Paula, Andrés (P-1) |
+| **RF-01** Entrar con correo y contraseña | `AuthProvider.iniciarSesion` → `signInWithPassword` · `LoginPage` | Manual con María en el navegador de pruebas (13-nov, 22:14 UTC): ingreso correcto, sesión registrada en `auth.sessions` | ✅ los 4 usuarios (13-nov, 22:14–22:52 UTC; ingresos registrados en el registro de auditoría de Supabase Auth) |
 | **RF-01** Mensaje sin revelar qué campo falló (OWASP A07) | `errores.ts` → `MENSAJES.credenciales` | `errores.test.ts` «credenciales incorrectas», «correo inexistente = mismo mensaje» | ✅ |
 | **RF-01** Un usuario sin rol no entra | `estado.ts` → `sin_acceso/sin_rol`; `AuthProvider` cierra la sesión | `estado.test.ts` «RF-01: usuario autenticado sin fila…» · BD: RLS sin rol = 0 filas (S6) | ✅ |
-| **RF-01** El administrador no entra sin segundo factor | `estado.ts` → `mfa_enrolar` / `mfa_verificar` · `VerificacionPage` · BD: `es_admin()` exige `aal2` | `estado.test.ts` (3 casos RNF-01) · BD S4 (sin MFA rechazado) y S5 (con MFA permitido) | ✅ |
+| **RF-01** El administrador no entra sin segundo factor | `estado.ts` → `mfa_enrolar` / `mfa_verificar` · `VerificacionPage` · BD: `es_admin()` exige `aal2` | `estado.test.ts` (3 casos RNF-01) · BD S4 y S5 · **Manual con Paula**: enroló TOTP con QR (1 factor verificado; eventos `factor_in_progress` y `verification_attempted` en la auditoría de Auth) | ✅ |
 | **RF-02** Cerrar sesión e invalidar el token | `AuthProvider.cerrarSesion` → `signOut({scope:'local'})` · BD: `sesion_vigente()` en `mi_rol()`/`mi_corredor()`/`usuarios_select` | BD S8 (×4) · **Manual con token real de María**: antes del logout 4 filas; después, 0 filas y la inserción devuelve **403** | ✅ |
 | **D12** Una sola sesión a la vez | BD `registrar_actividad()` + `sesion_vigente()` · `estado.ts` → `sin_acceso/otra_sesion` · aviso con navegador y hora | BD U1, U2, U4, U5 · `estado.test.ts` · `sesionUnica.test.ts` · **Manual (13-nov, 19:4x hora Chile)**: Jorge abierto en el navegador de pruebas; al entrar como Jorge desde Chrome apareció el aviso y en la base quedó una sola sesión (la original) | ✅ |
 | **D12** Cierre tras 30 min sin actividad | BD `limite_inactividad()` · `AuthProvider` (actividad real, latido ≤ 1/min, compartida entre pestañas) | BD U3, U6 · `sesionUnica.test.ts` (límite exacto, latido, pestañas) | ✅ |
 | **D12** La tabla de actividad no es accesible por la API | RLS activa sin políticas + `REVOKE` | BD U7 | ✅ |
 | **HU-01 esc. 1** El analista ve solo las calificaciones de su corredora | RLS `calif_select` · `CalificacionesPage` (conteos) | BD S1, S2 · **Manual con la sesión real de María**: 4 oficiales, 0 de otras corredoras, 0 bitácora, 1 usuario | ✅ |
 | **HU-01 esc. 1** El analista no ve las opciones de administración | `navegacion.ts` `navPorRol` · `SoloRoles` en `/bitacora`, `/usuarios` | `navegacion.test.ts` (5 casos) · **Manual con María**: menú solo «Calificaciones»; `/usuarios` y `/bitacora` la devuelven a Calificaciones | ✅ |
-| **HU-01 esc. 2** Superados los intentos, se rechazan nuevos intentos por un tiempo | Límite de intentos de Supabase Auth (decisión del informe, Tabla de seguridad) · `errores.ts` mapea 429 / `over_request_rate_limit` | `errores.test.ts` «HU-01 esc. 2» | ✅ mensaje · ⏳ evidencia real (P-2) |
-| **HU-01 esc. 2** El evento queda en el registro de auditoría | Registro de auditoría de Supabase Auth | — | ⏳ evidencia real (P-2) |
+| **HU-01 esc. 2** Superados los intentos, se rechazan nuevos intentos por un tiempo | Límite de intentos de Supabase Auth (decisión del informe, Tabla de seguridad) · `errores.ts` mapea 429 / `over_request_rate_limit` | `errores.test.ts` (2 casos) · **Manual**: 10 intentos fallidos **no** activaron el bloqueo, porque el límite actual es 30 intentos cada 5 minutos por IP (hallazgo A-11) | ⏳ falta ajustar el límite y repetir (P-2) |
+| **HU-01 esc. 2** El evento queda en el registro de auditoría | Registros de Supabase Auth | **Manual (13-nov, 22:52:59–22:54:28 UTC)**: cada intento fallido quedó en `auth_logs` como `400 invalid_credentials` con hora e IP; ingresos, verificación TOTP y cierres de sesión quedan en `auth_audit_logs` | ✅ (retención del plan Free: 1 día, ver R-6) |
 | **RNF-01** RBAC: cada perfil accede solo a sus funciones | RLS (fuente de verdad) + menú y rutas por rol | BD S0–S7 · `navegacion.test.ts` | ✅ |
 | **RNF-01** Tokens con expiración | JWT 1 h + rotación de refresh token (config. Supabase) | — | ✅ por configuración |
 | **RNF-06** HTTPS | `env.ts` rechaza URL sin `https` | `env.test.ts` «rechaza http sin TLS» | ✅ |
@@ -50,7 +50,7 @@ Requisito → criterio → implementación → prueba → resultado.
 
 | Ámbito | Verificación | Resultado |
 |---|---|---|
-| Pruebas frontend | `npm test` | ✅ 48/48 |
+| Pruebas frontend | `npm test` | ✅ 49/49 |
 | Pruebas de base | Ensayo revertido antes de aplicar y `npm run db:test` después de aplicar | ✅ 55/55 en el ensayo (con D12) |
 | Tipos | `npm run db:types` tras aplicar, comparado con los tipos escritos antes | ✅ idénticos |
 | Advisors de Supabase | Seguridad tras aplicar D12 | ✅ solo R-1 y R-3 (aceptados) y el INFO intencional de `sesiones_actividad` |
@@ -79,6 +79,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | A-7 | Media (funcional) | Durante la prueba manual, María quedó con dos sesiones vivas a la vez (Chrome y navegador de pruebas). | D12 decidida por el usuario: una sola sesión y cierre a los 30 min sin actividad. |
 | A-8 | Media (correctitud) | Revisión de D12: con dos pestañas abiertas, el reloj de la pestaña olvidada habría cerrado la sesión compartida mientras el usuario trabajaba en la otra. | La última actividad se comparte entre pestañas (`localStorage`), con pruebas. |
 | A-10 | Baja (UX) | Prueba manual de D12: la hora salía «07:44 p. m..» (doble punto) y la contraseña quedaba escrita tras el aviso. | Hora en formato 24 h («19:44») con prueba de regresión; la contraseña se borra al mostrarse cualquier aviso. |
+| A-11 | Media (seguridad) | Prueba manual de HU-01 esc. 2: 10 intentos fallidos no bloquearon. El límite de Supabase es **por IP** y está en 30 cada 5 minutos. Un bloqueo **por cuenta** requiere el *Password Verification Hook*, disponible solo en los planes Team y Enterprise. Además, el mensaje de bloqueo no decía con claridad que era por seguridad. | Mensaje explícito («Por seguridad, bloqueamos temporalmente…»). Ajustar el límite en el dashboard (P-2) y documentar el bloqueo por IP (R-5). |
 | A-9 | Baja (prueba) | En el primer ensayo de D12, la prueba U1 falló porque el claim `sub` quedaba de una prueba anterior (`auth.uid()` lo lee primero). | Corregida la prueba, no el código: 55/55. |
 
 ## 5. Desviaciones conscientes respecto del prototipo
@@ -95,8 +96,8 @@ Requisito → criterio → implementación → prueba → resultado.
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | Prueba manual del login con los 4 usuarios (María, Andrés, Jorge, Paula con TOTP) y cierre de sesión. El asistente no puede enviar contraseñas a un host remoto. | Equipo | Sí |
-| P-2 | Evidencia de HU-01 esc. 2: provocar el bloqueo por intentos fallidos y capturar el evento en *Authentication → Logs*. El límite de Supabase es **por IP**, no por cuenta (lo que define el informe). | Equipo | Sí |
+| ~~P-1~~ | ~~Prueba manual de los 4 usuarios~~ → **hecha** el 13-nov por el equipo; evidencia en la base y en la auditoría de Auth. | Equipo | — |
+| P-2 | Bajar el límite de *Sign-ins* en *Authentication → Rate Limits* (hoy 30 cada 5 min por IP), repetir los intentos y capturar el mensaje de bloqueo y el `429` en los logs. | Dueño del proyecto + Tech Lead | Sí |
 | ~~P-3~~ | ~~Aplicar migraciones en Supabase~~ → **hecho**: aplicadas, tipos regenerados y 47/47 en la base real. | Tech Lead | — |
 | P-4 | Revisión por otro integrante (Definition of Done del informe). | Equipo | Sí |
 | P-5 | ~~Bloqueo del segundo navegador~~ → **verificado** con Jorge. Queda opcional observar el cierre real a los 30 min sin actividad (ya cubierto por U3, U6 y pruebas unitarias del límite exacto). | Equipo | No |
@@ -104,14 +105,16 @@ Requisito → criterio → implementación → prueba → resultado.
 | R-1 | Riesgo aceptado: las funciones de rol, `sesion_vigente`, `registrar_consentimiento` y `registrar_actividad` son `SECURITY DEFINER` ejecutables por `authenticated` (advertencia del advisor). Solo leen o escriben datos del propio usuario, identificado por su JWT. El aviso «RLS sin políticas» en `sesiones_actividad` es intencional: la tabla solo se usa desde esas funciones. | — | No |
 | R-3 | La protección contra contraseñas filtradas (HaveIBeenPwned) está desactivada; en Supabase es una función del plan Pro. Mitigación: política de 10 caracteres con mayúsculas, minúsculas y números. Si el proyecto pasa a Pro, activarla. | — | No |
 | R-4 | Riesgo aceptado (D12): quien entra primero gana. Si alguien entra con la contraseña de otro, el dueño queda bloqueado hasta 30 min o hasta que se cierre esa sesión (P-6). | — | No |
+| R-5 | Limitación de plataforma: el bloqueo es **por IP**, no por cuenta (Free/Pro no tienen el hook de verificación de contraseña). Varias personas tras la misma IP (oficina) comparten el límite, y un atacante que cambia de IP no queda bloqueado. Lo mitigan la política de contraseñas, el segundo factor del administrador y D12. Coincide con lo que define el informe. | — | No |
+| R-6 | Los registros de Auth del plan Free se conservan **1 día**. Para la defensa, capturar la evidencia el mismo día. | — | No |
 | R-2 | Riesgo aceptado: los tokens viven en `localStorage` (comportamiento estándar de supabase-js); mitigado sin `innerHTML` en la app y con RF-02. | — | No |
 
 ## 7. Definition of Done (Informe, §Plan de sprints)
 
 | Criterio | Estado |
 |---|---|
-| Cumple sus criterios de aceptación | ✅ código · ✅ María, Jorge y sesión única verificados · ⏳ evidencia manual P-1 (Paula, Andrés) y P-2 |
-| Pasa sus pruebas | ✅ 48 frontend · ✅ 55 base |
+| Cumple sus criterios de aceptación | ✅ los 4 usuarios, sesión única y registro de intentos verificados · ⏳ bloqueo por intentos (P-2) |
+| Pasa sus pruebas | ✅ 49 frontend · ✅ 55 base |
 | Respeta las políticas RLS | ✅ |
 | Revisada por otro integrante | ⏳ P-4 |
 | Documentación actualizada | ✅ este documento · decisiones D10, D11 y D12 en `docs/02_decisiones.md` · README «Sesiones» |

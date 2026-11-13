@@ -17,6 +17,12 @@ describe('mensajeAuth', () => {
     expect(mensajeAuth({ status: 429 })).toBe(MENSAJES.bloqueado)
   })
 
+  it('el aviso de bloqueo dice que es por seguridad y cuánto esperar', () => {
+    expect(MENSAJES.bloqueado).toMatch(/por seguridad/i)
+    expect(MENSAJES.bloqueado).toMatch(/bloqueamos/i)
+    expect(MENSAJES.bloqueado).toMatch(/5 minutos/)
+  })
+
   it('cuenta bloqueada en Auth', () => {
     expect(mensajeAuth({ code: 'user_banned' })).toBe(MENSAJES.desactivada)
   })

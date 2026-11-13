@@ -212,6 +212,22 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 
 ---
 
+## Sesiones (decisiones D10 y D12)
+
+- **Una sola sesión a la vez por usuario.** Si alguien ya tiene la app abierta en un navegador e intenta entrar desde otro, el segundo recibe el aviso *«Ya tienes una sesión abierta en … desde las …»* y no entra.
+- **Cierre por inactividad:** tras **30 minutos** sin usar la app (mouse, teclado o toques), la sesión se cierra sola. Varias pestañas del mismo navegador cuentan como una sola sesión.
+- **Cerrar sesión** invalida el token en el acto (RF-02): aunque alguien lo haya copiado, ya no sirve.
+- **Si una sesión quedó «pegada»** (se cayó el navegador): se libera sola a los 30 minutos. Si no se puede esperar, el dueño del proyecto la cierra en supabase.com → *SQL Editor*, cambiando el correo:
+
+  ```sql
+  delete from auth.sessions
+   where user_id = (select id from auth.users where email = 'correo@del.usuario');
+  ```
+
+  En la HU-04 esto pasa a ser un botón en la pantalla de Usuarios del administrador.
+
+---
+
 ## Configuración de Auth en la nube (solo el dueño del proyecto)
 
 Esto es lo que debe quedar configurado (se documenta por si hay que revisarlo o rehacerlo). Todo en supabase.com → *Authentication*:

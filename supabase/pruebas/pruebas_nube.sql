@@ -64,6 +64,11 @@ BEGIN
   -- Una sesión abierta por usuario (RF-02: las funciones de rol exigen sesión vigente)
   INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
   SELECT id, id, now(), now() FROM auth.users WHERE email LIKE 'prueba.%@nuam.test';
+  -- D12: cada sesión de prueba registra actividad reciente (si la tabla existe)
+  IF to_regclass('public.sesiones_actividad') IS NOT NULL THEN
+    EXECUTE $s$INSERT INTO sesiones_actividad (session_id, usuario_id, navegador)
+               SELECT id, id, 'Prueba' FROM auth.users WHERE email LIKE 'prueba.%@nuam.test'$s$;
+  END IF;
   INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, activo) VALUES
     (MARIA::uuid,  '9.000.001-1', 'María (prueba)',  'prueba.maria@nuam.test',  'analista',      cx,   true),
     (ANDRES::uuid, '9.000.002-2', 'Andrés (prueba)', 'prueba.andres@nuam.test', 'analista',      cy,   true),
@@ -260,6 +265,60 @@ BEGIN
   r := r || t_debe_fallar('S8 token revocado ingresa una calificación', ARRAY[
     format($q$INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
               VALUES (2025,'AC','TADP','2025-10-01',140100,%s,'TRAS LOGOUT','MANUAL',auth.uid())$q$, cx)]);
+  RESET ROLE;
+
+  -- ---------- U1–U7 · D12: una sola sesión a la vez y 30 min de inactividad ----
+  -- Jorge ya tiene una sesión vigente (id = JORGE). Intenta abrir otra en un segundo navegador.
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
+  VALUES ('b2222222-0000-4000-8000-000000000003', JORGE::uuid, now(), now());
+  PERFORM set_config('request.jwt.claim.sub', JORGE, true), set_config('request.jwt.claims', json_build_object('sub', JORGE, 'role', 'authenticated', 'aal', 'aal1',
+                     'session_id', 'b2222222-0000-4000-8000-000000000003')::text, true);
+  SET LOCAL ROLE authenticated;
+  v_txt := registrar_actividad('Edge en Windows', false) ->> 'estado';
+  r := r || CASE WHEN v_txt = 'otra_sesion' THEN 'OK    U1 segundo navegador de Jorge recibe «otra_sesion»' ELSE 'FALLA U1 estado ' || coalesce(v_txt, 'nulo') END;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n = 0 THEN 'OK    U1 el segundo navegador no ve calificaciones' ELSE format('FALLA U1 segundo navegador ve %s', n) END;
+  RESET ROLE;
+
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n > 0 THEN 'OK    U2 la primera sesión de Jorge sigue funcionando' ELSE 'FALLA U2 la primera sesión perdió acceso' END;
+  RESET ROLE;
+
+  -- La primera sesión queda abandonada: 31 minutos sin actividad.
+  UPDATE sesiones_actividad SET ultima_actividad = now() - interval '31 minutes' WHERE session_id = JORGE::uuid;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN n = 0 THEN 'OK    U3 tras 30 min sin actividad la sesión deja de ver datos' ELSE format('FALLA U3 sesión inactiva ve %s', n) END;
+  RESET ROLE;
+
+  PERFORM set_config('request.jwt.claim.sub', JORGE, true), set_config('request.jwt.claims', json_build_object('sub', JORGE, 'role', 'authenticated', 'aal', 'aal1',
+                     'session_id', 'b2222222-0000-4000-8000-000000000003')::text, true);
+  SET LOCAL ROLE authenticated;
+  v_txt := registrar_actividad('Edge en Windows', false) ->> 'estado';
+  SELECT count(*) INTO n FROM calificaciones;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'vigente' AND n > 0 THEN 'OK    U4 con la otra sesión abandonada, el segundo navegador entra'
+                 ELSE format('FALLA U4 estado %s, ve %s', v_txt, n) END;
+  SELECT count(*) INTO n FROM auth.sessions WHERE id = JORGE::uuid;
+  r := r || CASE WHEN n = 0 THEN 'OK    U5 la sesión abandonada se eliminó (y sus refresh tokens)' ELSE 'FALLA U5 la sesión abandonada sigue' END;
+
+  -- La sesión nueva también queda inactiva: al informar actividad se cierra.
+  UPDATE sesiones_actividad SET ultima_actividad = now() - interval '31 minutes' WHERE session_id = 'b2222222-0000-4000-8000-000000000003';
+  PERFORM set_config('request.jwt.claim.sub', JORGE, true), set_config('request.jwt.claims', json_build_object('sub', JORGE, 'role', 'authenticated', 'aal', 'aal1',
+                     'session_id', 'b2222222-0000-4000-8000-000000000003')::text, true);
+  SET LOCAL ROLE authenticated;
+  v_txt := registrar_actividad('Edge en Windows', true) ->> 'estado';
+  RESET ROLE;
+  SELECT count(*) INTO n FROM auth.sessions WHERE id = 'b2222222-0000-4000-8000-000000000003';
+  r := r || CASE WHEN v_txt = 'inactiva' AND n = 0 THEN 'OK    U6 una acción tras 30 min de inactividad cierra la sesión'
+                 ELSE format('FALLA U6 estado %s, sesiones %s', v_txt, n) END;
+
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  r := r || t_debe_fallar('U7 un usuario lee la tabla de actividad directamente', ARRAY[$q$SELECT 1 FROM sesiones_actividad$q$]);
   RESET ROLE;
 
   SELECT count(*) INTO fallas FROM unnest(r) AS x WHERE x LIKE 'FALLA%';

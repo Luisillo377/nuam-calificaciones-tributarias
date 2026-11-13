@@ -22,6 +22,8 @@ export const MENSAJES = {
   sinRol:
     'No se pudo validar tu acceso: tu cuenta no tiene un rol asignado o tu sesión ya no es válida. Vuelve a ingresar o contacta al administrador de la Bolsa.',
   inactivo: 'Tu cuenta está desactivada. Contacta al administrador de la Bolsa.',
+  inactividad: 'Tu sesión se cerró tras 30 minutos sin actividad. Vuelve a ingresar para continuar.',
+  revocada: 'Tu sesión ya no es válida. Vuelve a ingresar.',
   generico: 'No se pudo completar la operación. Intenta de nuevo en unos segundos.',
 } as const
 

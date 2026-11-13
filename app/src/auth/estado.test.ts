@@ -15,6 +15,7 @@ const auditor: Perfil = { ...analista, id: 'u3', nombre: 'Jorge Silva', rol: 'au
 
 const base: DatosSesion = {
   haySesion: true,
+  sesion: { estado: 'vigente' },
   perfil: analista,
   aalActual: 'aal1',
   aalSiguiente: 'aal1',
@@ -88,6 +89,28 @@ describe('resolverEstado · HU-01', () => {
     expect(
       resolverEstado({ ...base, perfil: sinConsentir, aalActual: 'aal2', aalSiguiente: 'aal2', factorTotpVerificado: 'f1' }).tipo,
     ).toBe('consentimiento')
+  })
+
+  it('D12: con otra sesión abierta no entra y se informa dónde', () => {
+    const e = resolverEstado({ ...base, sesion: { estado: 'otra_sesion', navegador: 'Chrome en Windows', desde: '2026-11-13T13:15:00Z' } })
+    expect(e).toEqual({
+      tipo: 'sin_acceso',
+      motivo: 'otra_sesion',
+      otraSesion: { navegador: 'Chrome en Windows', desde: '2026-11-13T13:15:00Z' },
+    })
+    expect(rutaDeEstado(e)).toBe('/login')
+  })
+
+  it('D12: sesión inactiva 30 minutos no entra', () => {
+    expect(resolverEstado({ ...base, sesion: { estado: 'inactiva' } })).toEqual({ tipo: 'sin_acceso', motivo: 'inactividad' })
+  })
+
+  it('RF-02: sesión revocada no entra aunque el perfil exista', () => {
+    expect(resolverEstado({ ...base, sesion: { estado: 'sin_sesion' } })).toEqual({ tipo: 'sin_acceso', motivo: 'revocada' })
+  })
+
+  it('D12 se revisa antes que el rol y el segundo factor', () => {
+    expect(resolverEstado({ ...base, perfil: admin, sesion: { estado: 'inactiva' } }).tipo).toBe('sin_acceso')
   })
 
   it('la desactivación se revisa antes que el segundo factor', () => {

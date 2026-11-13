@@ -361,6 +361,30 @@ export type Database = {
         }
         Relationships: []
       }
+      sesiones_actividad: {
+        Row: {
+          creada_en: string
+          navegador: string | null
+          session_id: string
+          ultima_actividad: string
+          usuario_id: string
+        }
+        Insert: {
+          creada_en?: string
+          navegador?: string | null
+          session_id: string
+          ultima_actividad?: string
+          usuario_id: string
+        }
+        Update: {
+          creada_en?: string
+          navegador?: string | null
+          session_id?: string
+          ultima_actividad?: string
+          usuario_id?: string
+        }
+        Relationships: []
+      }
       usuarios: {
         Row: {
           activo: boolean
@@ -493,10 +517,15 @@ export type Database = {
         Args: { p_cabecera: Json; p_montos: Json }
         Returns: number
       }
+      limite_inactividad: { Args: never; Returns: string }
       mi_corredor: { Args: never; Returns: number }
       mi_rol: {
         Args: never
         Returns: Database["public"]["Enums"]["rol_usuario"]
+      }
+      registrar_actividad: {
+        Args: { p_actividad?: boolean; p_navegador?: string }
+        Returns: Json
       }
       registrar_consentimiento: { Args: never; Returns: string }
       sesion_vigente: { Args: never; Returns: boolean }

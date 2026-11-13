@@ -1,3 +1,5 @@
+import type { ResultadoSesion } from './sesionUnica'
+
 /**
  * Estado de la sesión de HU-01 como función pura (sin React ni red), para
  * poder probar cada camino del inicio de sesión con Vitest.
@@ -19,12 +21,17 @@ export interface Perfil {
   consentimientoEn: string | null
 }
 
-export type MotivoSinAcceso = 'sin_rol' | 'inactivo'
+/**
+ * sin_rol: sin fila en usuarios · inactivo: cuenta desactivada ·
+ * otra_sesion: ya hay una sesión vigente en otro navegador (D12) ·
+ * inactividad: 30 minutos sin actividad (D12) · revocada: la sesión ya no existe (RF-02).
+ */
+export type MotivoSinAcceso = 'sin_rol' | 'inactivo' | 'otra_sesion' | 'inactividad' | 'revocada'
 
 export type EstadoAuth =
   | { tipo: 'cargando' }
   | { tipo: 'anonimo' }
-  | { tipo: 'sin_acceso'; motivo: MotivoSinAcceso }
+  | { tipo: 'sin_acceso'; motivo: MotivoSinAcceso; otraSesion?: { navegador: string | null; desde: string | null } }
   | { tipo: 'mfa_enrolar'; perfil: Perfil }
   | { tipo: 'mfa_verificar'; perfil: Perfil; factorId: string }
   | { tipo: 'consentimiento'; perfil: Perfil }
@@ -33,6 +40,8 @@ export type EstadoAuth =
 export interface DatosSesion {
   /** Hay una sesión de Supabase Auth en el navegador. */
   haySesion: boolean
+  /** Respuesta de registrar_actividad (D12): si la base considera vigente esta sesión. */
+  sesion: ResultadoSesion
   /** Fila de la tabla usuarios del propio usuario (null si no existe: sin rol). */
   perfil: Perfil | null
   /** Nivel actual del token y el que podría alcanzar (Supabase MFA). */
@@ -44,6 +53,20 @@ export interface DatosSesion {
 
 export function resolverEstado(d: DatosSesion): EstadoAuth {
   if (!d.haySesion) return { tipo: 'anonimo' }
+
+  // D12 / RF-02: la sesión debe ser la única vigente del usuario y tener actividad reciente.
+  switch (d.sesion.estado) {
+    case 'otra_sesion':
+      return {
+        tipo: 'sin_acceso',
+        motivo: 'otra_sesion',
+        otraSesion: { navegador: d.sesion.navegador, desde: d.sesion.desde },
+      }
+    case 'inactiva':
+      return { tipo: 'sin_acceso', motivo: 'inactividad' }
+    case 'sin_sesion':
+      return { tipo: 'sin_acceso', motivo: 'revocada' }
+  }
 
   // RF-01: un usuario sin rol en la tabla maestra no entra.
   if (!d.perfil) return { tipo: 'sin_acceso', motivo: 'sin_rol' }

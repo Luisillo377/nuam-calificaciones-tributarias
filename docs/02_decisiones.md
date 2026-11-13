@@ -98,6 +98,26 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Verificado en:** `supabase/pruebas/pruebas_nube.sql`, pruebas C1–C5.
 
+### D12: una sola sesión a la vez y cierre tras 30 minutos sin actividad · Decidida por el usuario (13-nov-2026; amplía RF-02, HU-01)
+**Contexto:** durante la prueba de HU-01, María quedó con dos sesiones vivas (Chrome y el navegador de pruebas). En un sistema tributario con bitácora conviene que cada cuenta opere desde un solo lugar a la vez. El riesgo opuesto es que una sesión «pegada» (navegador caído con la sesión abierta) deje al usuario fuera.
+
+**Opciones evaluadas:** (a) al iniciar sesión se cierran las demás; (b) se bloquea el nuevo ingreso mientras exista otra sesión activa; (c) solo un botón «cerrar sesión en todos los dispositivos».
+
+**Decisión del usuario:** (b), con cierre automático tras **30 minutos sin actividad** para resolver la sesión pegada. El cierre de sesiones desde el panel del administrador se verá en **HU-04**.
+
+**Cómo funciona:**
+- La tabla `sesiones_actividad` guarda, por cada sesión de Supabase Auth, la última actividad real del usuario (no la renovación automática del token).
+- `registrar_actividad()` registra la sesión al entrar. Si el usuario ya tiene otra con actividad en los últimos 30 minutos, responde `otra_sesion` y la app cierra la sesión nueva con el aviso «Ya tienes una sesión abierta en Chrome en Windows desde las 10:15…». Si no, elimina las sesiones abandonadas del usuario y la nueva pasa a ser la única.
+- `sesion_vigente()` (D10) exige además actividad en los últimos 30 minutos, así que la regla se aplica en la RLS y no se puede saltar desde el navegador.
+- La app informa actividad (mouse, teclado, toques) como máximo una vez por minuto, comparte la última actividad entre pestañas del mismo navegador y cierra la sesión a los 30 minutos sin actividad con el aviso correspondiente.
+- El límite vive en un solo lugar en la base (`limite_inactividad()`) y en la app (`INACTIVIDAD_MS`).
+
+**Salida manual mientras no exista HU-04:** el dueño del proyecto puede cerrar las sesiones de un usuario desde el *SQL Editor* de Supabase (README, sección «Sesiones»).
+
+**Riesgos aceptados:** quien entra primero gana; si alguien entra con la contraseña de otro, el dueño de la cuenta queda bloqueado hasta 30 minutos o hasta que el administrador cierre esa sesión (por eso HU-04 debe incluir ese botón).
+
+**Verificado en:** `supabase/pruebas/pruebas_nube.sql`, pruebas U1–U7; `app/src/auth/sesionUnica.test.ts` y `estado.test.ts`.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

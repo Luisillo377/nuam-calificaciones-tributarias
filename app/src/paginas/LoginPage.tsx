@@ -27,14 +27,14 @@ export default function LoginPage() {
     // Si no hay error, AuthProvider recalcula el estado y RutaAcceso redirige.
   }
 
-  const mensaje = error ?? avisoLogin
+  const aviso = error ? { texto: error, tono: 'error' as const } : avisoLogin
 
   return (
     <PantallaAcceso>
       <h1 className="acceso-titulo">Iniciar sesión</h1>
       <p className="acceso-texto">Ingresa con la cuenta que te asignó el administrador.</p>
 
-      {mensaje && <Aviso tono="error">{mensaje}</Aviso>}
+      {aviso && <Aviso tono={aviso.tono}>{aviso.texto}</Aviso>}
 
       <form className="formulario" onSubmit={enviar}>
         <div className="campo">

@@ -140,6 +140,26 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Verificado en:** `supabase/pruebas/pruebas_nube.sql` H1–H12; `app/src/api/aislamiento.apitest.ts` (API real).
 
+### D15: revisión de pares agrupada por épica · Decidida por el Tech Lead (13-nov-2026; DoD del informe)
+**Contexto:** HU-01 y HU-02 cumplen sus criterios con evidencia, pero el DoD exige la revisión de otro integrante (P-4 de HU-01, P-2 de HU-02). Si esperamos esa revisión para cada HU, el Sprint 2 se detiene, y el Sprint 3 ya trae 54 puntos.
+
+**Opciones:** (A) bloquear cada HU hasta que alguien del equipo la revise; (B) cerrar cada HU técnicamente (criterios, pruebas, RLS, auditoría) y hacer **una sola revisión de pares de toda la E1** (HU-01 a HU-04) antes de la EV2; (C) contar la revisión de un agente como revisión de pares.
+
+**Decisión:** (B). La (C) se descarta: un agente no es un integrante, y en la defensa individual el docente le pregunta a una persona. Una HU queda **«cerrada técnicamente»** y la siguiente puede empezar. La revisión de pares queda abierta y es explícita en cada auditoría. Fecha límite: **25-nov**. Revisores propuestos según los roles del informe EV2: Matías Soto (datos y seguridad) para HU-02 y HU-03, y Matías Cerda (integración y calidad) para HU-01 y HU-04.
+
+**Qué la cambiaría:** que el docente exija la revisión de pares por historia, o que la revisión de la E1 encuentre un defecto de seguridad. En ese caso se vuelve a (A) desde ese momento.
+
+### D16: diseño de la consulta de la bitácora · Decidida por el Tech Lead (13-nov-2026; RF-17, RNF-05, HU-03)
+**Contexto:** las tareas T1 (tabla de solo inserción) y T2 (triggers) de HU-03 ya existen desde la EV2 (`20261113202944_modelo.sql`, `20261113202950_logica.sql`). Falta la T3, la pantalla de consulta. Encontramos un problema: si la vista de la bitácora se une con `calificaciones`, la RLS (`calif_select`) le oculta al **administrador** las calificaciones de las corredoras, porque solo ve las oficiales. Además, una calificación eliminada ya no existe en esa tabla. En ambos casos, la bitácora mostraría filas sin instrumento.
+
+**Opciones:** (A) vista unida con `calificaciones`, que pierde datos en los dos casos anteriores; (B) vista `SECURITY DEFINER`, que salta la RLS y que descartamos; (C) vista `security_invoker` que toma el instrumento, el mercado y el ejercicio de la **propia bitácora**: la foto del INSERT, o la del DELETE si la calificación se eliminó, de la misma `calificacion_id`.
+
+**Decisión:** (C). La bitácora es autosuficiente, respeta la RLS (solo administrador y auditor la leen) y sobrevive a la eliminación. Los nombres de usuario y de corredora se toman de `usuarios` y `corredores`, que el auditor y el administrador ya pueden leer. Cuando `usuario_id` es nulo (un cambio hecho fuera de la API, por ejemplo desde el SQL Editor), la pantalla muestra «Sistema». También se agrega un trigger `BEFORE TRUNCATE` sobre `bitacora`: hoy `TRUNCATE` solo está cubierto por el `REVOKE`, y el dueño de la tabla podría vaciarla.
+
+**Fuera de alcance:** exportar (HU-15), plazo de retención (Anexo A n.° 10, pregunta al cliente), bitácora de cuentas y sesiones (HU-04).
+
+**Qué la cambiaría:** que el volumen de la bitácora haga lenta la subconsulta del instrumento. En ese caso, guardar el instrumento como columna de la bitácora en el trigger.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

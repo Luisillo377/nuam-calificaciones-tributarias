@@ -8,7 +8,7 @@
 | Diseño de referencia | Diagrama `05_procesos_secuencia_login_rls.drawio`, parte ② · Matriz RLS (Figura 4 del informe EV2) |
 | Decisión | D14 en `docs/02_decisiones.md` |
 | Fecha | 14-nov-2026 |
-| Estado | **Criterios verificados** (base y API real). Pendiente solo la revisión por otro integrante (P-2). |
+| Estado | **Cerrada técnicamente** el 13-nov-2026 por el Tech Lead (D15): criterios verificados en la base y en la API real. La revisión por otro integrante (P-2) queda abierta y se hará en la revisión de la E1, a más tardar el 25-nov, con Matías Soto como revisor. |
 
 ## 1. Alcance
 

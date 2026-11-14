@@ -11,8 +11,10 @@ CREATE TRIGGER tr_bitacora_sin_truncate BEFORE TRUNCATE ON bitacora
   FOR EACH STATEMENT EXECUTE FUNCTION tg_bitacora_inalterable();
 
 -- ---------- 2. Vista de consulta (D16, opción C) ------------------------
--- El instrumento, mercado, ejercicio y secuencia salen de la PROPIA bitácora:
--- la foto del INSERT de esa calificación o, si se eliminó, la del DELETE.
+-- El instrumento, mercado, ejercicio y secuencia salen de la PROPIA bitácora (D17):
+-- primero de la misma fila (valor_nuevo, luego valor_anterior), para que un
+-- UPDATE de cabecera que cambia el instrumento muestre el nuevo; si la fila no
+-- los trae (UPDATE de un factor), de la foto del INSERT o, si se eliminó, del DELETE.
 -- No se une con `calificaciones`: la RLS le ocultaría al administrador las
 -- calificaciones de corredoras y las eliminadas ya no existen (D16).
 --
@@ -31,10 +33,14 @@ SELECT b.id,
        u.nombre                                   AS usuario_nombre,
        b.corredor_id,
        c.razon_social                             AS corredor_nombre,
-       f.foto ->> 'instrumento'                   AS instrumento,
-       f.foto ->> 'mercado'                       AS mercado,
-       (f.foto ->> 'ejercicio')::smallint         AS ejercicio,
-       (f.foto ->> 'secuencia_evento')::integer   AS secuencia_evento,
+       coalesce(b.valor_nuevo ->> 'instrumento', b.valor_anterior ->> 'instrumento',
+                f.foto ->> 'instrumento')                         AS instrumento,
+       coalesce(b.valor_nuevo ->> 'mercado', b.valor_anterior ->> 'mercado',
+                f.foto ->> 'mercado')                             AS mercado,
+       coalesce(b.valor_nuevo ->> 'ejercicio', b.valor_anterior ->> 'ejercicio',
+                f.foto ->> 'ejercicio')::smallint                 AS ejercicio,
+       coalesce(b.valor_nuevo ->> 'secuencia_evento', b.valor_anterior ->> 'secuencia_evento',
+                f.foto ->> 'secuencia_evento')::integer           AS secuencia_evento,
        b.valor_anterior::text                     AS valor_anterior,
        b.valor_nuevo::text                        AS valor_nuevo
   FROM bitacora b

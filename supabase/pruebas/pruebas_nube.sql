@@ -384,6 +384,21 @@ BEGIN
   r := r || CASE WHEN n = 0 THEN 'OK    B3 la analista ve 0 filas en v_bitacora' ELSE format('FALLA B3 la analista ve %s filas', n) END;
   RESET ROLE;
 
+  -- B3b · D17: un UPDATE de cabecera que cambia el instrumento muestra el instrumento NUEVO.
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TCOPEC2', 'AC', 'PRUEBA COPEC 2');
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  UPDATE calificaciones SET instrumento = 'TCOPEC2' WHERE id = v_ajuste;
+  RESET ROLE;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT instrumento INTO v_txt FROM v_bitacora
+   WHERE calificacion_id = v_ajuste AND accion = 'UPDATE' AND valor_nuevo LIKE '%"instrumento"%'
+   ORDER BY id DESC LIMIT 1;
+  r := r || CASE WHEN v_txt = 'TCOPEC2' THEN 'OK    B3b el UPDATE que cambia el instrumento se muestra con el instrumento nuevo (TCOPEC2)'
+                 ELSE format('FALLA B3b muestra %s', coalesce(v_txt, 'nada')) END;
+  RESET ROLE;
+
   -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;

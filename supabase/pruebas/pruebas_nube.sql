@@ -51,6 +51,9 @@ DECLARE
   v_ajuste bigint;
   v_ajuste2 bigint;
   v_num numeric;
+  v_jeep bigint;
+  v_b record;
+  v_rol text;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -331,6 +334,54 @@ BEGIN
   PERFORM t_como(NULL);
   SET LOCAL ROLE anon;
   r := r || t_debe_fallar('C5 anónimo registra consentimiento', ARRAY[$q$SELECT registrar_consentimiento()$q$]);
+  RESET ROLE;
+
+  -- ---------- B1–B3 · HU-03 Bitácora de cambios -------------------------
+  -- B1 · Escenario 1 exacto: María modifica el factor 8 de una calificación de su corredora.
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  UPDATE factores SET factor = 0.42 WHERE calificacion_id = v_ajuste AND columna = 8;
+  RESET ROLE;
+  SELECT * INTO v_b FROM bitacora WHERE calificacion_id = v_ajuste AND accion = 'UPDATE' ORDER BY id DESC LIMIT 1;
+  r := r || CASE WHEN v_b.fecha_hora IS NOT NULL AND v_b.usuario_id = MARIA::uuid AND v_b.corredor_id = cx
+                      AND v_b.origen = 'MANUAL' AND v_b.valor_anterior ->> 'columna' = '8'
+                      AND (v_b.valor_anterior ->> 'factor')::numeric = 0.45 AND (v_b.valor_nuevo ->> 'factor')::numeric = 0.42
+                 THEN 'OK    B1 la bitácora guarda fecha, María, Corredora X, UPDATE, origen y F8 0,45 → 0,42'
+                 ELSE format('FALLA B1 %s', row_to_json(v_b)) END;
+
+  -- B2 · Escenario 2: nadie modifica, elimina ni vacía la bitácora.
+  FOREACH v_rol IN ARRAY ARRAY['analista', 'auditor', 'administrador'] LOOP
+    IF v_rol = 'analista' THEN PERFORM t_como(MARIA);
+    ELSIF v_rol = 'auditor' THEN PERFORM t_como(JORGE);
+    ELSE PERFORM t_como(PAULA, 'aal2'); END IF;
+    SET LOCAL ROLE authenticated;
+    r := r || t_debe_fallar('B2 ' || v_rol || ' modifica la bitácora', ARRAY[$q$UPDATE bitacora SET accion = 'INSERT'$q$]);
+    r := r || t_debe_fallar('B2 ' || v_rol || ' elimina de la bitácora', ARRAY[$q$DELETE FROM bitacora$q$]);
+    r := r || t_debe_fallar('B2 ' || v_rol || ' vacía la bitácora (TRUNCATE)', ARRAY[$q$TRUNCATE bitacora$q$]);
+    RESET ROLE;
+  END LOOP;
+  -- Incluso el dueño de la tabla (rol de la migración) choca con el trigger de sentencia.
+  r := r || t_debe_fallar('B2 el dueño de la tabla vacía la bitácora (TRUNCATE)', ARRAY[$q$TRUNCATE bitacora$q$]);
+
+  -- B3 · v_bitacora: instrumento de una calificación de corredora y de una eliminada.
+  SELECT calificacion_id INTO v_jeep FROM bitacora WHERE accion = 'DELETE' AND valor_anterior ->> 'instrumento' = 'TJEEP';
+  FOREACH v_rol IN ARRAY ARRAY['auditor', 'administrador'] LOOP
+    IF v_rol = 'auditor' THEN PERFORM t_como(JORGE); ELSE PERFORM t_como(PAULA, 'aal2'); END IF;
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO n FROM v_bitacora
+     WHERE calificacion_id = v_ajuste AND instrumento = 'TCOPEC' AND usuario_nombre = 'María (prueba)'
+       AND corredor_nombre = 'PRUEBA Corredora X';
+    r := r || CASE WHEN n >= 2 THEN format('OK    B3 %s ve el instrumento y los nombres del ajuste de Corredora X (%s filas)', v_rol, n)
+                   ELSE format('FALLA B3 %s ve %s filas del ajuste de X', v_rol, n) END;
+    SELECT count(*) INTO n FROM v_bitacora WHERE calificacion_id = v_jeep AND instrumento = 'TJEEP' AND ejercicio = 2025;
+    r := r || CASE WHEN n = 2 THEN format('OK    B3 %s ve el instrumento de una calificación eliminada (INSERT y DELETE)', v_rol)
+                   ELSE format('FALLA B3 %s ve %s filas de la eliminada', v_rol, n) END;
+    RESET ROLE;
+  END LOOP;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM v_bitacora;
+  r := r || CASE WHEN n = 0 THEN 'OK    B3 la analista ve 0 filas en v_bitacora' ELSE format('FALLA B3 la analista ve %s filas', n) END;
   RESET ROLE;
 
   -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----

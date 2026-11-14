@@ -445,6 +445,26 @@ export type Database = {
       }
     }
     Views: {
+      v_bitacora: {
+        Row: {
+          accion: string | null
+          calificacion_id: number | null
+          corredor_id: number | null
+          corredor_nombre: string | null
+          ejercicio: number | null
+          fecha_hora: string | null
+          id: number | null
+          instrumento: string | null
+          mercado: string | null
+          origen: Database["public"]["Enums"]["origen_calif"] | null
+          secuencia_evento: number | null
+          usuario_id: string | null
+          usuario_nombre: string | null
+          valor_anterior: string | null
+          valor_nuevo: string | null
+        }
+        Relationships: []
+      }
       v_calificaciones_vigentes: {
         Row: {
           calificacion_oficial_id: number | null

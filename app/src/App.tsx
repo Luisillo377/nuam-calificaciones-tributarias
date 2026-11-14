@@ -8,6 +8,7 @@ import ConsentimientoPage from './paginas/ConsentimientoPage'
 import AppLayout from './paginas/AppLayout'
 import CalificacionesPage from './paginas/CalificacionesPage'
 import PendientePage from './paginas/PendientePage'
+import BitacoraPage from './paginas/BitacoraPage'
 import { Cargando } from './componentes/Cargando'
 
 // Solo en desarrollo (break-ui): no entra al build de producción.
@@ -36,11 +37,7 @@ export default function App() {
               path="/bitacora"
               element={
                 <SoloRoles roles={['administrador', 'auditor']}>
-                  <PendientePage
-                    titulo="Bitácora de auditoría"
-                    historia="HU-03"
-                    texto="Quién creó, modificó o eliminó cada calificación, con sus valores anteriores y nuevos."
-                  />
+                  <BitacoraPage />
                 </SoloRoles>
               }
             />

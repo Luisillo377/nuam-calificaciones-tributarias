@@ -8,7 +8,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-03_bitacora.md` · D15 (revisión de pares por épica) · D16 (diseño de la consulta) · D17 (contradicciones X-1 a X-6) y su revisión del 14-nov (llave vigente, números exactos, cero deuda técnica) |
 | Diseño de referencia | Prototipo EV2, pantallas 26 (auditor) y 28 (administrador) |
 | Fecha | 14-nov-2026 |
-| Estado | **Aplicada en Supabase el 14-nov** (`20261114024232_bitacora_consulta.sql`) y verificada en la base real (95/95). B4 ✅ (API real, 6/6). Pendiente: B7 (manual) |
+| Estado | **Aplicada en Supabase el 14-nov** (`20261114024232_bitacora_consulta.sql`) y verificada en la base real (95/95). B4 ✅ (API real, 6/6). B7 ⏳ pendiente: requiere que el usuario inicie sesión como Jorge |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | **Esc. 1** Al modificar el factor 8, la bitácora guarda fecha y hora, usuario, corredor, acción, origen, valor anterior y nuevo | Triggers existentes (`tr_bitacora_factor_update`) | **B1** (BD): María modifica F8 0,45 → 0,42 en una calificación de su corredora | ✅ ensayo |
 | **Esc. 2** Editar o eliminar un registro es rechazado | `tr_bitacora_inalterable` + `REVOKE` + nuevo `tr_bitacora_sin_truncate` | **B2** (BD): UPDATE, DELETE y TRUNCATE como analista, auditor y administrador, y TRUNCATE como dueño de la tabla · **B4** (API): PATCH y DELETE con el token del auditor | ✅ ensayo · ✅ B4 |
-| **RF-17** El auditor (y el administrador) consultan la bitácora | `v_bitacora` + RLS `bitacora_select` | **B3** (BD) · **B4** (API) · **B7** (manual) | ✅ ensayo · ✅ B4 · ⏳ B7 |
+| **RF-17** El auditor (y el administrador) consultan la bitácora | `v_bitacora` + RLS `bitacora_select` | **B3** (BD) · **B4** (API) · **B7** (manual) | ✅ ensayo · ✅ B4 · ⏳ B7 (pendiente: requiere que el usuario inicie sesión como Jorge) |
 | **D16** Instrumento visible aunque la calificación sea de una corredora (administrador) o esté eliminada | `v_bitacora` toma la foto de la propia bitácora (INSERT o DELETE), sin unirse con `calificaciones` | **B3**: auditor y administrador ven TCOPEC (corredora) y TJEEP (eliminada) | ✅ ensayo |
 | **D17** Cada fila muestra la llave **vigente** en el momento del cambio (instrumento, mercado, ejercicio, secuencia) | `bitacora_llave_vigente`: `valor_nuevo` de la fila → `valor_anterior` de la fila → `valor_nuevo` del registro anterior más reciente (`id < b.id`) de la misma calificación que contenga el campo | **B3b**: el UPDATE que cambia TCOPEC → TCOPEC2 muestra TCOPEC2 · **B3c**: un UPDATE posterior que solo cambia la descripción muestra TCOPEC2 · **B3e**: un UPDATE de factor muestra la llave vigente completa (TCOPEC2, AC, 2025, 136200) · **B3d**: el DELETE posterior muestra TCOPEC2 | ✅ ensayo |
 | La foto del INSERT es la que queda al confirmar (la que ve Jorge en B7) | `ct_bitacora_insert` diferido (sin cambios) | **B3g**: ajuste con F8 0,6 confirmado: Creó, Manual, María, TB3G, `factores.8 = "0.60000000"` · **H12**: foto del ajuste con F8 y F11 | ✅ ensayo |
@@ -116,7 +116,7 @@ Revisión propia de atajos y código hecho a mano (pedida en la revisión del 14
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-3 | **B7** (corregido por D17): Jorge abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP con acción **«Creó»**, origen **Manual**, autora **María Pérez** y, en el detalle, **Factor-08 «— → 0,60000000»**. Se deja la captura en esta auditoría. | Equipo | Sí |
+| P-3 | **B7** (corregido por D17): Jorge abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP con acción **«Creó»**, origen **Manual**, autora **María Pérez** y, en el detalle, **Factor-08 «— → 0,60000000»**. Se deja la captura en esta auditoría. **⏳ Pendiente: requiere que el usuario inicie sesión como Jorge** en la app (`npm run dev` en `app/`, <http://localhost:5173/login>). B7 debe mostrar el inicio de sesión real del auditor: la sesión no se crea con tokens, `t_como` ni `service_role`. Verificado el 14-nov: no hay sesiones abiertas de Jorge ni de María (`auth.sessions` y `sesiones_actividad` sin filas para ambos). | Usuario (inicio de sesión) · Equipo | Sí |
 | P-4 | Revisión de pares (D15): Matías Soto, hasta el 25-nov. | Equipo | No (D15) |
 
 Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R-2 (`count: 'exact'`) quedaron medidos con 50.000 registros (§3, rendimiento: búsqueda por índice y conteo de 20 ms). R-3 se resolvió con C-5.
@@ -125,8 +125,8 @@ Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R
 
 | Criterio | Estado |
 |---|---|
-| Esc. 1 y Esc. 2 con evidencia en la base, la API y la pantalla | ✅ base (ensayo y base real) · ✅ API (B4) · ⏳ pantalla (B7) |
-| Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3 (incl. B3b–B3g), B4, B5, B6 · ⏳ B7 |
+| Esc. 1 y Esc. 2 con evidencia en la base, la API y la pantalla | ✅ base (ensayo y base real) · ✅ API (B4) · ⏳ pantalla (B7, pendiente: requiere que el usuario inicie sesión como Jorge) |
+| Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3 (incl. B3b–B3g), B4, B5, B6 · ⏳ B7 (pendiente: requiere que el usuario inicie sesión como Jorge) |
 | RLS sin cambios; vista `security_invoker`; la analista ve 0 filas | ✅ |
 | Bitácora inalterable, incluido `TRUNCATE` | ✅ ensayo |
 | Documentación: auditoría, README, tipos regenerados | ✅ auditoría · ✅ README (sin comando nuevo; credencial del auditor en la plantilla) · ✅ tipos regenerados tras aplicar |

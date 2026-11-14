@@ -47,6 +47,10 @@ DECLARE
   CAMILA CONSTANT text := 'a1111111-0000-4000-8000-000000000005';
   cx int; cy int;
   fallas int;
+  v_copec bigint;
+  v_ajuste bigint;
+  v_ajuste2 bigint;
+  v_num numeric;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -82,6 +86,13 @@ BEGIN
          (2025, 'AC', 'TAGG', '2025-03-06', 135010, NULL, 'OFICIAL AGG', 'SISTEMA', PAULA::uuid);
   INSERT INTO factores (calificacion_id, columna, factor)
   SELECT c.id, s.numero, 0 FROM calificaciones c CROSS JOIN columnas_sii s WHERE c.instrumento IN ('TADP', 'TAGG');
+  -- HU-02 esc. 1: la Bolsa publica COPEC (F8 = 0,40 · F11 = 0,60)
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TCOPEC', 'AC', 'PRUEBA COPEC');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TCOPEC', '2025-05-15', 136200, NULL, 'DIVIDENDO COPEC', 'SISTEMA', PAULA::uuid)
+  RETURNING id INTO v_copec;
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT v_copec, s.numero, CASE s.numero WHEN 8 THEN 0.4 WHEN 11 THEN 0.6 ELSE 0 END FROM columnas_sii s;
   -- ajuste local de la Corredora Y sobre AGG (RF-08)
   PERFORM t_como(ANDRES);
   INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, calificacion_oficial_id, creado_por)
@@ -158,6 +169,78 @@ BEGIN
     $q$UPDATE factores SET factor = 0 WHERE columna = 8 AND calificacion_id IN (SELECT id FROM calificaciones WHERE instrumento = 'TJEEP')$q$]);
   r := r || t_debe_fallar('S2 Andrés elimina TJEEP', ARRAY[$q$DELETE FROM calificaciones WHERE instrumento = 'TJEEP'$q$]);
   RESET ROLE;
+
+  -- ---------- H1–H12 · HU-02 Aislar la información de cada corredor ------
+  -- Escenario 1 (ajuste local): María (Corredora X) ajusta la oficial COPEC.
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    v_ajuste := ajustar_calificacion_oficial(v_copec, '{"8": 0.5, "11": 0.5}'::jsonb);
+    r := r || 'OK    H1 María ajusta la oficial COPEC (crea la versión de Corredora X)'::text;
+  EXCEPTION WHEN OTHERS THEN
+    r := r || ('FALLA H1 ' || SQLERRM);
+  END;
+  SELECT count(*), max(origen::text), max(f08) INTO n, v_txt, v_num FROM v_calificaciones_vigentes WHERE instrumento = 'TCOPEC';
+  r := r || CASE WHEN n = 1 AND v_txt = 'MANUAL' AND v_num = 0.5
+                 THEN 'OK    H2 Corredora X ve solo su versión de COPEC (origen Manual, F8 = 0,5)'
+                 ELSE format('FALLA H2 X ve %s filas, origen %s, F8 %s', n, v_txt, v_num) END;
+  RESET ROLE;
+
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*), max(origen::text), max(f08) INTO n, v_txt, v_num FROM v_calificaciones_vigentes WHERE instrumento = 'TCOPEC';
+  r := r || CASE WHEN n = 1 AND v_txt = 'SISTEMA' AND v_num = 0.4
+                 THEN 'OK    H3 Corredora Y sigue viendo la versión de la Bolsa (origen Sistema, F8 = 0,4)'
+                 ELSE format('FALLA H3 Y ve %s filas, origen %s, F8 %s', n, v_txt, v_num) END;
+  -- Escenario 2 (acceso indebido): Y consulta por id el registro de X.
+  SELECT count(*) INTO n FROM calificaciones WHERE id = v_ajuste;
+  r := r || CASE WHEN n = 0 THEN 'OK    H4 Y consulta por id el ajuste de X: 0 registros (tabla)' ELSE 'FALLA H4 Y ve el ajuste de X' END;
+  SELECT count(*) INTO n FROM v_calificaciones_vigentes WHERE id = v_ajuste;
+  r := r || CASE WHEN n = 0 THEN 'OK    H5 Y consulta por id el ajuste de X: 0 registros (vista)' ELSE 'FALLA H5 Y ve el ajuste de X en la vista' END;
+  SELECT count(*) INTO n FROM factores WHERE calificacion_id = v_ajuste;
+  r := r || CASE WHEN n = 0 THEN 'OK    H6 Y no ve los factores del ajuste de X' ELSE 'FALLA H6 Y ve factores de X' END;
+  r := r || t_debe_fallar('H7 Y modifica el ajuste de X', ARRAY[
+    format($q$UPDATE factores SET factor = 0 WHERE calificacion_id = %s$q$, v_ajuste)]);
+  RESET ROLE;
+
+  -- La oficial no cambió (RF-08: el ajuste no pisa el dato de la Bolsa)
+  SELECT factor INTO v_num FROM factores WHERE calificacion_id = v_copec AND columna = 8;
+  r := r || CASE WHEN v_num = 0.4 THEN 'OK    H8 la oficial COPEC sigue intacta (F8 = 0,4)' ELSE format('FALLA H8 la oficial cambió a %s', v_num) END;
+
+  -- Ajustar de nuevo actualiza la misma versión (no duplica) y valida la suma
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_ajuste2 := ajustar_calificacion_oficial(v_copec, '{"8": 0.45, "11": 0.55}'::jsonb);
+  SELECT count(*) INTO n FROM calificaciones WHERE calificacion_oficial_id = v_copec;
+  r := r || CASE WHEN v_ajuste2 = v_ajuste AND n = 1 THEN 'OK    H9 ajustar de nuevo actualiza la misma versión (sin duplicar)'
+                 ELSE format('FALLA H9 id %s vs %s, versiones %s', v_ajuste2, v_ajuste, n) END;
+  r := r || t_debe_fallar('H10 ajuste con suma F8-F16 = 1,2', ARRAY[
+    format($q$SELECT ajustar_calificacion_oficial(%s, '{"8": 0.6, "11": 0.6}'::jsonb)$q$, v_copec)]);
+  r := r || t_debe_fallar('H10 ajustar algo que no es oficial', ARRAY[
+    format($q$SELECT ajustar_calificacion_oficial(%s, '{}'::jsonb)$q$, v_ajuste)]);
+  r := r || t_debe_fallar('H10 columna escrita como «08»', ARRAY[
+    format($q$SELECT ajustar_calificacion_oficial(%s, '{"08": 0.5}'::jsonb)$q$, v_copec)]);
+  RESET ROLE;
+
+  -- Solo un analista ajusta (auditor y administrador no)
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  r := r || t_debe_fallar('H11 el auditor ajusta una oficial', ARRAY[
+    format($q$SELECT ajustar_calificacion_oficial(%s, '{"8": 0.5, "11": 0.5}'::jsonb)$q$, v_copec)]);
+  SELECT count(*) INTO n FROM v_calificaciones_vigentes WHERE instrumento = 'TCOPEC';
+  r := r || CASE WHEN n = 2 THEN 'OK    H11 el auditor ve ambas versiones de COPEC (oficial y de X)' ELSE format('FALLA H11 auditor ve %s', n) END;
+  RESET ROLE;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  r := r || t_debe_fallar('H11 el administrador ajusta a nombre de una corredora', ARRAY[
+    format($q$SELECT ajustar_calificacion_oficial(%s, '{"8": 0.5, "11": 0.5}'::jsonb)$q$, v_copec)]);
+  RESET ROLE;
+
+  -- La bitácora registró el ajuste con la usuaria y el origen
+  SELECT count(*) INTO n FROM bitacora
+   WHERE calificacion_id = v_ajuste AND accion = 'INSERT' AND usuario_id = MARIA::uuid AND origen = 'MANUAL'
+     AND (valor_nuevo ->> 'calificacion_oficial_id')::bigint = v_copec;
+  r := r || CASE WHEN n = 1 THEN 'OK    H12 la bitácora registró el ajuste (María, Manual, enlazado a la oficial)' ELSE 'FALLA H12 ajuste sin bitácora' END;
 
   -- ---------- S3 · Jorge (auditor) ve todo y no modifica nada ---------
   PERFORM t_como(JORGE);

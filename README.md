@@ -111,6 +111,23 @@ Todos se ejecutan desde la **raíz** del repositorio.
 | `npm test` | Corre las pruebas del frontend (Vitest) |
 | `npm run build` | Genera la versión de producción en `app/dist` |
 
+### Pruebas contra la API real (`npm run test:api`)
+
+Inician sesión de verdad con usuarios de prueba y consultan Supabase igual que la app (HU-02, escenario 2 «a través de la API»). No corren en `npm test` ni en el CI.
+
+1. Copia la plantilla y completa las contraseñas (el archivo `.local` nunca se sube):
+
+   ```bash
+   cp app/.env.test.example app/.env.test.local
+   ```
+
+2. Cierra las sesiones de esos usuarios en los navegadores (solo se permite una sesión a la vez, D12).
+3. Ejecuta:
+
+   ```bash
+   npm run test:api
+   ```
+
 Antes de subir cambios, corre los cuatro:
 
 ```bash

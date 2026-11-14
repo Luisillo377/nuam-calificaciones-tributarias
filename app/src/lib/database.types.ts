@@ -132,6 +132,13 @@ export type Database = {
             foreignKeyName: "calificaciones_calificacion_oficial_id_fkey"
             columns: ["calificacion_oficial_id"]
             isOneToOne: false
+            referencedRelation: "v_calificaciones_vigentes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calificaciones_calificacion_oficial_id_fkey"
+            columns: ["calificacion_oficial_id"]
+            isOneToOne: false
             referencedRelation: "v_grilla_calificaciones"
             referencedColumns: ["id"]
           },
@@ -299,6 +306,13 @@ export type Database = {
             foreignKeyName: "factores_calificacion_id_fkey"
             columns: ["calificacion_id"]
             isOneToOne: false
+            referencedRelation: "v_calificaciones_vigentes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "factores_calificacion_id_fkey"
+            columns: ["calificacion_id"]
+            isOneToOne: false
             referencedRelation: "v_grilla_calificaciones"
             referencedColumns: ["id"]
           },
@@ -431,6 +445,97 @@ export type Database = {
       }
     }
     Views: {
+      v_calificaciones_vigentes: {
+        Row: {
+          calificacion_oficial_id: number | null
+          corredor_id: number | null
+          descripcion: string | null
+          ejercicio: number | null
+          es_ajuste_local: boolean | null
+          f08: number | null
+          f09: number | null
+          f10: number | null
+          f11: number | null
+          f12: number | null
+          f13: number | null
+          f14: number | null
+          f15: number | null
+          f16: number | null
+          f17: number | null
+          f18: number | null
+          f19: number | null
+          f20: number | null
+          f21: number | null
+          f22: number | null
+          f23: number | null
+          f24: number | null
+          f25: number | null
+          f26: number | null
+          f27: number | null
+          f28: number | null
+          f29: number | null
+          f30: number | null
+          f31: number | null
+          f32: number | null
+          f33: number | null
+          f34: number | null
+          f35: number | null
+          f36: number | null
+          f37: number | null
+          factor_actualizacion: number | null
+          fecha_pago: string | null
+          id: number | null
+          instrumento: string | null
+          isfut: boolean | null
+          mercado: string | null
+          origen: Database["public"]["Enums"]["origen_calif"] | null
+          secuencia_evento: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calificaciones_calificacion_oficial_id_fkey"
+            columns: ["calificacion_oficial_id"]
+            isOneToOne: false
+            referencedRelation: "calificaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calificaciones_calificacion_oficial_id_fkey"
+            columns: ["calificacion_oficial_id"]
+            isOneToOne: false
+            referencedRelation: "v_calificaciones_vigentes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calificaciones_calificacion_oficial_id_fkey"
+            columns: ["calificacion_oficial_id"]
+            isOneToOne: false
+            referencedRelation: "v_grilla_calificaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calificaciones_corredor_id_fkey"
+            columns: ["corredor_id"]
+            isOneToOne: false
+            referencedRelation: "corredores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calificaciones_instrumento_fkey"
+            columns: ["instrumento"]
+            isOneToOne: false
+            referencedRelation: "instrumentos"
+            referencedColumns: ["nemo"]
+          },
+          {
+            foreignKeyName: "calificaciones_mercado_fkey"
+            columns: ["mercado"]
+            isOneToOne: false
+            referencedRelation: "mercados"
+            referencedColumns: ["codigo"]
+          },
+        ]
+      }
       v_grilla_calificaciones: {
         Row: {
           corredor_id: number | null
@@ -501,6 +606,14 @@ export type Database = {
       }
     }
     Functions: {
+      ajustar_calificacion_oficial: {
+        Args: {
+          p_descripcion?: string
+          p_factores?: Json
+          p_oficial_id: number
+        }
+        Returns: number
+      }
       calcular_factores: {
         Args: { p_montos: Json }
         Returns: {

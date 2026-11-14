@@ -131,6 +131,15 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Qué la cambiaría:** que el docente exija bloqueo por cuenta (opción C) o que el proyecto pase al plan Team (hook nativo).
 
+### D14: ajuste local de una calificación oficial · Decidida (14-nov-2026; RF-08, HU-02)
+**Contexto:** el escenario 1 de HU-02 pide que, cuando la corredora X modifica una calificación publicada por la Bolsa, X vea su propia versión con origen «Manual» y la corredora Y siga viendo la de la Bolsa. RF-08 agrega que la versión de la corredora «prima sobre la oficial solo para ella». El modelo ya tenía `calificacion_oficial_id`, pero no había forma de crear el ajuste y la grilla mostraba ambas filas a la corredora.
+
+**Opciones:** (A) función y vista en la base; (B) resolverlo en el frontend ocultando la oficial.
+
+**Decisión:** (A), aprobada por el usuario. `ajustar_calificacion_oficial(oficial, factores, descripción)` crea (o actualiza) la versión de la corredora con origen MANUAL, copiando la oficial y aplicando los factores que cambian; la oficial nunca se modifica. `v_calificaciones_vigentes` muestra a cada corredora su versión en lugar de la oficial; auditor y administrador no tienen corredora y ven todo lo que la RLS les permite. Ambas son `SECURITY INVOKER`: la matriz RLS no cambia. La pantalla para modificar es HU-08; la grilla, HU-05 (usará esta vista).
+
+**Verificado en:** `supabase/pruebas/pruebas_nube.sql` H1–H12; `app/src/api/aislamiento.apitest.ts` (API real).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

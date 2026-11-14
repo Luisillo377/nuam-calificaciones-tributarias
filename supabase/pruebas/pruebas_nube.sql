@@ -179,12 +179,17 @@ BEGIN
   -- Escenario 1 (ajuste local): María (Corredora X) ajusta la oficial COPEC.
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
+  -- La foto del INSERT (ct_bitacora_insert) es diferida: se toma al confirmar, con
+  -- los factores ya grabados. El bloque corre en IMMEDIATE (línea de inicio), así que
+  -- aquí se difiere y luego se vuelve a IMMEDIATE, que dispara el trigger como el COMMIT.
+  SET CONSTRAINTS ct_bitacora_insert DEFERRED;
   BEGIN
     v_ajuste := ajustar_calificacion_oficial(v_copec, '{"8": 0.5, "11": 0.5}'::jsonb);
     r := r || 'OK    H1 María ajusta la oficial COPEC (crea la versión de Corredora X)'::text;
   EXCEPTION WHEN OTHERS THEN
     r := r || ('FALLA H1 ' || SQLERRM);
   END;
+  SET CONSTRAINTS ct_bitacora_insert IMMEDIATE;
   SELECT count(*), max(origen::text), max(f08) INTO n, v_txt, v_num FROM v_calificaciones_vigentes WHERE instrumento = 'TCOPEC';
   r := r || CASE WHEN n = 1 AND v_txt = 'MANUAL' AND v_num = 0.5
                  THEN 'OK    H2 Corredora X ve solo su versión de COPEC (origen Manual, F8 = 0,5)'
@@ -244,8 +249,10 @@ BEGIN
   -- La bitácora registró el ajuste con la usuaria y el origen
   SELECT count(*) INTO n FROM bitacora
    WHERE calificacion_id = v_ajuste AND accion = 'INSERT' AND usuario_id = MARIA::uuid AND origen = 'MANUAL'
-     AND (valor_nuevo ->> 'calificacion_oficial_id')::bigint = v_copec;
-  r := r || CASE WHEN n = 1 THEN 'OK    H12 la bitácora registró el ajuste (María, Manual, enlazado a la oficial)' ELSE 'FALLA H12 ajuste sin bitácora' END;
+     AND (valor_nuevo ->> 'calificacion_oficial_id')::bigint = v_copec
+     AND valor_nuevo -> 'factores' ->> '8' = '0.50000000' AND valor_nuevo -> 'factores' ->> '11' = '0.50000000';
+  r := r || CASE WHEN n = 1 THEN 'OK    H12 la bitácora registró el ajuste (María, Manual, enlazado a la oficial, foto con F8 y F11)'
+                 ELSE 'FALLA H12 ajuste sin bitácora o con la foto incompleta' END;
 
   -- ---------- S3 · Jorge (auditor) ve todo y no modifica nada ---------
   PERFORM t_como(JORGE);
@@ -462,6 +469,32 @@ BEGIN
                       AND jsonb_typeof(v_json -> 'ejercicio') = 'string'
                  THEN 'OK    B3f la foto del DELETE trae factores.8 = "0.40000000" (string anidado)'
                  ELSE format('FALLA B3f la foto del DELETE trae %s', v_json -> 'factores') END;
+  RESET ROLE;
+
+  -- B3g · la foto del INSERT como queda en producción (B7): el trigger diferido se dispara
+  -- al confirmar, con los factores ya grabados. Sin t_debe_fallar entre DEFERRED e IMMEDIATE.
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TB3G', 'AC', 'PRUEBA B3G');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TB3G', '2025-06-30', 137300, NULL, 'OFICIAL B3G', 'SISTEMA', PAULA::uuid)
+  RETURNING id INTO v_id;
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT v_id, s.numero, CASE s.numero WHEN 8 THEN 0.6 WHEN 11 THEN 0.4 ELSE 0 END FROM columnas_sii s;
+  SET CONSTRAINTS ct_bitacora_insert DEFERRED;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_ajuste2 := ajustar_calificacion_oficial(v_id, '{}'::jsonb);
+  RESET ROLE;
+  SET CONSTRAINTS ct_bitacora_insert IMMEDIATE;   -- dispara aquí el trigger pendiente, como el COMMIT
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM v_bitacora
+   WHERE calificacion_id = v_ajuste2 AND accion = 'INSERT' AND origen = 'MANUAL'
+     AND usuario_nombre = 'María (prueba)' AND instrumento = 'TB3G'
+     AND jsonb_typeof(valor_nuevo -> 'factores' -> '8') = 'string'
+     AND valor_nuevo -> 'factores' ->> '8' = '0.60000000'
+     AND valor_nuevo -> 'factores' ->> '11' = '0.40000000';
+  r := r || CASE WHEN n = 1 THEN 'OK    B3g la foto del INSERT al confirmar: Creó, Manual, María, TB3G y factores.8 = "0.60000000"'
+                 ELSE format('FALLA B3g %s filas con la foto completa', n) END;
   RESET ROLE;
 
   -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----

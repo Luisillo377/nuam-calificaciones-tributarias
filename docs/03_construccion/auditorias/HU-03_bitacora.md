@@ -8,7 +8,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-03_bitacora.md` · D15 (revisión de pares por épica) · D16 (diseño de la consulta) · D17 (contradicciones X-1 a X-6) y su revisión del 14-nov (llave vigente, números exactos, cero deuda técnica) |
 | Diseño de referencia | Prototipo EV2, pantallas 26 (auditor) y 28 (administrador) |
 | Fecha | 14-nov-2026 |
-| Estado | **Construida y verificada en ensayo revertido (94/94). Pendiente de aplicar** (requiere OK del usuario para `db push`), y después B4 y B7 |
+| Estado | **Construida y verificada en ensayo revertido (95/95). Pendiente de aplicar** (requiere OK del usuario para `db push`), y después B4 y B7 |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -32,6 +32,7 @@
 | **RF-17** El auditor (y el administrador) consultan la bitácora | `v_bitacora` + RLS `bitacora_select` | **B3** (BD) · **B4** (API) · **B7** (manual) | ✅ ensayo · ⏳ B4, B7 |
 | **D16** Instrumento visible aunque la calificación sea de una corredora (administrador) o esté eliminada | `v_bitacora` toma la foto de la propia bitácora (INSERT o DELETE), sin unirse con `calificaciones` | **B3**: auditor y administrador ven TCOPEC (corredora) y TJEEP (eliminada) | ✅ ensayo |
 | **D17** Cada fila muestra la llave **vigente** en el momento del cambio (instrumento, mercado, ejercicio, secuencia) | `bitacora_llave_vigente`: `valor_nuevo` de la fila → `valor_anterior` de la fila → `valor_nuevo` del registro anterior más reciente (`id < b.id`) de la misma calificación que contenga el campo | **B3b**: el UPDATE que cambia TCOPEC → TCOPEC2 muestra TCOPEC2 · **B3c**: un UPDATE posterior que solo cambia la descripción muestra TCOPEC2 · **B3e**: un UPDATE de factor muestra la llave vigente completa (TCOPEC2, AC, 2025, 136200) · **B3d**: el DELETE posterior muestra TCOPEC2 | ✅ ensayo |
+| La foto del INSERT es la que queda al confirmar (la que ve Jorge en B7) | `ct_bitacora_insert` diferido (sin cambios) | **B3g**: ajuste con F8 0,6 confirmado: Creó, Manual, María, TB3G, `factores.8 = "0.60000000"` · **H12**: foto del ajuste con F8 y F11 | ✅ ensayo |
 | La analista no ve la bitácora | RLS `bitacora_select` (sin cambios) | **B3** (BD) · **B4** (API) | ✅ ensayo · ⏳ B4 |
 | Ver los valores anteriores y nuevos campo por campo | `diferencias.ts` (foto completa, cabecera, factor) | **B5** (11 pruebas) | ✅ |
 | **RNF-02** Factores con 8 decimales y coma, sin `parseFloat` ni `Number()` | `json_numeros_exactos` en la vista (cada número JSON → string exacto); la app usa el JSON estándar de supabase-js y formatea con `Intl.NumberFormat`, que acepta decimales en texto sin punto flotante | **B3f** (BD): `0.60000000` → `"0.60000000"` en objetos y arreglos anidados; la vista entrega factor `"0.40000000"`, monto `"9999999999.99999999"` y `factores.8` anidado como strings · **B5**: `9.999.999.999,99999999` (un `double` daría 10.000.000.000) | ✅ |
@@ -42,7 +43,7 @@
 
 | Ámbito | Verificación | Resultado |
 |---|---|---|
-| Ensayo revertido | Migración + `pruebas_nube.sql` en una transacción revertida | ✅ **94/94** (88 previas + 6 nuevas: B3c, B3d, B3e y tres de B3f); base intacta tras el ensayo (sin vista, funciones, trigger ni índice nuevos; 5 calificaciones y 5 registros de bitácora, como antes) |
+| Ensayo revertido | Migración + `pruebas_nube.sql` en una transacción revertida | ✅ **95/95** (88 previas + 7 nuevas: B3c, B3d, B3e, tres de B3f y B3g; H12 reforzada); base intacta tras el ensayo (sin vista, funciones, trigger ni índice nuevos; 5 calificaciones y 5 registros de bitácora, como antes) |
 | Plan de consulta | `EXPLAIN` con 50.000 registros sintéticos (revertidos) | ✅ la búsqueda de la llave vigente usa `Index Scan Backward using ix_bitacora_calif_id` |
 | Rendimiento | 50.000 registros sintéticos (500 calificaciones, fotos con 30 factores), revertidos | ✅ página 1: 12 ms · página 501 por cursor: 47 ms · conteo: 20 ms · `json_numeros_exactos` sobre 50.000 fotos: 1,3 s (antes 6,8 s) |
 | Pruebas frontend | `npm test` | ✅ 83/83 (B5: 11, B6: 16) |
@@ -63,7 +64,7 @@
 | C-6 | **Alta** (rendimiento, revisión propia) | Con la vista que calcula la llave y los números por fila, la paginación por OFFSET hacía que Postgres evaluara esas funciones también para cada fila saltada: con 50.000 registros, la página 501 tardaba 11,5 s. Además, la primera versión de `json_numeros_exactos` se llamaba a sí misma por cada número (6,8 s por 50.000 fotos). | Paginación por cursor (`fecha_hora`, `id`) en `consulta.ts` y `BitacoraPage.tsx`: cada página calcula solo sus 50 filas (47 ms). La función convierte los escalares en la misma pasada y solo se llama a sí misma para objetos y arreglos (1,3 s por 50.000 fotos). La pantalla no cambia: ya tenía solo Anterior/Siguiente. Pruebas B6 y B4. |
 | C-7 | Baja (revisión propia: solución estándar) | `formatearFactor` y `formatearMonto` armaban el formato chileno partiendo el texto a mano. | Reemplazados por `Intl.NumberFormat('es-CL')`, que formatea decimales en texto sin pasar por punto flotante (Chrome y Edge 106+, Firefox 116+; RNF-10). |
 | C-8 | Baja (revisión propia) | El índice `ix_bitacora_calif (calificacion_id)` quedaba cubierto por el nuevo índice completo `(calificacion_id, id)`. | Se elimina en la misma migración, para no mantener un índice redundante. |
-| C-9 | Baja (proceso) | Al escribir B3f, la verificación sobre la foto del INSERT del ajuste falló: el ayudante `t_debe_fallar` deja las restricciones en `IMMEDIATE`, así que en el ensayo esa foto se toma antes de grabar los factores (`factores: {}`). En producción el trigger es diferido y la foto sale completa. | La verificación se hizo sobre la foto del DELETE (B3d), que se toma con los factores grabados. No es un defecto de la vista. |
+| C-9 | Media (**defecto de las pruebas**) | El bloque de pruebas ejecuta `SET CONSTRAINTS ALL IMMEDIATE` al inicio y `t_debe_fallar` lo repite, así que la foto del INSERT (`ct_bitacora_insert`, diferido) se tomaba antes de grabar los factores (`factores: {}`). El ensayo nunca probaba la foto como queda en producción, que es la que ve Jorge en B7. H12 daba por buena esa foto incompleta porque no revisaba los factores. | **Corregido con B3g** (revisión del Tech Lead al commit 14af5b6): `SET CONSTRAINTS ct_bitacora_insert DEFERRED`, María ajusta una oficial con F8 0,6 y `IMMEDIATE` dispara el trigger como el COMMIT; Jorge ve en `v_bitacora` Creó, Manual, María, el instrumento de la oficial y `factores.8 = "0.60000000"`. H1 crea su ajuste igual y H12 ahora exige la foto con F8 y F11. B1 (UPDATE de factor) y B3f (foto del DELETE, que es un trigger BEFORE) no dependían de la foto diferida. Solo cambió `pruebas_nube.sql`; la migración no. |
 
 ## 5. Contradicciones reportadas y su resolución
 
@@ -123,7 +124,7 @@ Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R
 | Criterio | Estado |
 |---|---|
 | Esc. 1 y Esc. 2 con evidencia en la base, la API y la pantalla | ✅ base (ensayo) · ⏳ API (B4) · ⏳ pantalla (B7) |
-| Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3 (incl. B3b–B3f), B5, B6 · ⏳ B4, B7 |
+| Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3 (incl. B3b–B3g), B5, B6 · ⏳ B4, B7 |
 | RLS sin cambios; vista `security_invoker`; la analista ve 0 filas | ✅ |
 | Bitácora inalterable, incluido `TRUNCATE` | ✅ ensayo |
 | Documentación: auditoría, README, tipos regenerados | ✅ auditoría · ✅ README (sin comando nuevo; credencial del auditor en la plantilla) · ⏳ tipos tras P-1 |

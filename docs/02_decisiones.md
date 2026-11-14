@@ -169,12 +169,20 @@ Durante la construcción, el programador reportó seis contradicciones (X-1 a X-
 | X-2 | INGRESAR/MODIFICAR/ELIMINAR vs. Creó/Modificó/Eliminó | **Creó / Modificó / Eliminó.** | Es el lenguaje de la propia HU-03 («quién creó, modificó o eliminó»); los verbos en mayúscula eran nombres técnicos. |
 | X-3 | Columnas Campo/Anterior/Nuevo vs. detalle expandible | **Detalle expandible.** | Un INSERT trae la foto con hasta 30 factores; como columnas de la tabla no se pueden leer, menos a 320 px. |
 | X-4 | B7 esperaba «F8 0 → 0,60» | **Se corrige la prueba, no el diseño.** | El error estaba en el encargo: el ajuste de HU-02 crea una versión nueva (INSERT) y la oficial nunca se toca (D14). Mostrar «0 → 0,60» sería inventar un UPDATE que no ocurrió. |
-| X-5 | Los valores llegan como texto JSON | **Se acepta.** | Es la única forma de cumplir RNF-02 sin pasar por números de punto flotante. El lector JSON propio queda como deuda técnica DT-1. |
+| X-5 | Los valores llegan como texto JSON | **Se reemplaza (revisión del 14-nov).** | La base convierte cada número a texto exacto dentro del JSON; la app usa el JSON normal y se elimina el lector propio. Ver «Revisión del 14-nov». |
 | X-6 | El subtítulo del prototipo usa la numeración antigua | **La app no muestra códigos de requisito.** | Es el mismo criterio que la HU-01; el prototipo se corrige cuando se actualice Figma. |
 
-**Ajuste adicional, antes del `db push`:** en `v_bitacora`, el instrumento, el mercado y el ejercicio deben tomarse primero de la propia fila (`valor_nuevo`, luego `valor_anterior`) y solo después de la foto del INSERT o del DELETE. Si no, un UPDATE de cabecera que cambia el instrumento muestra el instrumento antiguo. Como la migración todavía no se aplica, se corrige en el mismo archivo.
+**Revisión del 14-nov (regla del proyecto: cero deuda técnica).** La primera versión de D17 dejaba una deuda técnica y un defecto residual. Las dos se corrigen antes del `db push`, en la misma migración, porque todavía no está aplicada:
 
-**Deuda técnica DT-1:** `leerJsonExacto` (en `app/src/bitacora/diferencias.ts`) es un lector JSON hecho a mano. Está cubierto por B5, pero si el soporte de `JSON.parse` con `context.source` llega a todos los navegadores de RNF-10, se reemplaza.
+1. **Valor vigente de la llave (corrige Y-1 e Y-2).** Para cada fila de `v_bitacora`, los cuatro campos de la llave (`instrumento`, `mercado`, `ejercicio`, `secuencia_evento`) muestran **el valor vigente en el momento de ese cambio**. Para cada campo se usa el primero que exista:
+   - `valor_nuevo` de la propia fila;
+   - `valor_anterior` de la propia fila (cubre el DELETE);
+   - el valor del registro **anterior más reciente** de la misma calificación cuyo `valor_nuevo` contiene ese campo.
+
+   Así queda bien el caso en que un UPDATE cambia el instrumento y uno posterior solo la descripción. El lookup vive en una función SQL `STABLE` con `SECURITY INVOKER`, y la reemplaza un índice completo `(calificacion_id, id)` en lugar del parcial. Descartamos agregar columnas a `bitacora`: es inalterable, así que las filas existentes no se pueden rellenar sin desactivar su protección.
+2. **Números exactos sin lector propio (elimina la antigua DT-1).** La vista entrega `valor_anterior` y `valor_nuevo` como `jsonb`, después de pasarlos por una función SQL recursiva `IMMUTABLE` que convierte cada número JSON en un string con su texto exacto (`0.60000000` → `"0.60000000"`). La app recibe JSON estándar, sin `parseFloat` ni lector hecho a mano, y formatea los factores y montos como texto. Se elimina `leerJsonExacto`.
+
+**No queda deuda técnica de la HU-03.**
 
 ## Historial
 

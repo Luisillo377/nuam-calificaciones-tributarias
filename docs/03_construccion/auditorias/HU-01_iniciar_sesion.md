@@ -8,7 +8,7 @@
 | Diseño de referencia | Diagrama `05_procesos_secuencia_login_rls.drawio` · Prototipo Figma, pantallas 01–05, 25, 29 |
 | Fecha | 13-nov-2026 |
 | Auditor | Claude (Tech Lead), a pedido del equipo |
-| Estado | **Aprobada con pendientes declarados** (ver §6) |
+| Estado | **Cerrada** el 14-nov-2026 por decisión del equipo (Luis Muñoz). Todos los criterios con evidencia (§2). La revisión por otro integrante (P-4) no quedó registrada en este documento: si se hace, anotar quién y cuándo. |
 
 ## 1. Alcance auditado
 

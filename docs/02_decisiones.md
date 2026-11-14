@@ -125,6 +125,8 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Decisión del usuario:** **(A)**. Tras unos 30 intentos seguidos desde la misma IP, Supabase responde `429` y luego deja pasar aproximadamente un intento cada 2 segundos; la app muestra «Por seguridad, bloqueamos temporalmente el inicio de sesión desde este equipo… Espera unos minutos». Cada intento fallido queda en los registros de Auth. Es lo que define el informe (Tabla de seguridad: «límite de intentos de inicio de sesión de Supabase Auth»).
 
+**Bloqueo visible en la app (agregado tras la prueba manual):** después del `429`, Supabase vuelve a dejar pasar ~1 intento cada 2 s, así que la pantalla parecía desbloquearse sola enseguida, contradiciendo el mensaje. Ahora, al recibir el `429`, el formulario queda deshabilitado **5 minutos** en ese navegador (persiste al recargar), con la hora de desbloqueo y una cuenta regresiva en el botón (`app/src/auth/bloqueoLogin.ts`). Es una capa de experiencia de usuario: la protección real sigue siendo el límite del servidor.
+
 **Corrección:** una primera versión de esta decisión fijaba «10 por IP cada 5 minutos» en el campo «Sign-ups and sign-ins»; se descartó al verificar en la documentación que ese campo no controla el login con contraseña.
 
 **Qué la cambiaría:** que el docente exija bloqueo por cuenta (opción C) o que el proyecto pase al plan Team (hook nativo).

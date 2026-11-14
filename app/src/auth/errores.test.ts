@@ -17,6 +17,13 @@ describe('mensajeAuth', () => {
     expect(mensajeAuth({ status: 429 })).toBe(MENSAJES.bloqueado)
   })
 
+  it('con el formulario bloqueado, el aviso da la hora exacta sin repetir la idea', () => {
+    const m = MENSAJES.bloqueadoHasta('23:03')
+    expect(m).toMatch(/por seguridad/i)
+    expect(m).toMatch(/a las 23:03\.$/)
+    expect(m).not.toMatch(/espera unos minutos/i)
+  })
+
   it('el aviso de bloqueo dice que es por seguridad y cuánto esperar', () => {
     expect(MENSAJES.bloqueado).toMatch(/por seguridad/i)
     expect(MENSAJES.bloqueado).toMatch(/bloqueamos/i)

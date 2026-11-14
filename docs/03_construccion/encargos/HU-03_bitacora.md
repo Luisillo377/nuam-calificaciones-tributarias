@@ -72,7 +72,7 @@ Crea la migración `supabase/migrations/<timestamp>_bitacora_consulta.sql` con l
 | B4 | API real | Con el token del auditor, `PATCH` y `DELETE` sobre `/rest/v1/bitacora` son rechazados. Con el token de la analista, `GET /rest/v1/v_bitacora` devuelve 0 filas. Sin credenciales, la prueba se omite y no rompe la CI. | `app/src/api/bitacora.apitest.ts` |
 | B5 | Unitaria | `diferencias.ts` con las tres formas de JSON, los valores nulos y el formato de 8 decimales con coma. | `app/src/bitacora/diferencias.test.ts` |
 | B6 | Unitaria | Construcción de filtros y rango de fechas en hora de Chile, incluido el cambio de horario. | `app/src/bitacora/consulta.test.ts` |
-| B7 | Manual | Jorge (auditor) abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP (F8 0 → 0,60) con María como autora. Deja una captura en la auditoría. | evidencia |
+| B7 | Manual | Jorge (auditor) abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP: acción «Creó», origen Manual, María como autora y, en el detalle, Factor-08 «— → 0,60000000». *(Corregido por D17: el ajuste es un INSERT de una versión nueva, no un UPDATE de la oficial.)* Deja una captura en la auditoría. | evidencia |
 
 Además, deben pasar: `npm run db:test` (todo en verde, incluidas las 71 previas), `npm test`, lint, typecheck, build y los advisors de seguridad sin hallazgos nuevos.
 

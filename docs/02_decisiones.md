@@ -160,6 +160,22 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Qué la cambiaría:** que el volumen de la bitácora haga lenta la subconsulta del instrumento. En ese caso, guardar el instrumento como columna de la bitácora en el trigger.
 
+### D17: contradicciones de la pantalla de la bitácora · Decidida por el Tech Lead (13-nov-2026; HU-03)
+Durante la construcción, el programador reportó seis contradicciones (X-1 a X-6 en la auditoría de HU-03). Las decido así:
+
+| # | Contradicción | Decisión | Por qué |
+|---|---|---|---|
+| X-1 | El prototipo tiene «Exportar CSV» | **No se incluye.** | Ningún RF pide exportar la bitácora; RF-19 exporta calificaciones (HU-15, Could). Se anota como desviación del prototipo. |
+| X-2 | INGRESAR/MODIFICAR/ELIMINAR vs. Creó/Modificó/Eliminó | **Creó / Modificó / Eliminó.** | Es el lenguaje de la propia HU-03 («quién creó, modificó o eliminó»); los verbos en mayúscula eran nombres técnicos. |
+| X-3 | Columnas Campo/Anterior/Nuevo vs. detalle expandible | **Detalle expandible.** | Un INSERT trae la foto con hasta 30 factores; como columnas de la tabla no se pueden leer, menos a 320 px. |
+| X-4 | B7 esperaba «F8 0 → 0,60» | **Se corrige la prueba, no el diseño.** | El error estaba en el encargo: el ajuste de HU-02 crea una versión nueva (INSERT) y la oficial nunca se toca (D14). Mostrar «0 → 0,60» sería inventar un UPDATE que no ocurrió. |
+| X-5 | Los valores llegan como texto JSON | **Se acepta.** | Es la única forma de cumplir RNF-02 sin pasar por números de punto flotante. El lector JSON propio queda como deuda técnica DT-1. |
+| X-6 | El subtítulo del prototipo usa la numeración antigua | **La app no muestra códigos de requisito.** | Es el mismo criterio que la HU-01; el prototipo se corrige cuando se actualice Figma. |
+
+**Ajuste adicional, antes del `db push`:** en `v_bitacora`, el instrumento, el mercado y el ejercicio deben tomarse primero de la propia fila (`valor_nuevo`, luego `valor_anterior`) y solo después de la foto del INSERT o del DELETE. Si no, un UPDATE de cabecera que cambia el instrumento muestra el instrumento antiguo. Como la migración todavía no se aplica, se corrige en el mismo archivo.
+
+**Deuda técnica DT-1:** `leerJsonExacto` (en `app/src/bitacora/diferencias.ts`) es un lector JSON hecho a mano. Está cubierto por B5, pero si el soporte de `JSON.parse` con `context.source` llega a todos los navegadores de RNF-10, se reemplaza.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

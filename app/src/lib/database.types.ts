@@ -460,8 +460,8 @@ export type Database = {
           secuencia_evento: number | null
           usuario_id: string | null
           usuario_nombre: string | null
-          valor_anterior: string | null
-          valor_nuevo: string | null
+          valor_anterior: Json | null
+          valor_nuevo: Json | null
         }
         Relationships: []
       }

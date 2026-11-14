@@ -38,6 +38,8 @@ DECLARE
   r      text[] := ARRAY[]::text[];
   n      bigint;
   v_txt  text;
+  v_txt2 text;
+  v_json jsonb;
   v_id   bigint;
   f8 numeric; f9 numeric; f10 numeric; f11 numeric;
   MARIA  CONSTANT text := 'a1111111-0000-4000-8000-000000000001';
@@ -393,10 +395,73 @@ BEGIN
   PERFORM t_como(JORGE);
   SET LOCAL ROLE authenticated;
   SELECT instrumento INTO v_txt FROM v_bitacora
-   WHERE calificacion_id = v_ajuste AND accion = 'UPDATE' AND valor_nuevo LIKE '%"instrumento"%'
+   WHERE calificacion_id = v_ajuste AND accion = 'UPDATE' AND valor_nuevo ? 'instrumento'
    ORDER BY id DESC LIMIT 1;
   r := r || CASE WHEN v_txt = 'TCOPEC2' THEN 'OK    B3b el UPDATE que cambia el instrumento se muestra con el instrumento nuevo (TCOPEC2)'
                  ELSE format('FALLA B3b muestra %s', coalesce(v_txt, 'nada')) END;
+  RESET ROLE;
+
+  -- B3c · D17 (14-nov): después, un UPDATE que solo cambia la descripción muestra la llave VIGENTE (TCOPEC2).
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  UPDATE calificaciones SET descripcion = 'PRUEBA B3c SOLO DESCRIPCION' WHERE id = v_ajuste;
+  RESET ROLE;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT instrumento INTO v_txt FROM v_bitacora
+   WHERE calificacion_id = v_ajuste AND accion = 'UPDATE' AND valor_nuevo ->> 'descripcion' = 'PRUEBA B3c SOLO DESCRIPCION';
+  r := r || CASE WHEN v_txt = 'TCOPEC2' THEN 'OK    B3c el UPDATE posterior que solo cambia la descripción muestra TCOPEC2'
+                 ELSE format('FALLA B3c muestra %s', coalesce(v_txt, 'nada')) END;
+  RESET ROLE;
+
+  -- B3e · un UPDATE de factor muestra la llave vigente completa (instrumento, mercado, ejercicio, secuencia).
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  UPDATE factores SET factor = 0.40, monto = 9999999999.99999999 WHERE calificacion_id = v_ajuste AND columna = 8;
+  RESET ROLE;
+  SELECT format('%s|%s|%s|%s', instrumento, mercado, ejercicio, secuencia_evento) INTO v_txt2
+    FROM calificaciones WHERE id = v_ajuste;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT format('%s|%s|%s|%s', instrumento, mercado, ejercicio, secuencia_evento), valor_nuevo INTO v_txt, v_json
+    FROM v_bitacora
+   WHERE calificacion_id = v_ajuste AND accion = 'UPDATE' AND valor_nuevo ? 'columna'
+   ORDER BY id DESC LIMIT 1;
+  r := r || CASE WHEN v_txt = v_txt2 AND v_txt LIKE 'TCOPEC2|%'
+                 THEN format('OK    B3e el UPDATE de un factor muestra la llave vigente (%s)', v_txt)
+                 ELSE format('FALLA B3e muestra %s y la vigente es %s', coalesce(v_txt, 'nada'), v_txt2) END;
+
+  -- B3f · RNF-02: los números salen como string con su texto exacto (en la vista y en la función).
+  r := r || CASE WHEN jsonb_typeof(v_json -> 'factor') = 'string' AND v_json ->> 'factor' = '0.40000000'
+                      AND v_json ->> 'monto' = '9999999999.99999999' AND v_json ->> 'columna' = '8'
+                 THEN 'OK    B3f v_bitacora entrega el factor "0.40000000" y el monto "9999999999.99999999" como strings exactos'
+                 ELSE format('FALLA B3f la vista entrega %s', v_json) END;
+  r := r || CASE WHEN json_numeros_exactos(
+                        '{"factores": {"8": 0.60000000, "11": 0}, "monto": 12345678901.12345678, "n": -3,
+                          "lista": [1.50, {"x": -0.10000000}], "b": true, "t": "0.5", "nada": null}'::jsonb)
+                      = '{"factores": {"8": "0.60000000", "11": "0"}, "monto": "12345678901.12345678", "n": "-3",
+                          "lista": ["1.50", {"x": "-0.10000000"}], "b": true, "t": "0.5", "nada": null}'::jsonb
+                      AND json_numeros_exactos(NULL) IS NULL
+                 THEN 'OK    B3f json_numeros_exactos convierte 0.60000000 en "0.60000000" en objetos y arreglos anidados, sin perder dígitos'
+                 ELSE 'FALLA B3f json_numeros_exactos no conserva el texto exacto' END;
+  RESET ROLE;
+
+  -- B3d · al eliminar la calificación, la fila del DELETE muestra el instrumento vigente (TCOPEC2).
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  DELETE FROM calificaciones WHERE id = v_ajuste;
+  RESET ROLE;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT instrumento INTO v_txt FROM v_bitacora WHERE calificacion_id = v_ajuste AND accion = 'DELETE';
+  r := r || CASE WHEN v_txt = 'TCOPEC2' THEN 'OK    B3d la fila del DELETE muestra el instrumento vigente (TCOPEC2)'
+                 ELSE format('FALLA B3d muestra %s', coalesce(v_txt, 'nada')) END;
+  -- B3f · la foto completa del DELETE también trae los factores anidados como strings exactos.
+  SELECT valor_anterior INTO v_json FROM v_bitacora WHERE calificacion_id = v_ajuste AND accion = 'DELETE';
+  r := r || CASE WHEN jsonb_typeof(v_json -> 'factores' -> '8') = 'string' AND v_json -> 'factores' ->> '8' = '0.40000000'
+                      AND jsonb_typeof(v_json -> 'ejercicio') = 'string'
+                 THEN 'OK    B3f la foto del DELETE trae factores.8 = "0.40000000" (string anidado)'
+                 ELSE format('FALLA B3f la foto del DELETE trae %s', v_json -> 'factores') END;
   RESET ROLE;
 
   -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----

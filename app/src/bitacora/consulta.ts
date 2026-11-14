@@ -2,7 +2,13 @@
  * HU-03 · Consulta de v_bitacora con paginación y filtros en el servidor.
  * Las fechas del filtro son días calendario de Chile (America/Santiago),
  * incluidos los cambios de horario de abril y septiembre.
+ *
+ * Paginación por cursor (keyset), no por OFFSET: v_bitacora calcula la llave
+ * vigente y los números exactos por fila, y con OFFSET Postgres los calcularía
+ * también para cada fila saltada (la página 501 tardaba 11 s con 50.000 registros).
+ * Con el cursor, cada página lee y calcula solo sus 50 filas.
  */
+import type { Json } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 
 export const ZONA = 'America/Santiago'
@@ -21,8 +27,18 @@ export interface FiltrosBitacora {
   corredora?: number | 'bolsa' | null
   usuarioId?: string | null
   calificacionId?: number | null
-  /** Página desde 0. */
-  pagina: number
+  /**
+   * Un cursor por cada página ya recorrida: cursores[i] es la última fila de la
+   * página i. La página actual es cursores.length (0 = la primera).
+   */
+  cursores: Cursor[]
+}
+
+/** Última fila de una página, en el orden de la consulta (fecha_hora DESC, id DESC). */
+export interface Cursor {
+  /** Texto exacto que entrega la API (microsegundos), sin pasar por Date. */
+  fecha_hora: string
+  id: number
 }
 
 export interface FilaBitacora {
@@ -39,8 +55,9 @@ export interface FilaBitacora {
   mercado: string | null
   ejercicio: number | null
   secuencia_evento: number | null
-  valor_anterior: string | null
-  valor_nuevo: string | null
+  /** JSON con cada número como string exacto (json_numeros_exactos, RNF-02). */
+  valor_anterior: Json | null
+  valor_nuevo: Json | null
 }
 
 const formatoFecha = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -82,7 +99,7 @@ export function validarDia(dia: string): boolean {
 /** Filtros por defecto: los últimos 7 días (hoy incluido) en hora de Chile. */
 export function filtrosPorDefecto(ahora: Date = new Date()): FiltrosBitacora {
   const hoy = diaChile(ahora)
-  return { desde: sumarDias(hoy, -(DIAS_POR_DEFECTO - 1)), hasta: hoy, pagina: 0 }
+  return { desde: sumarDias(hoy, -(DIAS_POR_DEFECTO - 1)), hasta: hoy, cursores: [] }
 }
 
 export interface ParametrosConsulta {
@@ -92,7 +109,15 @@ export interface ParametrosConsulta {
   hasta: string
   igual: Array<[columna: 'accion' | 'corredor_id' | 'usuario_id' | 'calificacion_id', valor: string | number]>
   esNulo: Array<'corredor_id'>
-  rango: [desde: number, hasta: number]
+  /** Filtro PostgREST «después del cursor», o null en la primera página. */
+  despuesDe: string | null
+  /** Filas ya mostradas en las páginas anteriores (para «51–100 de N»). */
+  saltadas: number
+}
+
+/** Valor entre comillas para un filtro `or` de PostgREST (la fecha lleva «:», «.» y «+»). */
+function citar(valor: string): string {
+  return `"${valor.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 
 /** Traduce los filtros a los parámetros de PostgREST (función pura, probada en B6). */
@@ -106,13 +131,16 @@ export function parametrosConsulta(f: FiltrosBitacora): ParametrosConsulta {
   else if (typeof f.corredora === 'number') igual.push(['corredor_id', f.corredora])
   if (f.usuarioId) igual.push(['usuario_id', f.usuarioId])
   if (f.calificacionId != null && Number.isInteger(f.calificacionId)) igual.push(['calificacion_id', f.calificacionId])
-  const pagina = Math.max(0, Math.trunc(f.pagina))
+  const cursor = f.cursores.at(-1)
   return {
     desde: inicioDiaChile(f.desde).toISOString(),
     hasta: inicioDiaChile(sumarDias(f.hasta, 1)).toISOString(),
     igual,
     esNulo,
-    rango: [pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1],
+    despuesDe: cursor
+      ? `fecha_hora.lt.${citar(cursor.fecha_hora)},and(fecha_hora.eq.${citar(cursor.fecha_hora)},id.lt.${cursor.id})`
+      : null,
+    saltadas: f.cursores.length * POR_PAGINA,
   }
 }
 
@@ -130,12 +158,14 @@ export async function consultarBitacora(f: FiltrosBitacora): Promise<ResultadoBi
     .lt('fecha_hora', p.hasta)
   for (const [columna, valor] of p.igual) q = q.eq(columna, valor)
   for (const columna of p.esNulo) q = q.is(columna, null)
+  if (p.despuesDe) q = q.or(p.despuesDe)
   const { data, count, error } = await q
     .order('fecha_hora', { ascending: false })
     .order('id', { ascending: false })
-    .range(p.rango[0], p.rango[1])
+    .limit(POR_PAGINA)
   if (error) throw error
-  return { filas: (data ?? []) as FilaBitacora[], total: count ?? 0 }
+  // count cuenta lo que queda desde el cursor; el total suma las páginas anteriores.
+  return { filas: (data ?? []) as FilaBitacora[], total: p.saltadas + (count ?? 0) }
 }
 
 /** Fecha y hora de un registro en hora de Chile, 24 h: «13-11-2026 22:44:18». */

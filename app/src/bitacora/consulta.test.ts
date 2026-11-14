@@ -38,12 +38,12 @@ describe('B6 · días calendario en hora de Chile', () => {
 describe('B6 · filtros por defecto', () => {
   it('últimos 7 días, hoy incluido, según el día de Chile (no el de UTC)', () => {
     // 14-nov 02:30 UTC = 13-nov 23:30 en Chile (verano, UTC-3)
-    expect(filtrosPorDefecto(new Date('2026-11-14T02:30:00Z'))).toEqual({ desde: '2026-11-07', hasta: '2026-11-13', pagina: 0 })
+    expect(filtrosPorDefecto(new Date('2026-11-14T02:30:00Z'))).toEqual({ desde: '2026-11-07', hasta: '2026-11-13', cursores: [] })
   })
 })
 
 describe('B6 · parámetros de la consulta', () => {
-  const base = { desde: '2026-11-07', hasta: '2026-11-13', pagina: 0 }
+  const base = { desde: '2026-11-07', hasta: '2026-11-13', cursores: [] }
 
   it('rango inclusive: hasta el inicio del día siguiente', () => {
     const p = parametrosConsulta(base)
@@ -53,10 +53,24 @@ describe('B6 · parámetros de la consulta', () => {
     expect(p.esNulo).toEqual([])
   })
 
-  it('paginación de 50 en el servidor', () => {
-    expect(parametrosConsulta(base).rango).toEqual([0, POR_PAGINA - 1])
-    expect(parametrosConsulta({ ...base, pagina: 2 }).rango).toEqual([100, 149])
-    expect(parametrosConsulta({ ...base, pagina: -3 }).rango).toEqual([0, 49])
+  it('primera página: sin cursor ni filas saltadas', () => {
+    expect(parametrosConsulta(base).despuesDe).toBeNull()
+    expect(parametrosConsulta(base).saltadas).toBe(0)
+  })
+
+  it('paginación por cursor: continúa después de la última fila, con desempate por id', () => {
+    const c1 = { fecha_hora: '2026-11-13T21:01:00.123456+00:00', id: 210 }
+    const c2 = { fecha_hora: '2026-11-12T10:00:00+00:00', id: 150 }
+    const p = parametrosConsulta({ ...base, cursores: [c1, c2] })
+    expect(p.despuesDe).toBe(
+      'fecha_hora.lt."2026-11-12T10:00:00+00:00",and(fecha_hora.eq."2026-11-12T10:00:00+00:00",id.lt.150)',
+    )
+    expect(p.saltadas).toBe(2 * POR_PAGINA)
+  })
+
+  it('el cursor conserva los microsegundos de la API (no pasa por Date)', () => {
+    const p = parametrosConsulta({ ...base, cursores: [{ fecha_hora: '2026-11-13T21:01:00.123456+00:00', id: 7 }] })
+    expect(p.despuesDe).toContain('"2026-11-13T21:01:00.123456+00:00"')
   })
 
   it('filtros por acción, corredora, usuario e id de calificación', () => {

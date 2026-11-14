@@ -5,10 +5,11 @@
 | Historia | HU-03 · *Como auditor, quiero ver quién creó, modificó o eliminó cada calificación, con sus valores anteriores y nuevos, para responder ante una fiscalización.* (Informe Diagnóstico §3.2) |
 | Épica / Sprint | E1 Acceso seguro y auditoría · Sprint 2 · tarea T08 · 5 pts · Must |
 | Requisitos | **RF-17** Consultar bitácora · **RNF-05** Bitácora de solo inserción · RNF-02 (8 decimales, sin pérdida) |
-| Encargo / decisiones | `docs/03_construccion/encargos/HU-03_bitacora.md` · D15 (revisión de pares por épica) · D16 (diseño de la consulta) · D17 (contradicciones X-1 a X-6 y ajuste del instrumento) |
+| Encargo / decisiones | `docs/03_construccion/encargos/HU-03_bitacora.md` · D15 (revisión de pares por épica) · D16 (diseño de la consulta) · D17 (contradicciones X-1 a X-6) y su revisión del 14-nov (llave vigente, números exactos, cero deuda técnica) |
 | Diseño de referencia | Prototipo EV2, pantallas 26 (auditor) y 28 (administrador) |
 | Fecha | 14-nov-2026 |
-| Estado | **Construida y verificada en ensayo revertido. Pendiente de aplicar** (requiere OK del usuario para `db push`), y después B4 y B7 |
+| Estado | **Construida y verificada en ensayo revertido (94/94). Pendiente de aplicar** (requiere OK del usuario para `db push`), y después B4 y B7 |
+| Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
 
@@ -16,8 +17,8 @@
 |---|---|---|
 | T1 Tabla de solo inserción | ✅ ya existía (verificada) | `…_modelo.sql` (`bitacora`), RLS `bitacora_select` |
 | T2 Triggers | ✅ ya existían (verificados) | `…_logica.sql` |
-| T2b Endurecimiento | ✅ nuevo | `supabase/migrations/20261114024232_bitacora_consulta.sql`: trigger `tr_bitacora_sin_truncate`, vista `v_bitacora` (security_invoker, D16), índice parcial `ix_bitacora_foto` |
-| T3a Capa de datos | ✅ nuevo | `app/src/bitacora/consulta.ts` (paginación 50 en el servidor, filtros, días de Chile), `app/src/bitacora/diferencias.ts` (tres formas de JSON, sin pérdida de precisión) |
+| T2b Endurecimiento | ✅ nuevo | `supabase/migrations/20261114024232_bitacora_consulta.sql`: trigger `tr_bitacora_sin_truncate`, funciones `bitacora_llave_vigente` (STABLE, SECURITY INVOKER) y `json_numeros_exactos` (IMMUTABLE, recursiva), vista `v_bitacora` (security_invoker, D16/D17), índice completo `ix_bitacora_calif_id (calificacion_id, id)` que reemplaza a `ix_bitacora_calif` |
+| T3a Capa de datos | ✅ nuevo | `app/src/bitacora/consulta.ts` (paginación por cursor de 50 en el servidor, filtros, días de Chile), `app/src/bitacora/diferencias.ts` (tres formas de JSON estándar, formato con `Intl.NumberFormat` desde el texto exacto) |
 | T3b Pantalla `/bitacora` | ✅ nuevo | `app/src/paginas/BitacoraPage.tsx`, estilos en `app/src/index.css`, ruta en `app/src/App.tsx` (sigue protegida con `SoloRoles ['administrador','auditor']`) |
 
 **Fuera de alcance (D16):** exportar CSV (HU-15), retención (Anexo A n.° 10), bitácora de cuentas y sesiones (HU-04).
@@ -30,33 +31,39 @@
 | **Esc. 2** Editar o eliminar un registro es rechazado | `tr_bitacora_inalterable` + `REVOKE` + nuevo `tr_bitacora_sin_truncate` | **B2** (BD): UPDATE, DELETE y TRUNCATE como analista, auditor y administrador, y TRUNCATE como dueño de la tabla · **B4** (API): PATCH y DELETE con el token del auditor | ✅ ensayo · ⏳ B4 |
 | **RF-17** El auditor (y el administrador) consultan la bitácora | `v_bitacora` + RLS `bitacora_select` | **B3** (BD) · **B4** (API) · **B7** (manual) | ✅ ensayo · ⏳ B4, B7 |
 | **D16** Instrumento visible aunque la calificación sea de una corredora (administrador) o esté eliminada | `v_bitacora` toma la foto de la propia bitácora (INSERT o DELETE), sin unirse con `calificaciones` | **B3**: auditor y administrador ven TCOPEC (corredora) y TJEEP (eliminada) | ✅ ensayo |
-| **D17** Un UPDATE de cabecera que cambia el instrumento muestra el nuevo | `v_bitacora`: instrumento, mercado, ejercicio y secuencia salen primero de la propia fila (`valor_nuevo`, luego `valor_anterior`) y después de la foto | **B3b**: María cambia el instrumento de TCOPEC a TCOPEC2; la fila del UPDATE muestra TCOPEC2 | ✅ ensayo |
+| **D17** Cada fila muestra la llave **vigente** en el momento del cambio (instrumento, mercado, ejercicio, secuencia) | `bitacora_llave_vigente`: `valor_nuevo` de la fila → `valor_anterior` de la fila → `valor_nuevo` del registro anterior más reciente (`id < b.id`) de la misma calificación que contenga el campo | **B3b**: el UPDATE que cambia TCOPEC → TCOPEC2 muestra TCOPEC2 · **B3c**: un UPDATE posterior que solo cambia la descripción muestra TCOPEC2 · **B3e**: un UPDATE de factor muestra la llave vigente completa (TCOPEC2, AC, 2025, 136200) · **B3d**: el DELETE posterior muestra TCOPEC2 | ✅ ensayo |
 | La analista no ve la bitácora | RLS `bitacora_select` (sin cambios) | **B3** (BD) · **B4** (API) | ✅ ensayo · ⏳ B4 |
-| Ver los valores anteriores y nuevos campo por campo | `diferencias.ts` (foto completa, cabecera, factor) | **B5** (12 pruebas) | ✅ |
-| **RNF-02** Factores con 8 decimales y coma, sin `parseFloat` | Vista entrega texto JSON; lector que conserva el texto exacto de cada número | **B5** (incluye 12.345.678.901,12345678 sin pérdida) | ✅ |
-| Filtros por fecha (hora de Chile), acción, corredora, usuario e ID; paginación en el servidor | `consulta.ts` | **B6** (14 pruebas, incluidos los cambios de horario de abril y septiembre) | ✅ |
+| Ver los valores anteriores y nuevos campo por campo | `diferencias.ts` (foto completa, cabecera, factor) | **B5** (11 pruebas) | ✅ |
+| **RNF-02** Factores con 8 decimales y coma, sin `parseFloat` ni `Number()` | `json_numeros_exactos` en la vista (cada número JSON → string exacto); la app usa el JSON estándar de supabase-js y formatea con `Intl.NumberFormat`, que acepta decimales en texto sin punto flotante | **B3f** (BD): `0.60000000` → `"0.60000000"` en objetos y arreglos anidados; la vista entrega factor `"0.40000000"`, monto `"9999999999.99999999"` y `factores.8` anidado como strings · **B5**: `9.999.999.999,99999999` (un `double` daría 10.000.000.000) | ✅ |
+| Filtros por fecha (hora de Chile), acción, corredora, usuario e ID; paginación en el servidor | `consulta.ts`: paginación por cursor (`fecha_hora`, `id`) en lugar de OFFSET (hallazgo C-6) | **B6** (16 pruebas, incluidos los cambios de horario de abril y septiembre y el cursor con microsegundos) · **B4** (API): la página siguiente por cursor no repite ni salta filas | ✅ · ⏳ B4 |
 | Solo lectura, estados de carga, vacío y error; accesible | `BitacoraPage.tsx`: sin acciones de edición; `th scope`, `aria-expanded`, región desplazable con nombre | break-ui (§3) | ✅ |
 
 ## 3. Calidad
 
 | Ámbito | Verificación | Resultado |
 |---|---|---|
-| Ensayo revertido | Migración + `pruebas_nube.sql` en una transacción revertida | ✅ **88/88** (71 previas + 17 de HU-03, incluida B3b); base intacta tras el ensayo |
-| Plan de consulta | `EXPLAIN` de la búsqueda del instrumento | ✅ usa `ix_bitacora_foto` |
-| Pruebas frontend | `npm test` | ✅ 82/82 (26 nuevas: B5, B6) |
-| Prueba de API | `npm run test:api` | ✅ B4 se omite sin credenciales (no rompe CI) · ⏳ con credenciales tras aplicar |
+| Ensayo revertido | Migración + `pruebas_nube.sql` en una transacción revertida | ✅ **94/94** (88 previas + 6 nuevas: B3c, B3d, B3e y tres de B3f); base intacta tras el ensayo (sin vista, funciones, trigger ni índice nuevos; 5 calificaciones y 5 registros de bitácora, como antes) |
+| Plan de consulta | `EXPLAIN` con 50.000 registros sintéticos (revertidos) | ✅ la búsqueda de la llave vigente usa `Index Scan Backward using ix_bitacora_calif_id` |
+| Rendimiento | 50.000 registros sintéticos (500 calificaciones, fotos con 30 factores), revertidos | ✅ página 1: 12 ms · página 501 por cursor: 47 ms · conteo: 20 ms · `json_numeros_exactos` sobre 50.000 fotos: 1,3 s (antes 6,8 s) |
+| Pruebas frontend | `npm test` | ✅ 83/83 (B5: 11, B6: 16) |
+| Prueba de API | `npm run test:api` | ✅ B4 (6 pruebas) se omite sin credenciales (no rompe CI) · ⏳ con credenciales tras aplicar |
 | Estático / build | lint, typecheck, build | ✅ |
-| Seguridad | Vista `security_invoker`; sin `SECURITY DEFINER` nuevo; `SELECT` solo a `authenticated`; matriz RLS sin cambios | ✅ |
-| break-ui | Demo, peor caso (nombre de 89 y razón social de 97 caracteres, instrumento de 20, secuencia 2.147.483.647, 30 factores, montos de 18 dígitos, registro sin usuario ni corredora, calificación eliminada, 12.345 registros), un registro, vacío, error · 1440 px, 320 px, zoom 200 %, modo oscuro | ✅ 1 hallazgo corregido (C-1) |
+| Seguridad | Vista `security_invoker`; funciones nuevas `SECURITY INVOKER` con `search_path` vacío y `EXECUTE` solo para `authenticated` (revocado a `PUBLIC` y `anon`); sin `SECURITY DEFINER` nuevo; matriz RLS sin cambios | ✅ |
+| break-ui | Demo, peor caso (nombre de 89 y razón social de 97 caracteres, instrumento de 20, secuencia 2.147.483.647, 30 factores, montos de 18 dígitos, registro sin usuario ni corredora, calificación eliminada, 12.345 registros), un registro, vacío, error · 1440 px, 320 px, zoom 200 %, modo oscuro · **repetido el 14-nov** con el nuevo formato (JSON con números como string): los seis detalles del peor caso, 320 px sin desbordar la página, Siguiente/Anterior por cursor, consola sin errores | ✅ 1 hallazgo corregido (C-1); sin hallazgos nuevos en la repetición |
 
 ## 4. Hallazgos
 
 | # | Severidad | Hallazgo | Resolución |
 |---|---|---|---|
 | C-1 | **Alta** (usabilidad, break-ui) | A 320 px la tabla aplastaba sus columnas y partía los nombres letra por letra («Sistem / a»). | Ancho mínimo de la tabla con desplazamiento horizontal dentro de la tarjeta, cortes solo entre palabras e indicación «Desliza la tabla…» en pantallas angostas. Verificado. |
-| C-2 | Media (RNF-02) | Si `v_bitacora` entregara `jsonb`, supabase-js convertiría los factores en números de JavaScript (0,45000000 → 0.45) y los montos de 18 dígitos perderían precisión. | La vista entrega `valor_anterior` y `valor_nuevo` como **texto JSON** y la app los lee conservando el texto exacto de cada número. Ver contradicción X-5. |
+| C-2 | Media (RNF-02) | Si `v_bitacora` entregara `jsonb`, supabase-js convertiría los factores en números de JavaScript (0,45000000 → 0.45) y los montos de 18 dígitos perderían precisión. | Primero se resolvió con texto JSON y un lector propio (antigua DT-1). **Reemplazado por D17 (revisión del 14-nov)**: la vista entrega `jsonb` con cada número como string exacto (`json_numeros_exactos`) y la app usa JSON estándar. Se eliminaron `leerJsonExacto` y el tipo `Numero`. Pruebas B3f y B5. |
 | C-3 | Media (correctitud) | Revisión del Tech Lead: `v_bitacora` tomaba el instrumento solo de la foto del INSERT, así que un UPDATE de cabecera que cambia el instrumento mostraba el instrumento antiguo. | D17: se toma primero de la propia fila y después de la foto (instrumento, mercado, ejercicio y secuencia). Prueba B3b. Corregido en la misma migración, que aún no se había aplicado. |
 | C-4 | Baja (proceso) | Dos pruebas propias fallaron al escribirlas: el lector JSON usaba `\u0000` sin escapar y una expectativa ubicaba el día de 25 h en el domingo (es el sábado 4 de abril). | Corregidas; el código no tenía el defecto. |
+| C-5 | Media (correctitud) | Y-1 e Y-2: la llave se tomaba de la fila o de la foto del INSERT, así que un UPDATE posterior que no cambiaba el instrumento mostraba el instrumento original, no el vigente. | **Resuelto por D17 (revisión del 14-nov)**: `bitacora_llave_vigente` aplica la regla a los cuatro campos de la llave. Pruebas B3c, B3d y B3e. |
+| C-6 | **Alta** (rendimiento, revisión propia) | Con la vista que calcula la llave y los números por fila, la paginación por OFFSET hacía que Postgres evaluara esas funciones también para cada fila saltada: con 50.000 registros, la página 501 tardaba 11,5 s. Además, la primera versión de `json_numeros_exactos` se llamaba a sí misma por cada número (6,8 s por 50.000 fotos). | Paginación por cursor (`fecha_hora`, `id`) en `consulta.ts` y `BitacoraPage.tsx`: cada página calcula solo sus 50 filas (47 ms). La función convierte los escalares en la misma pasada y solo se llama a sí misma para objetos y arreglos (1,3 s por 50.000 fotos). La pantalla no cambia: ya tenía solo Anterior/Siguiente. Pruebas B6 y B4. |
+| C-7 | Baja (revisión propia: solución estándar) | `formatearFactor` y `formatearMonto` armaban el formato chileno partiendo el texto a mano. | Reemplazados por `Intl.NumberFormat('es-CL')`, que formatea decimales en texto sin pasar por punto flotante (Chrome y Edge 106+, Firefox 116+; RNF-10). |
+| C-8 | Baja (revisión propia) | El índice `ix_bitacora_calif (calificacion_id)` quedaba cubierto por el nuevo índice completo `(calificacion_id, id)`. | Se elimina en la misma migración, para no mantener un índice redundante. |
+| C-9 | Baja (proceso) | Al escribir B3f, la verificación sobre la foto del INSERT del ajuste falló: el ayudante `t_debe_fallar` deja las restricciones en `IMMEDIATE`, así que en el ensayo esa foto se toma antes de grabar los factores (`factores: {}`). En producción el trigger es diferido y la foto sale completa. | La verificación se hizo sobre la foto del DELETE (B3d), que se toma con los factores grabados. No es un defecto de la vista. |
 
 ## 5. Contradicciones reportadas y su resolución
 
@@ -66,14 +73,17 @@
 | X-2 | INGRESAR/MODIFICAR/ELIMINAR vs Creó/Modificó/Eliminó | **Resuelto por D17**: Creó / Modificó / Eliminó (lenguaje de la HU). |
 | X-3 | Columnas Campo/Anterior/Nuevo vs detalle expandible | **Resuelto por D17**: detalle expandible. |
 | X-4 | B7 esperaba «F8 0 → 0,60» | **Resuelto por D17**: se corrigió la prueba, no el diseño; el ajuste de HU-02 es un INSERT (D14). |
-| X-5 | Valores como texto JSON | **Resuelto por D17**: se acepta; el lector propio queda como deuda DT-1 (§5.2). |
+| X-5 | Valores como texto JSON | **Resuelto por D17 (revisión del 14-nov)**: la base convierte cada número a string exacto y la app usa JSON estándar; se eliminó el lector propio (C-2). |
 | X-6 | Subtítulo del prototipo con numeración antigua | **Resuelto por D17**: la app no muestra códigos de requisito. Ver §5.1. |
 
-El código ya coincidía con D17: solo cambió la vista (C-3).
+X-1 a X-4 y X-6: el código ya coincidía con D17.
 
-**Reportes nuevos para el Tech Lead (no resueltos aquí):**
-- **Y-1:** D17 dice que el ajuste aplica a «instrumento, mercado y ejercicio»; la instrucción de la revisión agrega «la secuencia». Se aplicó a los cuatro, porque las cuatro columnas salen de la misma foto y se comportan igual. Si D17 debe decir cuatro campos, corresponde corregir su texto.
-- **Y-2:** caso residual de C-3. Si un UPDATE cambia el instrumento y otro UPDATE posterior cambia solo la descripción, la fila del segundo muestra el instrumento de la foto original (la del INSERT), no el vigente en ese momento. B3b no cubre este caso. Opciones: aceptarlo (la fila del primer UPDATE sí muestra el cambio) o tomar el último valor conocido de la bitácora anterior a esa fila.
+**Reportes de la construcción:**
+
+| # | Reporte | Estado |
+|---|---|---|
+| Y-1 | D17 nombraba tres campos de la llave; la revisión agregaba la secuencia. | **Resuelto por D17 (revisión del 14-nov)**: son los cuatro campos (`instrumento`, `mercado`, `ejercicio`, `secuencia_evento`). |
+| Y-2 | Un UPDATE posterior que no cambia el instrumento mostraba el de la foto original. | **Resuelto por D17 (revisión del 14-nov)**: llave vigente (C-5), pruebas B3c, B3d y B3e. |
 
 ### 5.1 Desviaciones del prototipo (aceptadas)
 
@@ -84,29 +94,38 @@ El código ya coincidía con D17: solo cambió la vista (C-3).
 
 ### 5.2 Deuda técnica
 
-| ID | Deuda | Por qué existe | Cuándo se paga |
-|---|---|---|---|
-| DT-1 | `leerJsonExacto` en `app/src/bitacora/diferencias.ts` es un lector JSON hecho a mano para conservar el texto exacto de cada número (RNF-02). | `JSON.parse` estándar convierte los números a punto flotante. Cubierto por B5 (12 pruebas). | Cuando `JSON.parse` con `context.source` esté disponible en todos los navegadores de RNF-10, se reemplaza (D17). |
+**Deuda técnica: ninguna.** La antigua DT-1 (`leerJsonExacto`) se eliminó con D17 (revisión del 14-nov) y quedó registrada como hallazgo resuelto (C-2).
+
+Revisión propia de atajos y código hecho a mano (pedida en la revisión del 14-nov):
+
+| Código | Resultado |
+|---|---|
+| `leerJsonExacto` y el tipo `Numero` | Eliminados (C-2). |
+| `formatearFactor` / `formatearMonto` | Reemplazados por `Intl.NumberFormat` (C-7). |
+| Paginación por OFFSET | Reemplazada por cursor (C-6). |
+| Orden de las columnas de factores con `Number()` | Reemplazado por `localeCompare` con `numeric: true`. |
+| `inicioDiaChile` (busca la medianoche de Chile en pasos de 30 min) | **Se mantiene.** La alternativa estándar, `Temporal.ZonedDateTime.startOfDay()`, todavía no está en todos los navegadores de RNF-10. Usa `Intl.DateTimeFormat` con la zona IANA y está cubierta por B6 (cambios de horario de abril y septiembre). |
+| Fecha de pago «AAAA-MM-DD» → «DD-MM-AAAA» con una expresión regular | **Se mantiene.** Es una fecha sin hora: pasarla por `Date` la movería de día según la zona horaria. |
 
 ## 6. Pendientes y riesgos
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | Aplicar la migración (`db push`) con OK del usuario, regenerar tipos y repetir `npm run db:test` en la base real. | Usuario (OK) + programación | Sí |
+| P-1 | Aplicar la migración (`db push`) con OK del usuario, regenerar tipos (deben coincidir con los escritos a mano: `valor_anterior`/`valor_nuevo` como `Json`, más las dos funciones nuevas), repetir `npm run db:test` en la base real y revisar los advisors. | Usuario (OK) + programación | Sí |
 | P-2 | **B4**: completar `PRUEBA_AUDITOR_CLAVE` en `app/.env.test.local` y ejecutar `npm run test:api` (sin sesiones abiertas de Jorge ni María). | Equipo | Sí |
 | P-3 | **B7** (corregido por D17): Jorge abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP con acción **«Creó»**, origen **Manual**, autora **María Pérez** y, en el detalle, **Factor-08 «— → 0,60000000»**. Se deja la captura en esta auditoría. | Equipo | Sí |
 | P-4 | Revisión de pares (D15): Matías Soto, hasta el 25-nov. | Equipo | No (D15) |
-| R-1 | La subconsulta del instrumento crece con la bitácora; hoy usa índice. Si se vuelve lenta, guardar el instrumento como columna (D16, «qué la cambiaría»). | — | No |
-| R-2 | La paginación usa `count: 'exact'`; con cientos de miles de filas conviene `planned`. | — | No |
-| R-3 | Caso residual Y-2 (instrumento en un UPDATE posterior que no lo cambia). | Tech Lead | No |
+
+Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R-2 (`count: 'exact'`) quedaron medidos con 50.000 registros (§3, rendimiento: búsqueda por índice y conteo de 20 ms). R-3 se resolvió con C-5.
 
 ## 7. Definition of Done
 
 | Criterio | Estado |
 |---|---|
 | Esc. 1 y Esc. 2 con evidencia en la base, la API y la pantalla | ✅ base (ensayo) · ⏳ API (B4) · ⏳ pantalla (B7) |
-| Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3, B5, B6 · ⏳ B4, B7 |
+| Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3 (incl. B3b–B3f), B5, B6 · ⏳ B4, B7 |
 | RLS sin cambios; vista `security_invoker`; la analista ve 0 filas | ✅ |
 | Bitácora inalterable, incluido `TRUNCATE` | ✅ ensayo |
 | Documentación: auditoría, README, tipos regenerados | ✅ auditoría · ✅ README (sin comando nuevo; credencial del auditor en la plantilla) · ⏳ tipos tras P-1 |
+| Deuda técnica | ✅ ninguna |
 | Revisión de pares | Abierta según D15 |

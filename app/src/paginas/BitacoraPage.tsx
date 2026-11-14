@@ -101,7 +101,7 @@ export default function BitacoraPage({ fuente = FUENTE_REAL }: { fuente?: Fuente
     if (borrador.desde > borrador.hasta) return setErrorFiltro('La fecha «Desde» no puede ser posterior a «Hasta».')
     setErrorFiltro(null)
     setEstado({ tipo: 'cargando' })
-    setAplicados({ ...borrador, pagina: 0 })
+    setAplicados({ ...borrador, cursores: [] })
   }
 
   function limpiar() {
@@ -112,15 +112,26 @@ export default function BitacoraPage({ fuente = FUENTE_REAL }: { fuente?: Fuente
     setAplicados(f)
   }
 
-  function irAPagina(pagina: number) {
+  const pagina = aplicados.cursores.length
+
+  /** Siguiente: el cursor es la última fila visible. Anterior: se descarta el último cursor. */
+  function irSiguiente() {
+    if (estado.tipo !== 'listo') return
+    const ultima = estado.filas.at(-1)
+    if (!ultima) return
     setEstado({ tipo: 'cargando' })
-    setAplicados((f) => ({ ...f, pagina }))
+    setAplicados((f) => ({ ...f, cursores: [...f.cursores, { fecha_hora: ultima.fecha_hora, id: ultima.id }] }))
+  }
+
+  function irAnterior() {
+    setEstado({ tipo: 'cargando' })
+    setAplicados((f) => ({ ...f, cursores: f.cursores.slice(0, -1) }))
   }
 
   const total = estado.tipo === 'listo' ? estado.total : 0
-  const desdeN = aplicados.pagina * POR_PAGINA + 1
-  const hastaN = Math.min((aplicados.pagina + 1) * POR_PAGINA, total)
-  const hayAnterior = aplicados.pagina > 0
+  const desdeN = pagina * POR_PAGINA + 1
+  const hastaN = Math.min((pagina + 1) * POR_PAGINA, total)
+  const hayAnterior = pagina > 0
   const haySiguiente = hastaN < total
 
   return (
@@ -271,10 +282,10 @@ export default function BitacoraPage({ fuente = FUENTE_REAL }: { fuente?: Fuente
                 {total === 1 ? 'registro' : 'registros'}
               </p>
               <div className="paginacion-botones">
-                <button type="button" className="boton boton-secundario" disabled={!hayAnterior} onClick={() => irAPagina(aplicados.pagina - 1)}>
+                <button type="button" className="boton boton-secundario" disabled={!hayAnterior} onClick={irAnterior}>
                   Anterior
                 </button>
-                <button type="button" className="boton boton-secundario" disabled={!haySiguiente} onClick={() => irAPagina(aplicados.pagina + 1)}>
+                <button type="button" className="boton boton-secundario" disabled={!haySiguiente} onClick={irSiguiente}>
                   Siguiente
                 </button>
               </div>

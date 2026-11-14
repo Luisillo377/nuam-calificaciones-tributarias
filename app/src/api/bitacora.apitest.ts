@@ -50,14 +50,31 @@ describe.skipIf(!hayCredenciales)('B4 · HU-03 bitácora por la API real', () =>
       .eq('accion', 'INSERT')
       .not('corredor_id', 'is', null)
     expect(error).toBeNull()
-    const filas = (data ?? []) as Array<{ id: number; usuario_nombre: string | null; corredor_nombre: string | null; valor_nuevo: string | null }>
+    const filas = data ?? []
     expect(filas.length).toBeGreaterThan(0)
     expect(filas[0].usuario_nombre).toBe('María Pérez')
     expect(filas[0].corredor_nombre).toBe('Corredora X')
-    // valor_nuevo llega como texto JSON exacto (RNF-02), no como objeto
-    expect(typeof filas[0].valor_nuevo).toBe('string')
-    expect(filas[0].valor_nuevo).toContain('"8": 0.60000000')
+    // valor_nuevo es JSON estándar con cada número como string exacto (RNF-02, D17)
+    expect(filas[0].valor_nuevo).toMatchObject({ factores: { '8': '0.60000000' } })
     idRegistro = filas[0].id
+  })
+
+  it('la paginación por cursor continúa después de la última fila, sin repetir ni saltar', async () => {
+    const todas = await auditor.from('v_bitacora').select('id, fecha_hora').order('fecha_hora', { ascending: false }).order('id', { ascending: false })
+    expect(todas.error).toBeNull()
+    const filas = todas.data ?? []
+    expect(filas.length).toBeGreaterThan(1)
+    const corte = filas[0]
+    // Mismo formato que arma parametrosConsulta (verificado en B6): aquí se prueba contra PostgREST real.
+    const f = `"${corte.fecha_hora}"`
+    const resto = await auditor
+      .from('v_bitacora')
+      .select('id')
+      .or(`fecha_hora.lt.${f},and(fecha_hora.eq.${f},id.lt.${corte.id})`)
+      .order('fecha_hora', { ascending: false })
+      .order('id', { ascending: false })
+    expect(resto.error).toBeNull()
+    expect((resto.data ?? []).map((f) => f.id)).toEqual(filas.slice(1).map((f) => f.id))
   })
 
   it('PATCH sobre /bitacora con el token del auditor es rechazado', async () => {

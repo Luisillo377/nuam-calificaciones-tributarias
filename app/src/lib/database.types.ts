@@ -463,7 +463,22 @@ export type Database = {
           valor_anterior: Json | null
           valor_nuevo: Json | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bitacora_corredor_id_fkey"
+            columns: ["corredor_id"]
+            isOneToOne: false
+            referencedRelation: "corredores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bitacora_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       v_calificaciones_vigentes: {
         Row: {
@@ -634,6 +649,13 @@ export type Database = {
         }
         Returns: number
       }
+      bitacora_llave_vigente: {
+        Args: {
+          p_campo: string
+          p_fila: Database["public"]["Tables"]["bitacora"]["Row"]
+        }
+        Returns: string
+      }
       calcular_factores: {
         Args: { p_montos: Json }
         Returns: {
@@ -650,6 +672,7 @@ export type Database = {
         Args: { p_cabecera: Json; p_montos: Json }
         Returns: number
       }
+      json_numeros_exactos: { Args: { p: Json }; Returns: Json }
       limite_inactividad: { Args: never; Returns: string }
       mi_corredor: { Args: never; Returns: number }
       mi_rol: {

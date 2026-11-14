@@ -8,7 +8,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-03_bitacora.md` · D15 (revisión de pares por épica) · D16 (diseño de la consulta) · D17 (contradicciones X-1 a X-6) y su revisión del 14-nov (llave vigente, números exactos, cero deuda técnica) |
 | Diseño de referencia | Prototipo EV2, pantallas 26 (auditor) y 28 (administrador) |
 | Fecha | 14-nov-2026 |
-| Estado | **Construida y verificada en ensayo revertido (95/95). Pendiente de aplicar** (requiere OK del usuario para `db push`), y después B4 y B7 |
+| Estado | **Aplicada en Supabase el 14-nov** (`20261114024232_bitacora_consulta.sql`) y verificada en la base real (95/95). Pendiente: B4 (contraseña de Jorge) y B7 (manual) |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -46,6 +46,9 @@
 | Ensayo revertido | Migración + `pruebas_nube.sql` en una transacción revertida | ✅ **95/95** (88 previas + 7 nuevas: B3c, B3d, B3e, tres de B3f y B3g; H12 reforzada); base intacta tras el ensayo (sin vista, funciones, trigger ni índice nuevos; 5 calificaciones y 5 registros de bitácora, como antes) |
 | Plan de consulta | `EXPLAIN` con 50.000 registros sintéticos (revertidos) | ✅ la búsqueda de la llave vigente usa `Index Scan Backward using ix_bitacora_calif_id` |
 | Rendimiento | 50.000 registros sintéticos (500 calificaciones, fotos con 30 factores), revertidos | ✅ página 1: 12 ms · página 501 por cursor: 47 ms · conteo: 20 ms · `json_numeros_exactos` sobre 50.000 fotos: 1,3 s (antes 6,8 s) |
+| Base real tras aplicar (14-nov) | `db push --remote` (antes `--dry-run`: solo esta migración) · `npm run db:test` | ✅ **95/95** en la base real |
+| Tipos regenerados | `npm run db:types` | ✅ la fila de `v_bitacora` es idéntica a la escrita a mano (`valor_anterior`/`valor_nuevo` como `Json`). **Diferencias respecto del commit (reportadas):** el generador agrega las firmas de `bitacora_llave_vigente` y `json_numeros_exactos` y las relaciones de `v_bitacora` con `corredores` y `usuarios` (PostgREST las infiere ahora que la vista ya no usa un `LATERAL`). Solo agregan tipos; typecheck, 83/83 y build en verde |
+| Advisors (14-nov, tras aplicar) | Seguridad y rendimiento | ✅ sin hallazgos nuevos: seguridad muestra lo mismo que en HU-01 (R-1 y R-3 aceptados en esa auditoría, e INFO intencional de `sesiones_actividad`); rendimiento solo trae INFO anteriores (FK sin índice en tablas de catálogo e índices sin uso todavía). Ninguno menciona la vista, las funciones ni el índice nuevos |
 | Pruebas frontend | `npm test` | ✅ 83/83 (B5: 11, B6: 16) |
 | Prueba de API | `npm run test:api` | ✅ B4 (6 pruebas) se omite sin credenciales (no rompe CI) · ⏳ con credenciales tras aplicar |
 | Estático / build | lint, typecheck, build | ✅ |
@@ -112,7 +115,6 @@ Revisión propia de atajos y código hecho a mano (pedida en la revisión del 14
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | Aplicar la migración (`db push`) con OK del usuario, regenerar tipos (deben coincidir con los escritos a mano: `valor_anterior`/`valor_nuevo` como `Json`, más las dos funciones nuevas), repetir `npm run db:test` en la base real y revisar los advisors. | Usuario (OK) + programación | Sí |
 | P-2 | **B4**: completar `PRUEBA_AUDITOR_CLAVE` en `app/.env.test.local` y ejecutar `npm run test:api` (sin sesiones abiertas de Jorge ni María). | Equipo | Sí |
 | P-3 | **B7** (corregido por D17): Jorge abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP con acción **«Creó»**, origen **Manual**, autora **María Pérez** y, en el detalle, **Factor-08 «— → 0,60000000»**. Se deja la captura en esta auditoría. | Equipo | Sí |
 | P-4 | Revisión de pares (D15): Matías Soto, hasta el 25-nov. | Equipo | No (D15) |
@@ -127,6 +129,6 @@ Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R
 | Pruebas B1–B7 en verde, sin regresiones | ✅ B1, B2, B3 (incl. B3b–B3g), B5, B6 · ⏳ B4, B7 |
 | RLS sin cambios; vista `security_invoker`; la analista ve 0 filas | ✅ |
 | Bitácora inalterable, incluido `TRUNCATE` | ✅ ensayo |
-| Documentación: auditoría, README, tipos regenerados | ✅ auditoría · ✅ README (sin comando nuevo; credencial del auditor en la plantilla) · ⏳ tipos tras P-1 |
+| Documentación: auditoría, README, tipos regenerados | ✅ auditoría · ✅ README (sin comando nuevo; credencial del auditor en la plantilla) · ✅ tipos regenerados tras aplicar |
 | Deuda técnica | ✅ ninguna |
 | Revisión de pares | Abierta según D15 |

@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-04_cuentas.md` · **D19**, su adenda del 15-nov (RUT de prueba) y la adenda del 15-nov sobre Z-1 a Z-7 · D10, D12, D15 |
 | Diseño de referencia | Prototipo EV2, pantalla 29 «Administrador · usuarios y roles» (Figma `GwU05OWEwryzMuWCfNY0Xv`, nodo `9:12850`) |
 | Fecha | 15-nov-2026 |
-| Estado | **Construida y verificada en ensayo revertido (117/117) y en pruebas de la app (131/131).** Contradicciones Z-1 a Z-7 decididas por el Tech Lead y aplicadas (§5). Pendiente: aplicar en la nube (`db push` y `functions deploy`, autorizados por el usuario el 15-nov), cambios de Auth en el dashboard, A7/A8 con credenciales de la administradora y las pruebas manuales M1 y M2. |
+| Estado | **Construida y verificada en ensayo revertido (117/117) y en pruebas de la app (131/131).** Contradicciones Z-1 a Z-7 decididas por el Tech Lead y aplicadas (§5). **Aplicada en Supabase el 15-nov** (migración y Edge Function) y verificada en la base real (117/117). Pendiente: cambios de Auth en el dashboard (usuario), A7/A8 con credenciales de la administradora y las pruebas manuales M1 y M2. |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -59,9 +59,13 @@
 | Bitácora sin esos RUT (adenda, punto 4) | consulta de solo lectura | ✅ 0 de 5 registros mencionan los RUT viejos o nuevos |
 | Pruebas de la app | `npm test` | ✅ **131/131** (83 previas + 48 nuevas: A9, A10, el manejador y la página de activación) |
 | Lint · tipos · build | `npm run lint` (ahora también `app/scripts`) · `npm run typecheck` · `npm run build` | ✅ sin advertencias |
-| Pruebas de API | `npm run test:api` | ✅ 10/10 previas (HU-02 y HU-03) · A7/A8 omitidas sin credenciales de la administradora (P-5) |
+| Pruebas de API | `npm run test:api` | ✅ 10/10 previas (HU-02 y HU-03) · ⏳ A7/A8 cuando estén las credenciales de la administradora (P-5) |
 | break-ui | `/_dev/peores-casos?pantalla=usuarios` (Demo, Worst case, One, Empty, Error) a 375, 614 y 1440 px, tema oscuro, y `/activar-cuenta` con enlace vencido e inválido | ✅ tras corregir C-4 a C-7 · sin errores en consola |
-| Advisors de seguridad | tras `db push` | ⏳ P-4 |
+| Despliegue (15-nov) | `db push --remote --dry-run` (solo `20261115205420_cuentas.sql`) → `db push --remote` → `functions deploy admin-crear-usuario` | ✅ aplicado; la función compiló en el runtime de Deno (cierra C-11) |
+| Base real tras aplicar | `npm run db:test` | ✅ **117/117** |
+| Tipos regenerados | `npm run db:types` | ✅ idénticos a los escritos a mano (sin diferencias) |
+| Función publicada (humo) | `POST` sin token · `OPTIONS` desde otro origen | ✅ 401 · 403 |
+| Advisors de seguridad (15-nov, tras aplicar) | `get_advisors security` | ✅ sin hallazgos de otra categoría. **Nuevo en una categoría ya aceptada:** `admin_desactivar_usuario` y `admin_cerrar_sesiones` aparecen en el aviso 0029 «SECURITY DEFINER ejecutable por `authenticated`». Es intencional (D19 punto 5: deben tocar `auth.sessions`, y cada una exige `es_admin()` adentro; A3 y A8 lo prueban), igual que `es_admin`, `mi_rol`, `sesion_vigente` y `registrar_actividad` (R-1, aceptado en HU-01). Siguen el INFO de `sesiones_actividad` y la protección de contraseñas filtradas (R-3 de HU-01) |
 
 ## 4. Hallazgos
 
@@ -77,7 +81,7 @@
 | C-8 | Media (correctitud, encontrado por A9) | «12.456.789» (con puntos y sin guion) se interpretaba como cuerpo 1.245.678 con DV 9. | Si el RUT trae puntos, debe traer el guion. |
 | C-9 | Baja (lint) | Dos `setState` dentro de efectos. | Estado inicial derivado al montar y recarga con contador de versión (mismo patrón de la bitácora). |
 | C-10 | Baja (documentación) | El README decía «38 pruebas», asignaba el registro a RF-16 y la contraseña mínima a 10. | Corregido: 117 pruebas, RF-15 y 12 caracteres. |
-| C-11 | Baja (verificación) | Deno no está instalado: `index.ts` (la conexión con los clientes reales) no se compila localmente. | La lógica está en `manejador.ts`, que TypeScript revisa y Vitest prueba. `index.ts` se compila al desplegar (P-2); si falla, se corrige antes de cerrar. |
+| C-11 | Baja (verificación) | Deno no está instalado: `index.ts` (la conexión con los clientes reales) no se compila localmente. | La lógica está en `manejador.ts`, que TypeScript revisa y Vitest prueba. **Verificado el 15-nov:** `index.ts` compiló al desplegar y la función responde 401 sin token. |
 | C-12 | Media (correctitud, **encontrado por el Tech Lead**) | `rut_valido()` y el validador del cliente solo aceptaban cuerpos de 7 u 8 dígitos y rechazaban RUT válidos menores de 1.000.000 (p. ej. `999.999-K`). | Formato `^[1-9][0-9]{0,2}(\.[0-9]{3}){1,2}-[0-9K]$` en la base y cuerpo de 4 a 9 dígitos en el cliente. Pruebas R3 (base) y A9 (cliente) con `999.999-K` y `1.000.000-9`. Corregido en la misma migración, que aún no estaba aplicada (commit nuevo). |
 | C-13 | Baja (consecuencia de C-12, revisión propia) | El formato nuevo admite 9 dígitos de cuerpo (`100.000.000-7`), que no caben en `rut varchar(12)`: la base respondería «valor demasiado largo» y la función, un 500. | El validador compartido rechaza un RUT canónico de más de 12 caracteres con «El RUT es demasiado largo» (400). La base sigue protegida por el largo de la columna. Prueba A9. |
 | C-14 | Baja (revisión propia) | Si `generateLink` creara el usuario sin devolver `hashed_token`, quedaría una cuenta huérfana en Auth. | `index.ts` borra ese usuario y responde 500. |
@@ -128,10 +132,7 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | `npx supabase db push --remote` (antes `--dry-run`: solo `20261115205420_cuentas.sql`) y después `npm run db:test` en la base real (117/117). Autorizado por el usuario el 15-nov. | Programador | Sí |
-| P-2 | `npx supabase functions deploy admin-crear-usuario`. Autorizado por el usuario el 15-nov. | Programador | Sí |
 | P-3 | Cambios de Auth de §5.3. | Usuario (en el dashboard) | Sí |
-| P-4 | `npm run db:types` (comparar con los tipos escritos a mano) y advisors de seguridad. | Programador | Sí |
 | P-5 | A7/A8 con `PRUEBA_ADMIN_CORREO`, `PRUEBA_ADMIN_CLAVE` y `PRUEBA_ADMIN_TOTP_SECRETO` en `app/.env.test.local`; después, verificar con SQL que no quedó ningún usuario `a7.%@nuam.test` en Auth. | Usuario (credenciales) · programador | Sí |
 | P-6 | **M1** (pasos en el anexo). | Usuario | Sí |
 | P-7 | **M2** (pasos en el anexo; el paso 1 usa `npm run m2:ajuste`, Z-6). | Usuario | Sí |
@@ -145,7 +146,7 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 | Pruebas A1–A10, M1 y M2 en verde, sin regresiones | ✅ A1–A6 (ensayo), A9, A10 · ⏳ A7, A8, M1, M2 |
 | RLS: la matriz no cambia; el estado de una cuenta solo cambia por las funciones de D19; `service_role` solo en la Edge Function | ✅ |
 | Las cuentas no se borran y la bitácora se conserva | ✅ (sin política DELETE; A1) |
-| Documentación al día: auditoría, README y tipos regenerados | ✅ auditoría · ✅ README · ⏳ tipos (P-4) |
+| Documentación al día: auditoría, README y tipos regenerados | ✅ auditoría · ✅ README · ✅ tipos regenerados (idénticos) |
 | Deuda técnica | ✅ ninguna |
 | Revisión de pares | Abierta según D15 (Matías Cerda, 25-nov) |
 

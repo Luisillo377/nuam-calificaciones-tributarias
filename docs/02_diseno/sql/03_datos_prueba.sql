@@ -2,8 +2,8 @@
 -- 03 · Datos ficticios de prueba (nunca datos reales de inversionistas)
 -- =====================================================================
 INSERT INTO corredores (rut, razon_social) VALUES
-  ('76.000.001-1', 'Corredora X'),
-  ('76.000.002-2', 'Corredora Y');
+  ('76.000.001-9', 'Corredora X'),
+  ('76.000.002-7', 'Corredora Y');
 
 -- Solo AC está confirmado en el mockup; los códigos de CFI y fondos mutuos
 -- quedan pendientes de confirmar con el cliente (hallazgo 4 del informe).
@@ -50,10 +50,10 @@ INSERT INTO auth.users (id, email) VALUES
   ('33333333-3333-3333-3333-333333333333', 'jorge.silva@nuam.example'),
   ('44444444-4444-4444-4444-444444444444', 'paula.diaz@nuam.example');
 INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, consentimiento_en) VALUES
-  ('11111111-1111-1111-1111-111111111111', '15.234.567-8', 'María Pérez',  'maria.perez@corredorax.cl', 'analista',      1,    now()),
-  ('22222222-2222-2222-2222-222222222222', '16.345.678-9', 'Andrés Soto',  'andres.soto@corredoray.cl', 'analista',      2,    now()),
+  ('11111111-1111-1111-1111-111111111111', '15.234.567-4', 'María Pérez',  'maria.perez@corredorax.cl', 'analista',      1,    now()),
+  ('22222222-2222-2222-2222-222222222222', '16.345.678-8', 'Andrés Soto',  'andres.soto@corredoray.cl', 'analista',      2,    now()),
   ('33333333-3333-3333-3333-333333333333', '12.456.789-0', 'Jorge Silva',  'jorge.silva@nuam.example',  'auditor',       NULL, now()),
-  ('44444444-4444-4444-4444-444444444444', '13.567.890-1', 'Paula Díaz',   'paula.diaz@nuam.example',   'administrador', NULL, now());
+  ('44444444-4444-4444-4444-444444444444', '13.567.890-2', 'Paula Díaz',   'paula.diaz@nuam.example',   'administrador', NULL, now());
 
 -- Instrumentos y calificaciones oficiales de la Bolsa (filas del mockup del HDU)
 INSERT INTO instrumentos (nemo, mercado, nombre) VALUES

@@ -31,7 +31,18 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
   RETURN 'OK    ' || p_nombre || ' (rechazada: ' || split_part(SQLERRM, ':', 1) || ')';
 END $$;
-GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]) TO authenticated, anon;
+-- Ejecuta una sentencia y devuelve «SQLSTATE|HINT» del error, o «sin_error» (HU-04)
+CREATE FUNCTION public.t_error(p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE v_e text; v_h text;
+BEGIN
+  EXECUTE p_sql;
+  RETURN 'sin_error';
+EXCEPTION WHEN OTHERS THEN
+  GET STACKED DIAGNOSTICS v_e = RETURNED_SQLSTATE, v_h = PG_EXCEPTION_HINT;
+  RETURN v_e || '|' || coalesce(v_h, '');
+END $$;
+GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]), public.t_error(text) TO authenticated, anon;
 
 DO $prueba$
 DECLARE
@@ -56,14 +67,18 @@ DECLARE
   v_jeep bigint;
   v_b record;
   v_rol text;
+  v_n2  bigint;
+  v_md5 text;
+  ROSA   CONSTANT text := 'a1111111-0000-4000-8000-000000000006';
+  NUEVO  CONSTANT text := 'a1111111-0000-4000-8000-000000000007';
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
   SET CONSTRAINTS ALL IMMEDIATE;
 
   -- ---------- Datos de prueba (se revierten al final) ----------------
-  INSERT INTO corredores (rut, razon_social) VALUES ('99.000.001-1', 'PRUEBA Corredora X') RETURNING id INTO cx;
-  INSERT INTO corredores (rut, razon_social) VALUES ('99.000.002-2', 'PRUEBA Corredora Y') RETURNING id INTO cy;
+  INSERT INTO corredores (rut, razon_social) VALUES ('99.000.001-8', 'PRUEBA Corredora X') RETURNING id INTO cx;
+  INSERT INTO corredores (rut, razon_social) VALUES ('99.000.002-6', 'PRUEBA Corredora Y') RETURNING id INTO cy;
   INSERT INTO auth.users (id, email, aud, role) VALUES
     (MARIA::uuid,  'prueba.maria@nuam.test',  'authenticated', 'authenticated'),
     (ANDRES::uuid, 'prueba.andres@nuam.test', 'authenticated', 'authenticated'),
@@ -78,12 +93,12 @@ BEGIN
     EXECUTE $s$INSERT INTO sesiones_actividad (session_id, usuario_id, navegador)
                SELECT id, id, 'Prueba' FROM auth.users WHERE email LIKE 'prueba.%@nuam.test'$s$;
   END IF;
-  INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, activo) VALUES
-    (MARIA::uuid,  '9.000.001-1', 'María (prueba)',  'prueba.maria@nuam.test',  'analista',      cx,   true),
-    (ANDRES::uuid, '9.000.002-2', 'Andrés (prueba)', 'prueba.andres@nuam.test', 'analista',      cy,   true),
-    (JORGE::uuid,  '9.000.003-3', 'Jorge (prueba)',  'prueba.jorge@nuam.test',  'auditor',       NULL, true),
-    (PAULA::uuid,  '9.000.004-4', 'Paula (prueba)',  'prueba.paula@nuam.test',  'administrador', NULL, true),
-    (CAMILA::uuid, '9.000.005-5', 'Camila (prueba)', 'prueba.camila@nuam.test', 'analista',      cx,   false);
+  INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, activo, desactivado_en, desactivado_por) VALUES
+    (MARIA::uuid,  '9.000.001-2', 'María (prueba)',  'prueba.maria@nuam.test',  'analista',      cx,   true,  NULL,  NULL),
+    (ANDRES::uuid, '9.000.002-0', 'Andrés (prueba)', 'prueba.andres@nuam.test', 'analista',      cy,   true,  NULL,  NULL),
+    (JORGE::uuid,  '9.000.003-9', 'Jorge (prueba)',  'prueba.jorge@nuam.test',  'auditor',       NULL, true,  NULL,  NULL),
+    (PAULA::uuid,  '9.000.004-7', 'Paula (prueba)',  'prueba.paula@nuam.test',  'administrador', NULL, true,  NULL,  NULL),
+    (CAMILA::uuid, '9.000.005-5', 'Camila (prueba)', 'prueba.camila@nuam.test', 'analista',      cx,   false, now(), PAULA::uuid);
   INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TADP', 'AC', 'PRUEBA ADP'), ('TAGG', 'AC', 'PRUEBA AGG');
   PERFORM t_como(PAULA, 'aal2');
   INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
@@ -284,9 +299,11 @@ BEGIN
   r := r || t_debe_fallar('S5 Paula modifica el ajuste de la Corredora Y', ARRAY[format($q$UPDATE calificaciones SET descripcion = 'X' WHERE corredor_id = %s$q$, cy)]);
   r := r || t_debe_fallar('S5 Paula elimina un usuario', ARRAY[$q$DELETE FROM usuarios WHERE correo = 'prueba.camila@nuam.test'$q$]);
   r := r || t_debe_fallar('S5 Paula elimina la columna SII 37', ARRAY[$q$DELETE FROM columnas_sii WHERE numero = 37$q$]);
-  UPDATE usuarios SET activo = false WHERE id = ANDRES::uuid;
-  GET DIAGNOSTICS n = ROW_COUNT;
-  r := r || CASE WHEN n = 1 THEN 'OK    S5 Paula desactiva a Andrés' ELSE 'FALLA S5 Paula no pudo desactivar a Andrés' END;
+  -- Desde HU-04 (D19) el estado de una cuenta solo cambia con admin_desactivar_usuario
+  v_txt := t_error(format('SELECT admin_desactivar_usuario(%L)', ANDRES));
+  SELECT count(*) INTO n FROM usuarios WHERE id = ANDRES::uuid AND NOT activo;
+  r := r || CASE WHEN v_txt = 'sin_error' AND n = 1 THEN 'OK    S5 Paula desactiva a Andrés (admin_desactivar_usuario)'
+                 ELSE format('FALLA S5 Paula no pudo desactivar a Andrés: %s', v_txt) END;
   RESET ROLE;
 
   -- ---------- S6 · Inactivos y anónimo no ven nada --------------------
@@ -567,6 +584,167 @@ BEGIN
   SET LOCAL ROLE authenticated;
   r := r || t_debe_fallar('U7 un usuario lee la tabla de actividad directamente', ARRAY[$q$SELECT 1 FROM sesiones_actividad$q$]);
   RESET ROLE;
+
+
+  -- =================================================================
+  -- HU-04 · Cuentas (D19 y su adenda del 15-nov) · R1–R3, A1–A6
+  -- =================================================================
+  -- ---------- R · RUT válidos en las dos tablas ----------------------
+  SELECT count(*) INTO n    FROM usuarios   WHERE NOT rut_valido(rut);
+  SELECT count(*) INTO v_n2 FROM corredores WHERE NOT rut_valido(rut);
+  r := r || CASE WHEN n = 0 AND v_n2 = 0 THEN 'OK    R1 todos los RUT de usuarios y corredoras son válidos (sin NOT VALID)'
+                 ELSE format('FALLA R1 %s usuarios y %s corredoras con RUT inválido', n, v_n2) END;
+  SELECT (SELECT count(*) FROM usuarios WHERE rut IN ('15.234.567-4', '16.345.678-8', '13.567.890-2'))
+       + (SELECT count(*) FROM corredores WHERE rut IN ('76.000.001-9', '76.000.002-7')),
+         (SELECT count(*) FROM usuarios WHERE rut IN ('15.234.567-8', '16.345.678-9', '13.567.890-1'))
+       + (SELECT count(*) FROM corredores WHERE rut IN ('76.000.001-1', '76.000.002-2'))
+    INTO n, v_n2;
+  r := r || CASE WHEN n = 5 AND v_n2 = 0 THEN 'OK    R2 los 5 UPDATE de la adenda: 3 cuentas y 2 corredoras con el DV corregido, ninguna con el viejo'
+                 ELSE format('FALLA R2 %s RUT corregidos y %s viejos', n, v_n2) END;
+  r := r || CASE WHEN rut_valido('12.456.789-0') AND rut_valido('10.000.013-K') AND rut_valido('5.000.001-K')
+                      AND NOT rut_valido('12.456.789-1') AND NOT rut_valido('12456789-0') AND NOT rut_valido('12.456.789-k')
+                      AND NOT rut_valido('01.456.789-0') AND NOT rut_valido('12.456.789') AND NOT rut_valido('')
+                 THEN 'OK    R3 rut_valido: acepta DV numérico y K; rechaza DV malo, sin puntos, k minúscula, cero inicial y vacío'
+                 ELSE 'FALLA R3 rut_valido' END;
+
+  -- ---------- Preparación: sesiones vigentes y una segunda administradora
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
+  VALUES (MARIA::uuid, MARIA::uuid, now(), now()), (JORGE::uuid, JORGE::uuid, now(), now()), (PAULA::uuid, PAULA::uuid, now(), now())
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO sesiones_actividad (session_id, usuario_id, navegador)
+  VALUES (MARIA::uuid, MARIA::uuid, 'Prueba'), (JORGE::uuid, JORGE::uuid, 'Prueba'), (PAULA::uuid, PAULA::uuid, 'Prueba')
+  ON CONFLICT (session_id) DO UPDATE SET ultima_actividad = now();
+  INSERT INTO auth.users (id, email, aud, role) VALUES (ROSA::uuid, 'prueba.rosa@nuam.test', 'authenticated', 'authenticated'),
+                                                     (NUEVO::uuid, 'prueba.nuevo@nuam.test', 'authenticated', 'authenticated');
+  INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id) VALUES
+    (ROSA::uuid, '9.000.006-3', 'Rosa (prueba)', 'prueba.rosa@nuam.test', 'administrador', NULL);
+
+  -- ---------- A3 · Solo el administrador con aal2 -------------------
+  FOREACH v_rol IN ARRAY ARRAY['analista', 'auditor', 'administrador sin aal2'] LOOP
+    PERFORM t_como(CASE v_rol WHEN 'analista' THEN MARIA WHEN 'auditor' THEN JORGE ELSE PAULA END, 'aal1');
+    SET LOCAL ROLE authenticated;
+    v_txt  := t_error(format('SELECT admin_desactivar_usuario(%L)', ROSA));
+    v_txt2 := t_error(format('SELECT admin_cerrar_sesiones(%L)', ROSA));
+    RESET ROLE;
+    r := r || CASE WHEN v_txt LIKE '42501|%' AND v_txt2 LIKE '42501|%'
+                   THEN format('OK    A3 %s: 42501 al desactivar y al cerrar sesiones', v_rol)
+                   ELSE format('FALLA A3 %s: desactivar %s · cerrar sesiones %s', v_rol, v_txt, v_txt2) END;
+  END LOOP;
+  SELECT count(*) INTO n FROM usuarios WHERE id = ROSA::uuid AND activo;
+  r := r || CASE WHEN n = 1 THEN 'OK    A3 ninguno de los rechazos cambió la cuenta' ELSE 'FALLA A3 la cuenta cambió' END;
+
+  -- ---------- A4 · Casos que la función rechaza ---------------------
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt := t_error(format('SELECT admin_desactivar_usuario(%L)', PAULA));
+  r := r || CASE WHEN v_txt = 'P0001|propia_cuenta' THEN 'OK    A4 Paula no puede desactivarse a sí misma' ELSE format('FALLA A4 propia cuenta: %s', v_txt) END;
+  v_txt := t_error(format('SELECT admin_desactivar_usuario(%L)', CAMILA));
+  r := r || CASE WHEN v_txt = 'P0001|ya_inactiva' THEN 'OK    A4 no se desactiva una cuenta ya inactiva' ELSE format('FALLA A4 ya inactiva: %s', v_txt) END;
+  v_txt := t_error($q$SELECT admin_desactivar_usuario('00000000-0000-4000-8000-000000000000')$q$);
+  r := r || CASE WHEN v_txt = 'P0001|no_existe' THEN 'OK    A4 no se desactiva una cuenta inexistente' ELSE format('FALLA A4 inexistente: %s', v_txt) END;
+  v_txt := t_error(format('SELECT admin_cerrar_sesiones(%L)', PAULA));
+  r := r || CASE WHEN v_txt = 'P0001|propia_cuenta' THEN 'OK    A4 Paula no cierra sus propias sesiones con la función' ELSE format('FALLA A4 propias sesiones: %s', v_txt) END;
+  -- Último administrador: quien llama es administrador activo y no puede desactivarse,
+  -- así que siempre queda él. Se prueba que desactivar a otra administradora deja a Paula.
+  v_txt := t_error(format('SELECT admin_desactivar_usuario(%L)', ROSA));
+  RESET ROLE;
+  SELECT count(*) INTO n FROM usuarios WHERE rol = 'administrador' AND activo AND correo LIKE 'prueba.%@nuam.test';
+  r := r || CASE WHEN v_txt = 'sin_error' AND n = 1 THEN 'OK    A4 Paula desactiva a otra administradora y queda un administrador activo (ella)'
+                 ELSE format('FALLA A4 otra administradora: %s, quedan %s', v_txt, n) END;
+
+  -- ---------- A5 · Cerrar sesiones ----------------------------------
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at) VALUES
+    ('d4444444-0000-4000-8000-000000000001', JORGE::uuid, now(), now()),
+    ('d4444444-0000-4000-8000-000000000002', JORGE::uuid, now(), now());
+  INSERT INTO sesiones_actividad (session_id, usuario_id, navegador) VALUES
+    ('d4444444-0000-4000-8000-000000000001', JORGE::uuid, 'Prueba'), ('d4444444-0000-4000-8000-000000000002', JORGE::uuid, 'Prueba');
+  SELECT count(*) INTO v_n2 FROM auth.sessions WHERE user_id = JORGE::uuid;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  n := admin_cerrar_sesiones(JORGE::uuid);
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', JORGE, true), set_config('request.jwt.claims', json_build_object('sub', JORGE, 'role', 'authenticated', 'aal', 'aal1',
+                     'session_id', 'd4444444-0000-4000-8000-000000000001')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT sesion_vigente() INTO v_b;
+  RESET ROLE;
+  SELECT count(*) INTO f8 FROM sesiones_actividad WHERE usuario_id = JORGE::uuid;
+  r := r || CASE WHEN n = v_n2 AND v_n2 = 3 AND NOT v_b.sesion_vigente AND f8 = 0
+                 THEN format('OK    A5 admin_cerrar_sesiones devolvió %s; la sesión de Jorge deja de ser vigente y su actividad se borra', n)
+                 ELSE format('FALLA A5 devolvió %s de %s; vigente %s; actividad %s', n, v_n2, v_b.sesion_vigente, f8) END;
+
+  -- ---------- A1 · Paula desactiva a María; la bitácora no cambia ----
+  SELECT count(*), md5(coalesce(string_agg(b::text, '|' ORDER BY b.id), '')) INTO v_n2, v_md5
+    FROM bitacora b WHERE usuario_id = MARIA::uuid;
+  SELECT count(*) INTO n FROM auth.sessions WHERE user_id = MARIA::uuid;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt := t_error(format('SELECT admin_desactivar_usuario(%L)', MARIA));
+  RESET ROLE;
+  SELECT count(*) INTO f8 FROM usuarios
+   WHERE id = MARIA::uuid AND NOT activo AND desactivado_en IS NOT NULL AND desactivado_por = PAULA::uuid;
+  SELECT count(*) INTO f9 FROM auth.sessions WHERE user_id = MARIA::uuid;
+  SELECT count(*), md5(coalesce(string_agg(b::text, '|' ORDER BY b.id), '')) INTO f10, v_txt2
+    FROM bitacora b WHERE usuario_id = MARIA::uuid;
+  r := r || CASE WHEN v_txt = 'sin_error' AND n > 0 AND f8 = 1 AND f9 = 0 AND v_n2 > 0 AND f10 = v_n2 AND v_txt2 = v_md5
+                 THEN format('OK    A1 Paula desactiva a María: activo = false, fecha y autora, %s sesiones borradas y sus %s filas de bitácora iguales', n, v_n2)
+                 ELSE format('FALLA A1 %s · cuenta %s · sesiones %s→%s · bitácora %s→%s, md5 igual %s', v_txt, f8, n, f9, v_n2, f10, v_txt2 = v_md5) END;
+
+  -- ---------- A2 · María, desactivada, vuelve a autenticarse ---------
+  -- D19: no se banea en Auth; con una sesión nueva y vigente la RLS no le entrega nada.
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at) VALUES ('c3333333-0000-4000-8000-000000000001', MARIA::uuid, now(), now());
+  INSERT INTO sesiones_actividad (session_id, usuario_id, navegador) VALUES ('c3333333-0000-4000-8000-000000000001', MARIA::uuid, 'Prueba');
+  PERFORM set_config('request.jwt.claim.sub', MARIA, true), set_config('request.jwt.claims', json_build_object('sub', MARIA, 'role', 'authenticated', 'aal', 'aal1',
+                     'session_id', 'c3333333-0000-4000-8000-000000000001')::text, true);
+  SET LOCAL ROLE authenticated;
+  SELECT mi_rol()::text INTO v_txt;
+  SELECT count(*) INTO n FROM calificaciones;
+  SELECT count(*) INTO v_n2 FROM bitacora;
+  SELECT count(*) INTO f8 FROM usuarios WHERE id <> MARIA::uuid;
+  SELECT count(*) INTO f9 FROM usuarios WHERE id = MARIA::uuid AND NOT activo;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt IS NULL AND n = 0 AND v_n2 = 0 AND f8 = 0
+                 THEN 'OK    A2 María desactivada con sesión vigente: mi_rol() nulo y 0 filas de calificaciones, bitácora y otros usuarios'
+                 ELSE format('FALLA A2 rol %s · calificaciones %s · bitácora %s · otros usuarios %s', v_txt, n, v_n2, f8) END;
+  r := r || CASE WHEN f9 = 1 THEN 'OK    A2 solo lee su propia fila (activo = false): la app le muestra «cuenta desactivada»'
+                 ELSE format('FALLA A2 lee %s filas propias', f9) END;
+
+  -- ---------- A6 · Sin UPDATE directo; INSERT acotado; CHECK de RUT --
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt  := t_error(format($q$UPDATE usuarios SET activo = true, desactivado_en = NULL, desactivado_por = NULL WHERE id = %L$q$, MARIA));
+  v_txt2 := t_error(format($q$UPDATE usuarios SET rol = 'administrador' WHERE id = %L$q$, JORGE));
+  r := r || CASE WHEN v_txt LIKE '42501|%' AND v_txt2 LIKE '42501|%' THEN 'OK    A6 UPDATE usuarios directo del administrador: rechazado (sin privilegio)'
+                 ELSE format('FALLA A6 UPDATE directo: %s · %s', v_txt, v_txt2) END;
+  v_txt  := t_error(format($q$INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, creado_por) VALUES (%L, '9.000.007-1', 'Nuevo', 'prueba.nuevo@nuam.test', 'auditor', NULL, %L)$q$, NUEVO, JORGE));
+  v_txt2 := t_error(format($q$INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, activo, consentimiento_en) VALUES (%L, '9.000.007-1', 'Nuevo', 'prueba.nuevo@nuam.test', 'auditor', NULL, true, now())$q$, NUEVO));
+  r := r || CASE WHEN v_txt LIKE '42501|%' AND v_txt2 LIKE '42501|%' THEN 'OK    A6 el cliente no puede escribir creado_por, activo ni consentimiento_en'
+                 ELSE format('FALLA A6 columnas protegidas: %s · %s', v_txt, v_txt2) END;
+  v_txt := t_error(format($q$INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id) VALUES (%L, '9.000.007-1', 'Nuevo', 'prueba.nuevo@nuam.test', 'auditor', NULL)$q$, NUEVO));
+  RESET ROLE;
+  SELECT count(*) INTO n FROM usuarios WHERE id = NUEVO::uuid AND creado_por = PAULA::uuid AND activo AND consentimiento_en IS NULL;
+  r := r || CASE WHEN v_txt = 'sin_error' AND n = 1 THEN 'OK    A6 Paula registra una cuenta: creado_por = Paula (auth.uid()), activa y sin consentimiento'
+                 ELSE format('FALLA A6 INSERT permitido: %s, filas %s', v_txt, n) END;
+  BEGIN
+    UPDATE usuarios SET rut = '9.000.003-8' WHERE id = JORGE::uuid;
+    r := r || 'FALLA A6 un RUT con DV malo entró a usuarios'::text;
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS v_txt = CONSTRAINT_NAME;
+    r := r || CASE WHEN v_txt = 'ck_usuarios_rut' THEN 'OK    A6 RUT con DV malo rechazado en usuarios (ck_usuarios_rut)' ELSE format('FALLA A6 usuarios rechazado por %s', v_txt) END;
+  END;
+  BEGIN
+    INSERT INTO corredores (rut, razon_social) VALUES ('99.000.003-5', 'PRUEBA DV malo');
+    r := r || 'FALLA A6 un RUT con DV malo entró a corredores'::text;
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS v_txt = CONSTRAINT_NAME;
+    r := r || CASE WHEN v_txt = 'ck_corredores_rut' THEN 'OK    A6 RUT con DV malo rechazado en corredores (ck_corredores_rut)' ELSE format('FALLA A6 corredores rechazado por %s', v_txt) END;
+  END;
+  BEGIN
+    UPDATE usuarios SET activo = false WHERE id = JORGE::uuid;
+    r := r || 'FALLA A6 una cuenta quedó inactiva sin fecha ni autor'::text;
+  EXCEPTION WHEN check_violation THEN
+    r := r || 'OK    A6 una cuenta inactiva sin fecha ni autor es rechazada (ck_usuarios_desactivacion)'::text;
+  END;
 
   SELECT count(*) INTO fallas FROM unnest(r) AS x WHERE x LIKE 'FALLA%';
   -- El mensaje lleva el resumen y las fallas; DETAIL lleva una línea por prueba.

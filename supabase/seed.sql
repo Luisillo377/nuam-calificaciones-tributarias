@@ -30,18 +30,18 @@ BEGIN
 END $$;
 
 INSERT INTO corredores (rut, razon_social) VALUES
-  ('76.000.001-1', 'Corredora X'),
-  ('76.000.002-2', 'Corredora Y')
+  ('76.000.001-9', 'Corredora X'),
+  ('76.000.002-7', 'Corredora Y')
 ON CONFLICT (rut) DO NOTHING;
 
 INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id, consentimiento_en)
 SELECT a.id, s.rut, s.nombre, s.correo, s.rol::rol_usuario,
        (SELECT c.id FROM corredores c WHERE c.rut = s.rut_corredora), now()
   FROM (VALUES
-    ('15.234.567-8', 'María Pérez', 'maria.perez@corredorax.cl', 'analista',      '76.000.001-1'),
-    ('16.345.678-9', 'Andrés Soto', 'andres.soto@corredoray.cl', 'analista',      '76.000.002-2'),
+    ('15.234.567-4', 'María Pérez', 'maria.perez@corredorax.cl', 'analista',      '76.000.001-9'),
+    ('16.345.678-8', 'Andrés Soto', 'andres.soto@corredoray.cl', 'analista',      '76.000.002-7'),
     ('12.456.789-0', 'Jorge Silva', 'jorge.silva@nuam.example',  'auditor',       NULL),
-    ('13.567.890-1', 'Paula Díaz',  'paula.diaz@nuam.example',   'administrador', NULL)
+    ('13.567.890-2', 'Paula Díaz',  'paula.diaz@nuam.example',   'administrador', NULL)
   ) AS s(rut, nombre, correo, rol, rut_corredora)
   JOIN auth.users a ON lower(a.email) = s.correo
 ON CONFLICT (id) DO NOTHING;

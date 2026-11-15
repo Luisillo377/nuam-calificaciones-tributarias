@@ -1,0 +1,122 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  crearManejador,
+  type ClienteDelAdmin,
+  type ClienteSecreto,
+  type ErrorSupabase,
+} from '../../../supabase/functions/admin-crear-usuario/manejador.ts'
+
+/**
+ * Lógica de la Edge Function admin-crear-usuario con dobles de Supabase (sin red).
+ * La misma función contra la API real es A7 (app/src/api/cuentas.apitest.ts).
+ */
+
+const APP = 'http://localhost:5173'
+const CAMILA = { nombre: 'Camila Rojas', rut: '9.000.008-K', correo: 'camila.rojas@corredorax.cl', rol: 'analista', corredor_id: 9 }
+
+interface Escenario {
+  esAdmin?: { data: unknown; error: ErrorSupabase | null }
+  invitar?: Awaited<ReturnType<ClienteSecreto['invitar']>>
+  insertar?: { error: ErrorSupabase | null }
+}
+
+function armar(e: Escenario = {}) {
+  const delAdmin: ClienteDelAdmin = {
+    esAdmin: vi.fn(async () => e.esAdmin ?? { data: true, error: null }),
+    insertarUsuario: vi.fn(async () => e.insertar ?? { error: null }),
+  }
+  const secreto: ClienteSecreto = {
+    invitar: vi.fn(async () => e.invitar ?? { id: 'u-1', enlace: 'https://x.supabase.co/auth/v1/verify?token=t&type=invite' }),
+    borrarUsuario: vi.fn(async () => ({ error: null })),
+  }
+  const manejador = crearManejador({
+    origenes: [APP],
+    clienteDelAdmin: vi.fn(() => delAdmin),
+    clienteSecreto: secreto,
+    registrar: vi.fn(),
+  })
+  return { manejador, delAdmin, secreto }
+}
+
+function solicitud(cuerpo: unknown = CAMILA, cabeceras: Record<string, string> = { Authorization: 'Bearer token-admin', Origin: APP }, metodo = 'POST') {
+  return new Request('https://x.supabase.co/functions/v1/admin-crear-usuario', {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', ...cabeceras },
+    body: metodo === 'POST' ? (typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo)) : undefined,
+  })
+}
+
+describe('admin-crear-usuario (manejador)', () => {
+  it('201: crea en Auth con redirect a /activar-cuenta, inserta con el cliente del administrador y devuelve el enlace', async () => {
+    const { manejador, delAdmin, secreto } = armar()
+    const r = await manejador(solicitud())
+    expect(r.status).toBe(201)
+    expect(await r.json()).toEqual({ id: 'u-1', enlace: expect.stringContaining('type=invite') })
+    expect(secreto.invitar).toHaveBeenCalledWith('camila.rojas@corredorax.cl', `${APP}/activar-cuenta`)
+    expect(delAdmin.insertarUsuario).toHaveBeenCalledWith({ id: 'u-1', ...CAMILA })
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe(APP)
+  })
+
+  it('401 sin token y 401 con token vencido; nunca toca Auth', async () => {
+    const sinToken = armar()
+    expect((await sinToken.manejador(solicitud(CAMILA, { Origin: APP }))).status).toBe(401)
+    const vencido = armar({ esAdmin: { data: null, error: { code: 'PGRST303', status: 401 } } })
+    expect((await vencido.manejador(solicitud())).status).toBe(401)
+    expect(sinToken.secreto.invitar).not.toHaveBeenCalled()
+    expect(vencido.secreto.invitar).not.toHaveBeenCalled()
+  })
+
+  it('403 si es_admin() no es true (analista, auditor o administrador sin aal2); nunca toca Auth', async () => {
+    const { manejador, secreto } = armar({ esAdmin: { data: false, error: null } })
+    const r = await manejador(solicitud())
+    expect(r.status).toBe(403)
+    expect(await r.json()).toMatchObject({ error: { codigo: 'no_autorizado' } })
+    expect(secreto.invitar).not.toHaveBeenCalled()
+  })
+
+  it('400 con los campos marcados (RUT malo, analista sin corredora, JSON roto); nunca toca Auth', async () => {
+    const { manejador, secreto } = armar()
+    const r = await manejador(solicitud({ ...CAMILA, rut: '9.000.008-1', corredor_id: null }))
+    expect(r.status).toBe(400)
+    expect(await r.json()).toMatchObject({ error: { codigo: 'datos_invalidos', campos: { rut: expect.any(String), corredor_id: expect.any(String) } } })
+    expect((await manejador(solicitud('{no es json'))).status).toBe(400)
+    expect(secreto.invitar).not.toHaveBeenCalled()
+  })
+
+  it('409 si el correo ya existe en Auth; no inserta', async () => {
+    const { manejador, delAdmin } = armar({ invitar: { error: { code: 'email_exists', status: 422 } } })
+    expect((await manejador(solicitud())).status).toBe(409)
+    expect(delAdmin.insertarUsuario).not.toHaveBeenCalled()
+  })
+
+  it('409 si el RUT ya existe: el INSERT falla y se borra el usuario recién creado en Auth', async () => {
+    const { manejador, secreto } = armar({ insertar: { error: { code: '23505' } } })
+    const r = await manejador(solicitud())
+    expect(r.status).toBe(409)
+    expect(secreto.borrarUsuario).toHaveBeenCalledWith('u-1')
+  })
+
+  it('si la RLS rechaza el INSERT (42501) también se borra el usuario de Auth y responde 500 sin detalle', async () => {
+    const { manejador, secreto } = armar({ insertar: { error: { code: '42501' } } })
+    const r = await manejador(solicitud())
+    expect(r.status).toBe(500)
+    expect(JSON.stringify(await r.json())).not.toMatch(/42501|policy|row-level/i)
+    expect(secreto.borrarUsuario).toHaveBeenCalledWith('u-1')
+  })
+
+  it('CORS: preflight de la app con 204; otro origen recibe 403 sin permiso CORS', async () => {
+    const { manejador } = armar()
+    const pre = await manejador(solicitud(null, { Origin: APP }, 'OPTIONS'))
+    expect(pre.status).toBe(204)
+    expect(pre.headers.get('Access-Control-Allow-Origin')).toBe(APP)
+    const ajeno = await manejador(solicitud(CAMILA, { Authorization: 'Bearer t', Origin: 'https://evil.example' }))
+    expect(ajeno.status).toBe(403)
+    expect(ajeno.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('sin cabecera Origin (llamada de servidor) usa el origen de la app para el enlace', async () => {
+    const { manejador, secreto } = armar()
+    await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin' }))
+    expect(secreto.invitar).toHaveBeenCalledWith(expect.any(String), `${APP}/activar-cuenta`)
+  })
+})

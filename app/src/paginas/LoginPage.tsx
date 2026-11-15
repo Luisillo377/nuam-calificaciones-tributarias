@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router'
 import { useAuth } from '../auth/contexto'
 import { MENSAJES } from '../auth/errores'
 import { BLOQUEO_MS, CLAVE_BLOQUEO, formatearRestante, restanteBloqueo } from '../auth/bloqueoLogin'
@@ -24,6 +25,8 @@ function guardarBloqueo(hasta: number | null) {
 /** Pantallas 01 y 02 del prototipo · HU-01, RF-01. */
 export default function LoginPage() {
   const { iniciarSesion, avisoLogin } = useAuth()
+  // HU-04: /activar-cuenta llega aquí con «Cuenta activada…»
+  const avisoRuta = (useLocation().state as { aviso?: string } | null)?.aviso ?? null
   const [correo, setCorreo] = useState('')
   const [clave, setClave] = useState('')
   const [verClave, setVerClave] = useState(false)
@@ -96,7 +99,7 @@ export default function LoginPage() {
     ? { texto: MENSAJES.bloqueadoHasta(horaDesbloqueo), tono: 'error' as const }
     : error
       ? { texto: error, tono: 'error' as const }
-      : avisoLogin
+      : (avisoLogin ?? (avisoRuta ? { texto: avisoRuta, tono: 'info' as const } : null))
 
   return (
     <PantallaAcceso>

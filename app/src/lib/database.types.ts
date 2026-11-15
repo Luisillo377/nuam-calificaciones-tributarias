@@ -406,6 +406,9 @@ export type Database = {
           corredor_id: number | null
           correo: string
           creado_en: string
+          creado_por: string | null
+          desactivado_en: string | null
+          desactivado_por: string | null
           id: string
           nombre: string
           rol: Database["public"]["Enums"]["rol_usuario"]
@@ -417,6 +420,9 @@ export type Database = {
           corredor_id?: number | null
           correo: string
           creado_en?: string
+          creado_por?: string | null
+          desactivado_en?: string | null
+          desactivado_por?: string | null
           id: string
           nombre: string
           rol: Database["public"]["Enums"]["rol_usuario"]
@@ -428,6 +434,9 @@ export type Database = {
           corredor_id?: number | null
           correo?: string
           creado_en?: string
+          creado_por?: string | null
+          desactivado_en?: string | null
+          desactivado_por?: string | null
           id?: string
           nombre?: string
           rol?: Database["public"]["Enums"]["rol_usuario"]
@@ -439,6 +448,20 @@ export type Database = {
             columns: ["corredor_id"]
             isOneToOne: false
             referencedRelation: "corredores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usuarios_creado_por_fkey"
+            columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usuarios_desactivado_por_fkey"
+            columns: ["desactivado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]
@@ -641,6 +664,11 @@ export type Database = {
       }
     }
     Functions: {
+      admin_cerrar_sesiones: { Args: { p_usuario: string }; Returns: number }
+      admin_desactivar_usuario: {
+        Args: { p_usuario: string }
+        Returns: undefined
+      }
       ajustar_calificacion_oficial: {
         Args: {
           p_descripcion?: string
@@ -684,6 +712,7 @@ export type Database = {
         Returns: Json
       }
       registrar_consentimiento: { Args: never; Returns: string }
+      rut_valido: { Args: { p_rut: string }; Returns: boolean }
       sesion_vigente: { Args: never; Returns: boolean }
     }
     Enums: {

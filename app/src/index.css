@@ -681,6 +681,8 @@ body > #root > .cargando {
 }
 
 .tabla-desplazable {
+  /* relative: los textos sr-only (posición absoluta) quedan dentro y no estiran la página */
+  position: relative;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
@@ -892,6 +894,257 @@ body > #root > .cargando {
 @media (prefers-reduced-motion: reduce) {
   .boton-expandir svg {
     transition: none;
+  }
+}
+
+/* ---------- Cuentas (HU-04, prototipo 29) --------------------------- */
+a.boton {
+  text-decoration: none;
+}
+
+.texto-suave {
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.texto-quiebre {
+  overflow-wrap: anywhere;
+}
+
+.encabezado-con-accion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.encabezado-con-accion > div {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.encabezado-con-accion > .boton {
+  flex: none;
+}
+
+/* break-ui HU-04: con poco ancho la tabla se desplaza en su tarjeta, sin aplastar columnas */
+.tabla-usuarios {
+  min-width: 64rem;
+}
+
+.tabla-usuarios th[scope='row'] {
+  font-weight: 500;
+}
+
+.tabla-usuarios .col-correo {
+  min-width: 14rem;
+  max-width: 20rem;
+}
+
+.tabla-usuarios .col-persona {
+  min-width: 10rem;
+  max-width: 16rem;
+}
+
+.estado-activa {
+  background: #e7f6ec;
+  color: #1e6b3a;
+}
+
+.estado-desactivada {
+  background: #eef0f3;
+  color: #4a5562;
+}
+
+.acciones-fila {
+  display: flex;
+  flex-wrap: wrap; /* si falta ancho, los dos botones se apilan en vez de esconderse */
+  gap: 0.25rem;
+  justify-content: flex-end;
+  margin: -0.375rem 0;
+}
+
+.boton-accion {
+  height: 2rem;
+  padding: 0 0.625rem;
+  white-space: nowrap;
+  transition: transform 140ms var(--ease-out), background-color 150ms ease;
+}
+
+.boton-accion:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.boton-accion:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.boton-texto-peligro {
+  color: var(--error);
+}
+
+.boton-peligro {
+  background: var(--error);
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .boton-texto-peligro:hover {
+    background: var(--error-fondo);
+  }
+  .boton-peligro:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+}
+
+/* Diálogo modal nativo: showModal() atrapa el foco, deja el fondo inerte y Esc lo cierra */
+.dialogo {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--borde);
+  color: var(--texto);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .dialogo[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.dialogo::backdrop {
+  background: rgba(16, 24, 40, 0.45);
+  transition: opacity 200ms var(--ease-out);
+}
+
+@starting-style {
+  .dialogo[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.dialogo-titulo {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.dialogo-texto {
+  margin: 0.5rem 0 1rem;
+  color: var(--texto-suave);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dialogo .aviso {
+  margin-bottom: 1rem;
+}
+
+.dialogo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.campos-par {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+
+.campo-ayuda,
+.campo-error {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.campo-ayuda {
+  color: var(--texto-suave);
+}
+
+.campo-error {
+  color: var(--error);
+}
+
+.campo select[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.enlace-activacion {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem !important;
+  text-overflow: ellipsis;
+}
+
+/* Requisitos de la contraseña, en vivo (activar cuenta) */
+.reglas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.reglas li {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  transition: color 150ms ease;
+}
+
+.reglas li::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+}
+
+.reglas li.regla-cumple {
+  color: #1e6b3a;
+}
+
+.reglas li.regla-cumple::before {
+  background: currentColor;
+}
+
+@media (prefers-color-scheme: dark) {
+  .estado-activa {
+    background: #16301f;
+    color: #7fd69d;
+  }
+  .estado-desactivada {
+    background: #232b33;
+    color: #b6c0ca;
+  }
+  .reglas li.regla-cumple {
+    color: #7fd69d;
+  }
+  .boton-peligro {
+    color: #1a0c0b;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialogo {
+    transform: none;
   }
 }
 

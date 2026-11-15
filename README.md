@@ -139,12 +139,12 @@ npm run lint && npm run typecheck && npm test && npm run build
 | Comando | Qué hace | ¿Cambia la nube? |
 |---|---|---|
 | `npm run db:migrations` | Lista las migraciones locales y las aplicadas en la nube | No |
-| `npm run db:test` | Corre 38 pruebas de cálculo, integridad y RLS en la nube | No (se revierten solas) |
+| `npm run db:test` | Corre 117 pruebas de cálculo, integridad, RLS, bitácora y cuentas en la nube | No (se revierten solas) |
 | `npm run db:types` | Regenera `app/src/lib/database.types.ts` desde el esquema real | No |
 | `npm run db:push` | Aplica las migraciones nuevas | **Sí** (pide confirmación) |
 | `npm run db:seed` | Aplica migraciones + datos de prueba (`seed.sql`) | **Sí** (pide confirmación) |
 
-**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 38 de 38 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
+**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 117 de 117 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
 
 ---
 
@@ -208,7 +208,9 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 | `app/src/lib/database.types.ts` | Tipos generados con `npm run db:types` (no editar a mano) |
 | `supabase/migrations/` | Esquema, lógica de cálculo, bitácora y RLS, en orden de aplicación |
 | `supabase/seed.sql` | Datos ficticios: corredoras X e Y, roles de los 4 usuarios y 4 calificaciones oficiales |
-| `supabase/pruebas/pruebas_nube.sql` | Las 38 pruebas de `npm run db:test` |
+| `supabase/pruebas/pruebas_nube.sql` | Las 117 pruebas de `npm run db:test` |
+| `supabase/functions/admin-crear-usuario/` | Edge Function que registra cuentas (HU-04); usa la clave secreta solo en el servidor |
+| `supabase/functions/_shared/cuentas.ts` | Reglas de una cuenta (RUT, correo, rol↔corredora): las usan la Edge Function y la app |
 | `supabase/config.toml` | Configuración de la CLI. **No** controla el Auth de la nube (eso se ajusta en el dashboard) |
 | `docs/` | Diagnóstico, diseño EV2, diagramas, SQL original y registro de decisiones (`docs/02_decisiones.md`) |
 
@@ -223,7 +225,7 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 | `npm run db:*` dice *"Access token not provided"* | No iniciaste sesión en la CLI | Paso B.2 |
 | `npm run db:*` dice *"Cannot find project ref"* | Tu clon no está vinculado | Paso B.3 |
 | La CLI dice *"You do not have permission"* | No eres miembro de la organización | Paso B.1 |
-| Un usuario no puede iniciar sesión: *WeakPasswordError* | Su contraseña no cumple la política (mín. 10, mayúscula, minúscula y número) | El dueño recrea el usuario en *Authentication → Users* |
+| Un usuario no puede iniciar sesión: *WeakPasswordError* | Su contraseña no cumple la política (mín. 12, mayúscula, minúscula y número) | El administrador lo registra de nuevo desde *Usuarios* (enlace de activación) |
 | El usuario inicia sesión pero no ve ningún dato | No tiene fila en `usuarios` (sin rol) o está inactivo | Revisar `seed.sql` / administración de cuentas |
 | `npm run dev` dice que el puerto 5173 está ocupado | Ya hay otra instancia corriendo | Cierra la otra terminal; el puerto es fijo porque Auth lo usa para redirecciones |
 
@@ -234,14 +236,14 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 - **Una sola sesión a la vez por usuario.** Si alguien ya tiene la app abierta en un navegador e intenta entrar desde otro, el segundo recibe el aviso *«Ya tienes una sesión abierta en … desde las …»* y no entra.
 - **Cierre por inactividad:** tras **30 minutos** sin usar la app (mouse, teclado o toques), la sesión se cierra sola. Varias pestañas del mismo navegador cuentan como una sola sesión.
 - **Cerrar sesión** invalida el token en el acto (RF-02): aunque alguien lo haya copiado, ya no sirve.
-- **Si una sesión quedó «pegada»** (se cayó el navegador): se libera sola a los 30 minutos. Si no se puede esperar, el dueño del proyecto la cierra en supabase.com → *SQL Editor*, cambiando el correo:
+- **Si una sesión quedó «pegada»** (se cayó el navegador): se libera sola a los 30 minutos. Si no se puede esperar, el **administrador** la cierra en la app: *Usuarios → Cerrar sesiones* en la fila de esa persona (HU-04, función `admin_cerrar_sesiones`). La app avisa cuántas sesiones cerró.
+- **Desactivar una cuenta** (*Usuarios → Desactivar*) también cierra sus sesiones. La cuenta no se borra y su historial queda en la bitácora.
+- **Respaldo solo para el dueño del proyecto** (si no hay ningún administrador disponible): supabase.com → *SQL Editor*, cambiando el correo:
 
   ```sql
   delete from auth.sessions
    where user_id = (select id from auth.users where email = 'correo@del.usuario');
   ```
-
-  En la HU-04 esto pasa a ser un botón en la pantalla de Usuarios del administrador.
 
 ---
 
@@ -249,12 +251,22 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 
 Esto es lo que debe quedar configurado (se documenta por si hay que revisarlo o rehacerlo). Todo en supabase.com → *Authentication*:
 
-- **Sign In / Providers:** registro libre desactivado (*Allow new users to sign up* = off). Las cuentas las crea el administrador (RF-16).
-- **Sign In / Providers → Email:** contraseña mínima de 10 caracteres, con minúsculas, mayúsculas y números.
+- **Sign In / Providers:** registro libre desactivado (*Allow new users to sign up* = off). Las cuentas las crea el administrador (RF-15).
+- **Sign In / Providers → Email:** contraseña mínima de **12** caracteres, con minúsculas, mayúsculas y números (Informe EV2, Tabla 17).
 - **Multi-Factor:** TOTP habilitado (el rol administrador exige segundo factor, RNF-01).
-- **URL Configuration:** *Site URL* `http://localhost:5173` mientras no haya hosting.
+- **URL Configuration:** *Site URL* `http://localhost:5173` mientras no haya hosting, y en *Redirect URLs* `http://localhost:5173/activar-cuenta` (el enlace de activación vuelve ahí).
 
-Para crear un usuario de prueba nuevo: *Authentication → Users → Add user → Create new user*, con **Auto Confirm User**, y luego darle rol y corredora en la tabla `usuarios`.
+Para registrar una cuenta: el administrador entra a *Usuarios → Registrar usuario*. La app muestra **una sola vez** el enlace de activación (vence en 1 hora, `otp_expiry` de Auth); se entrega por un canal seguro y la persona define su propia contraseña en `/activar-cuenta`.
+
+### Edge Function `admin-crear-usuario` (HU-04)
+
+Crea el usuario en Auth sin contraseña y su fila en `usuarios` (D19). Usa la clave secreta que Supabase entrega al runtime (`SUPABASE_SECRET_KEYS`): **no hay que configurar ningún secreto** y nunca se copia a ningún archivo. Para publicarla o actualizarla (cambia la nube, requiere el OK del dueño):
+
+```bash
+npx supabase functions deploy admin-crear-usuario
+```
+
+`verify_jwt = false` está en `supabase/config.toml` a propósito: el gateway no reconoce las claves nuevas, así que la función revisa por su cuenta que quien llama sea administrador con segundo factor (`es_admin()`). Si la app se publica en un hosting, su origen se agrega a `ORIGENES_APP` en `index.ts` y a las *Redirect URLs*.
 
 ---
 

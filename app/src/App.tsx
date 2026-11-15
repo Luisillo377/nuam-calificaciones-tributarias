@@ -7,7 +7,8 @@ import VerificacionPage from './paginas/VerificacionPage'
 import ConsentimientoPage from './paginas/ConsentimientoPage'
 import AppLayout from './paginas/AppLayout'
 import CalificacionesPage from './paginas/CalificacionesPage'
-import PendientePage from './paginas/PendientePage'
+import UsuariosPage from './paginas/UsuariosPage'
+import ActivarCuentaPage from './paginas/ActivarCuentaPage'
 import BitacoraPage from './paginas/BitacoraPage'
 import { Cargando } from './componentes/Cargando'
 
@@ -24,40 +25,46 @@ export default function App() {
   }
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<RutaAcceso paso="/login"><LoginPage /></RutaAcceso>} />
-          <Route path="/verificacion" element={<RutaAcceso paso="/verificacion"><VerificacionPage /></RutaAcceso>} />
-          <Route path="/consentimiento" element={<RutaAcceso paso="/consentimiento"><ConsentimientoPage /></RutaAcceso>} />
-
-          <Route element={<RutaProtegida><AppLayout /></RutaProtegida>}>
-            <Route index element={<Navigate to="/calificaciones" replace />} />
-            <Route path="/calificaciones" element={<CalificacionesPage />} />
-            <Route
-              path="/bitacora"
-              element={
-                <SoloRoles roles={['administrador', 'auditor']}>
-                  <BitacoraPage />
-                </SoloRoles>
-              }
-            />
-            <Route
-              path="/usuarios"
-              element={
-                <SoloRoles roles={['administrador']}>
-                  <PendientePage
-                    titulo="Usuarios y roles"
-                    historia="HU-04"
-                    texto="Cada usuario tiene un rol y, si es analista, una corredora. Las cuentas se desactivan, no se borran."
-                  />
-                </SoloRoles>
-              }
-            />
-          </Route>
-
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AuthProvider>
+      <Routes>
+        {/* HU-04: ruta pública, fuera de AuthProvider (la sesión del enlace no es una sesión de trabajo) */}
+        <Route path="/activar-cuenta" element={<ActivarCuentaPage />} />
+        <Route path="*" element={<RutasConSesion />} />
+      </Routes>
     </BrowserRouter>
+  )
+}
+
+function RutasConSesion() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<RutaAcceso paso="/login"><LoginPage /></RutaAcceso>} />
+        <Route path="/verificacion" element={<RutaAcceso paso="/verificacion"><VerificacionPage /></RutaAcceso>} />
+        <Route path="/consentimiento" element={<RutaAcceso paso="/consentimiento"><ConsentimientoPage /></RutaAcceso>} />
+
+        <Route element={<RutaProtegida><AppLayout /></RutaProtegida>}>
+          <Route index element={<Navigate to="/calificaciones" replace />} />
+          <Route path="/calificaciones" element={<CalificacionesPage />} />
+          <Route
+            path="/bitacora"
+            element={
+              <SoloRoles roles={['administrador', 'auditor']}>
+                <BitacoraPage />
+              </SoloRoles>
+            }
+          />
+          <Route
+            path="/usuarios"
+            element={
+              <SoloRoles roles={['administrador']}>
+                <UsuariosPage />
+              </SoloRoles>
+            }
+          />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthProvider>
   )
 }

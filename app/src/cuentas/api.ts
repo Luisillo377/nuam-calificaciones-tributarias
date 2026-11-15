@@ -1,0 +1,77 @@
+/**
+ * Acceso a datos de la pantalla Usuarios (HU-04). La base decide: la RLS
+ * (usuarios_select) y las funciones de D19 exigen administrador con aal2.
+ */
+import { FunctionsHttpError } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
+import { mensajeRegistro, type CuerpoCreado, type DatosCuenta, type ErroresCuenta } from '../../../supabase/functions/_shared/cuentas.ts'
+import { mensajeAccion, type Cuenta } from './administracion'
+
+export interface Corredora {
+  id: number
+  nombre: string
+}
+
+export type ResultadoRegistro =
+  | { ok: true; id: string; enlace: string }
+  | { ok: false; mensaje: string; campos?: ErroresCuenta }
+
+export type ResultadoAccion<T> = { ok: true; valor: T } | { ok: false; mensaje: string }
+
+/** Lo que la pantalla necesita; en desarrollo (break-ui) se reemplaza por datos de prueba. */
+export interface FuenteCuentas {
+  listar(): Promise<Cuenta[]>
+  corredoras(): Promise<Corredora[]>
+  registrar(datos: DatosCuenta): Promise<ResultadoRegistro>
+  desactivar(id: string): Promise<ResultadoAccion<null>>
+  cerrarSesiones(id: string): Promise<ResultadoAccion<number>>
+}
+
+async function listar(): Promise<Cuenta[]> {
+  const { data, error } = await supabase
+    .from('usuarios')
+    .select('id, nombre, rut, correo, rol, activo, desactivado_en, corredor:corredores(razon_social)')
+  if (error) throw error
+  return data.map((u) => ({
+    id: u.id,
+    nombre: u.nombre,
+    rut: u.rut,
+    correo: u.correo,
+    rol: u.rol,
+    corredora: u.corredor?.razon_social ?? null,
+    activo: u.activo,
+    desactivadoEn: u.desactivado_en,
+  }))
+}
+
+async function corredoras(): Promise<Corredora[]> {
+  const { data, error } = await supabase.from('corredores').select('id, razon_social').eq('activo', true).order('razon_social')
+  if (error) throw error
+  return data.map((c) => ({ id: c.id, nombre: c.razon_social }))
+}
+
+async function registrar(datos: DatosCuenta): Promise<ResultadoRegistro> {
+  const { data, error } = await supabase.functions.invoke<CuerpoCreado>('admin-crear-usuario', { body: datos })
+  if (!error && data) return { ok: true, id: data.id, enlace: data.enlace }
+  let estado: number | null = null
+  let cuerpo: unknown = null
+  if (error instanceof FunctionsHttpError) {
+    const respuesta = error.context as Response
+    estado = respuesta.status
+    cuerpo = await respuesta.json().catch(() => null)
+  }
+  const m = mensajeRegistro(estado, cuerpo)
+  return { ok: false, mensaje: m.mensaje, ...(m.campos ? { campos: m.campos } : {}) }
+}
+
+async function desactivar(id: string): Promise<ResultadoAccion<null>> {
+  const { error } = await supabase.rpc('admin_desactivar_usuario', { p_usuario: id })
+  return error ? { ok: false, mensaje: mensajeAccion('desactivar', error) } : { ok: true, valor: null }
+}
+
+async function cerrarSesiones(id: string): Promise<ResultadoAccion<number>> {
+  const { data, error } = await supabase.rpc('admin_cerrar_sesiones', { p_usuario: id })
+  return error ? { ok: false, mensaje: mensajeAccion('cerrar_sesiones', error) } : { ok: true, valor: data }
+}
+
+export const FUENTE_CUENTAS: FuenteCuentas = { listar, corredoras, registrar, desactivar, cerrarSesiones }

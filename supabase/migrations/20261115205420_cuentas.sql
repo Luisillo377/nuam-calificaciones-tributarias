@@ -10,13 +10,14 @@
 
 -- ---------- 1. RUT chileno: formato y dígito verificador (módulo 11) -----
 -- Formato canónico con puntos y guion, dígito K en mayúscula:
---   «15.234.567-4», «9.000.001-2». Quien escribe en la tabla normaliza antes
+--   «15.234.567-4», «9.000.001-2», «999.999-K». Acepta RUT menores de
+--   1.000.000 (revisión del Tech Lead, adenda Z de D19). Quien escribe en la tabla normaliza antes
 --   (la Edge Function y la app); la base solo acepta la forma canónica.
 -- El CASE garantiza que el cálculo solo corre si el formato es correcto.
 CREATE FUNCTION public.rut_valido(p_rut text) RETURNS boolean
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path = '' AS $$
   SELECT CASE
-    WHEN p_rut !~ '^[1-9][0-9]?\.[0-9]{3}\.[0-9]{3}-[0-9K]$' THEN false
+    WHEN p_rut !~ '^[1-9][0-9]{0,2}(\.[0-9]{3}){1,2}-[0-9K]$' THEN false
     ELSE right(p_rut, 1) = (
       SELECT CASE 11 - s % 11 WHEN 11 THEN '0' WHEN 10 THEN 'K' ELSE (11 - s % 11)::text END
         FROM (SELECT sum(substr(c, length(c) - i + 1, 1)::int * (2 + (i - 1) % 6)) AS s

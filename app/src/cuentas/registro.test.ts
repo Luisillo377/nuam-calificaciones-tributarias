@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  armarEnlace,
   crearManejador,
   type ClienteDelAdmin,
   type ClienteSecreto,
@@ -26,7 +27,7 @@ function armar(e: Escenario = {}) {
     insertarUsuario: vi.fn(async () => e.insertar ?? { error: null }),
   }
   const secreto: ClienteSecreto = {
-    invitar: vi.fn(async () => e.invitar ?? { id: 'u-1', enlace: 'https://x.supabase.co/auth/v1/verify?token=t&type=invite' }),
+    invitar: vi.fn(async () => e.invitar ?? { id: 'u-1', tokenHash: 'a1b2c3d4e5f6a7b8c9d0' }),
     borrarUsuario: vi.fn(async () => ({ error: null })),
   }
   const manejador = crearManejador({
@@ -51,8 +52,8 @@ describe('admin-crear-usuario (manejador)', () => {
     const { manejador, delAdmin, secreto } = armar()
     const r = await manejador(solicitud())
     expect(r.status).toBe(201)
-    expect(await r.json()).toEqual({ id: 'u-1', enlace: expect.stringContaining('type=invite') })
-    expect(secreto.invitar).toHaveBeenCalledWith('camila.rojas@corredorax.cl', `${APP}/activar-cuenta`)
+    expect(await r.json()).toEqual({ id: 'u-1', enlace: `${APP}/activar-cuenta?token_hash=a1b2c3d4e5f6a7b8c9d0&type=invite` })
+    expect(secreto.invitar).toHaveBeenCalledWith('camila.rojas@corredorax.cl')
     expect(delAdmin.insertarUsuario).toHaveBeenCalledWith({ id: 'u-1', ...CAMILA })
     expect(r.headers.get('Access-Control-Allow-Origin')).toBe(APP)
   })
@@ -115,8 +116,15 @@ describe('admin-crear-usuario (manejador)', () => {
   })
 
   it('sin cabecera Origin (llamada de servidor) usa el origen de la app para el enlace', async () => {
-    const { manejador, secreto } = armar()
-    await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin' }))
-    expect(secreto.invitar).toHaveBeenCalledWith(expect.any(String), `${APP}/activar-cuenta`)
+    const { manejador } = armar()
+    const r = await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin' }))
+    expect(((await r.json()) as { enlace: string }).enlace.startsWith(`${APP}/activar-cuenta?`)).toBe(true)
+  })
+
+  it('armarEnlace (adenda Z-5): apunta a la app con token_hash y type=invite, codificado', () => {
+    expect(armarEnlace('http://localhost:5173', 'abc123')).toBe('http://localhost:5173/activar-cuenta?token_hash=abc123&type=invite')
+    expect(armarEnlace('https://nuam.example', 'a+b/c=')).toBe('https://nuam.example/activar-cuenta?token_hash=a%2Bb%2Fc%3D&type=invite')
+    // Nunca el action_link de Auth, que se consume al abrirse
+    expect(armarEnlace('http://localhost:5173', 'x')).not.toMatch(/auth\/v1\/verify/)
   })
 })

@@ -45,8 +45,8 @@ const WORST: Cuenta[] = [
   })),
 ]
 
-const ENLACE =
-  'https://cyyrrhjvzhzykuvetfqg.supabase.co/auth/v1/verify?token=pkce_0f3d9a8b7c6e5d4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b&type=invite&redirect_to=http://localhost:5173/activar-cuenta'
+// Forma real del enlace (adenda Z-5): token_hash de 56 caracteres hexadecimales
+const ENLACE = 'http://localhost:5173/activar-cuenta?token_hash=8f0c2b5e9d1a4f7c3b6e0d9a2c5f8b1e4d7a0c3f6b9e2d5a8c1f4b7e&type=invite'
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

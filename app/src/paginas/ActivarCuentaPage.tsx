@@ -1,30 +1,89 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { FRAGMENTO_INICIAL, supabase } from '../lib/supabase'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { supabase } from '../lib/supabase'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
-import { Cargando } from '../componentes/Cargando'
-import { leerEnlace, mensajeGuardarClave, MENSAJES_ACTIVACION } from '../cuentas/activacion'
+import { leerEnlace, mensajeGuardarClave, MENSAJES_ACTIVACION, verificarInvitacion } from '../cuentas/activacion'
 import { errorContrasena, LARGO_MAXIMO, revisarContrasena, TEXTO_REGLAS, type ReglasContrasena } from '../cuentas/contrasena'
 
 /**
- * HU-04 T1 · Ruta pública /activar-cuenta (D19 punto 2).
- * La persona invitada define su contraseña; luego se cierra la sesión del
- * enlace y entra por el login normal (consentimiento y, si es administrador,
- * segundo factor). Vive fuera de AuthProvider: la sesión del enlace no debe
- * registrarse como sesión de trabajo (D12) ni pasar por las guardias.
+ * HU-04 T1 · Ruta pública /activar-cuenta (D19 punto 2, adenda Z-5).
+ *
+ * 1. Al cargar solo lee ?token_hash: NO llama a Supabase (la vista previa de un
+ *    chat no consume la invitación). Esta página no tiene efectos.
+ * 2. «Activar mi cuenta» → verifyOtp({ token_hash, type: 'invite' }).
+ * 3. Contraseña → updateUser → cerrar sesión → login con «Cuenta activada».
+ *
+ * Vive fuera de AuthProvider: la sesión de la activación no es una sesión de
+ * trabajo (D12) ni pasa por las guardias.
  */
 type Estado =
-  | { tipo: 'cargando' }
+  | { tipo: 'inicio'; tokenHash: string }
   | { tipo: 'error'; mensaje: string }
   | { tipo: 'formulario'; correo: string }
 
 export default function ActivarCuentaPage() {
   const navegar = useNavigate()
-  // El fragmento se lee una vez: un error del enlace se muestra sin esperar a la red.
+  const { search } = useLocation()
   const [estado, setEstado] = useState<Estado>(() => {
-    const lectura = leerEnlace(FRAGMENTO_INICIAL)
-    return lectura.tipo === 'error' ? { tipo: 'error', mensaje: MENSAJES_ACTIVACION[lectura.motivo] } : { tipo: 'cargando' }
+    const lectura = leerEnlace(search)
+    return lectura.tipo === 'invitacion'
+      ? { tipo: 'inicio', tokenHash: lectura.tokenHash }
+      : { tipo: 'error', mensaje: MENSAJES_ACTIVACION.invalido }
   })
+  const [verificando, setVerificando] = useState(false)
+  const [errorVerificacion, setErrorVerificacion] = useState<string | null>(null)
+
+  async function activar(tokenHash: string) {
+    if (verificando) return
+    setVerificando(true)
+    setErrorVerificacion(null)
+    const r = await verificarInvitacion(tokenHash, (p) => supabase.auth.verifyOtp(p))
+    setVerificando(false)
+    if (r.tipo === 'reintentar') setErrorVerificacion(r.mensaje)
+    else setEstado(r)
+  }
+
+  if (estado.tipo === 'error') {
+    return (
+      <PantallaAcceso>
+        <h1 className="acceso-titulo">Activar cuenta</h1>
+        <Aviso tono="error">{estado.mensaje}</Aviso>
+        <Link className="boton boton-secundario boton-ancho" to="/login" replace>
+          Ir al inicio de sesión
+        </Link>
+      </PantallaAcceso>
+    )
+  }
+
+  if (estado.tipo === 'inicio') {
+    return (
+      <PantallaAcceso>
+        <h1 className="acceso-titulo">Activar cuenta</h1>
+        <p className="acceso-texto">
+          El administrador registró una cuenta para ti. Actívala y define tu propia contraseña; nadie más la conocerá.
+        </p>
+        {errorVerificacion && <Aviso tono="error">{errorVerificacion}</Aviso>}
+        <button
+          type="button"
+          className="boton boton-primario boton-ancho"
+          onClick={() => void activar(estado.tokenHash)}
+          disabled={verificando}
+        >
+          {verificando ? 'Activando…' : 'Activar mi cuenta'}
+        </button>
+      </PantallaAcceso>
+    )
+  }
+
+  return (
+    <FormularioClave
+      correo={estado.correo}
+      alTerminar={() => navegar('/login', { replace: true, state: { aviso: MENSAJES_ACTIVACION.activada } })}
+    />
+  )
+}
+
+function FormularioClave({ correo, alTerminar }: { correo: string; alTerminar: () => void }) {
   const [clave, setClave] = useState('')
   const [confirmacion, setConfirmacion] = useState('')
   const [verClave, setVerClave] = useState(false)
@@ -33,21 +92,6 @@ export default function ActivarCuentaPage() {
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const claveRef = useRef<HTMLInputElement>(null)
   const idReglas = useId()
-
-  const esperandoSesion = estado.tipo === 'cargando'
-  useEffect(() => {
-    if (!esperandoSesion) return
-    // supabase-js ya tomó la sesión del fragmento al iniciar; getSession espera a que termine.
-    let vigente = true
-    supabase.auth.getSession().then(({ data }) => {
-      if (!vigente) return
-      const correo = data.session?.user.email
-      setEstado(correo ? { tipo: 'formulario', correo } : { tipo: 'error', mensaje: MENSAJES_ACTIVACION.vencido })
-    })
-    return () => {
-      vigente = false
-    }
-  }, [esperandoSesion])
 
   const reglas = revisarContrasena(clave)
   const problema = errorContrasena(clave, confirmacion)
@@ -68,23 +112,9 @@ export default function ActivarCuentaPage() {
       setErrorEnvio(mensajeGuardarClave(error))
       return
     }
-    // La sesión del enlace se cierra en el servidor: se entra por el login normal.
+    // La sesión de la activación se cierra en el servidor: se entra por el login normal.
     await supabase.auth.signOut()
-    navegar('/login', { replace: true, state: { aviso: MENSAJES_ACTIVACION.activada } })
-  }
-
-  if (estado.tipo === 'cargando') return <Cargando />
-
-  if (estado.tipo === 'error') {
-    return (
-      <PantallaAcceso>
-        <h1 className="acceso-titulo">Activar cuenta</h1>
-        <Aviso tono="error">{estado.mensaje}</Aviso>
-        <Link className="boton boton-secundario boton-ancho" to="/login" replace>
-          Ir al inicio de sesión
-        </Link>
-      </PantallaAcceso>
-    )
+    alTerminar()
   }
 
   const mostrarError = intentado ? (errorEnvio ?? problema?.mensaje ?? null) : errorEnvio
@@ -92,14 +122,14 @@ export default function ActivarCuentaPage() {
     <PantallaAcceso>
       <h1 className="acceso-titulo">Activar cuenta</h1>
       <p className="acceso-texto">
-        Define la contraseña de <strong className="texto-quiebre">{estado.correo}</strong>. Solo tú la conocerás.
+        Define la contraseña de <strong className="texto-quiebre">{correo}</strong>. Solo tú la conocerás.
       </p>
 
       {mostrarError && <Aviso tono="error">{mostrarError}</Aviso>}
 
       <form className="formulario" onSubmit={guardar} noValidate>
         {/* Para que el gestor de contraseñas asocie la clave nueva a este correo */}
-        <input type="email" name="usuario" autoComplete="username" value={estado.correo} readOnly hidden />
+        <input type="email" name="usuario" autoComplete="username" value={correo} readOnly hidden />
         <div className="campo">
           <label htmlFor="clave-nueva">Contraseña nueva</label>
           <div className="campo-con-accion">

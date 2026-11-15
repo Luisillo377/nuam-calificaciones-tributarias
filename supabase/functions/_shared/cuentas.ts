@@ -12,7 +12,7 @@ export type RolCuenta = 'analista' | 'auditor' | 'administrador'
 export const ROLES: readonly RolCuenta[] = ['analista', 'auditor', 'administrador']
 
 /** Largo máximo de cada columna de usuarios (20261113202944_modelo.sql). */
-export const LIMITES = { nombre: 100, correo: 120 } as const
+export const LIMITES = { nombre: 100, correo: 120, rut: 12 } as const
 
 /**
  * Vigencia del enlace de activación: otp_expiry de Supabase Auth (3600 s),
@@ -35,13 +35,15 @@ export function digitoVerificador(cuerpo: string): string {
 /**
  * Lleva un RUT escrito como sea («12345678-5», «12.345.678-5», «123456785»,
  * con k minúscula o espacios) a la forma canónica que guarda la base:
- * «12.345.678-5». Devuelve null si no tiene forma de RUT (no revisa el dígito).
+ * «12.345.678-5» o «999.999-K». Devuelve null si no tiene forma de RUT (no
+ * revisa el dígito). Misma forma que el CHECK de la base:
+ * ^[1-9][0-9]{0,2}(\.[0-9]{3}){1,2}-[0-9K]$ (4 a 9 dígitos de cuerpo).
  */
 export function normalizarRut(entrada: string): string | null {
   // «12.456.789» trae puntos pero no guion: le falta el dígito verificador (no se toma el 9 como DV).
   if (entrada.includes('.') && !entrada.includes('-')) return null
   const limpio = entrada.replace(/[\s.-]/g, '').toUpperCase()
-  const m = /^([1-9][0-9]{6,7})([0-9K])$/.exec(limpio)
+  const m = /^([1-9][0-9]{3,8})([0-9K])$/.exec(limpio)
   if (!m) return null
   const cuerpo = m[1]
   const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
@@ -103,6 +105,8 @@ export function validarCuenta(entrada: unknown): ResultadoValidacion {
   if (rutEscrito.trim().length === 0) errores.rut = 'Escribe el RUT.'
   else if (!normalizarRut(rutEscrito)) errores.rut = 'Escribe el RUT con su dígito verificador, por ejemplo 12.345.678-5.'
   else if (!rut) errores.rut = 'El dígito verificador no corresponde a este RUT.'
+  // El CHECK admite 9 dígitos de cuerpo, pero la columna rut es varchar(12): «100.000.000-K» no cabe.
+  else if (rut.length > LIMITES.rut) errores.rut = 'El RUT es demasiado largo: revisa los dígitos.'
 
   const correoEscrito = texto(e.correo)
   const correo = correoNormalizado(correoEscrito)
@@ -122,7 +126,7 @@ export function validarCuenta(entrada: unknown): ResultadoValidacion {
     errores.corredor_id = 'Solo los analistas pertenecen a una corredora.'
   }
 
-  if (Object.keys(errores).length > 0 || !rut || !correo || !rol) return { ok: false, errores }
+  if (Object.keys(errores).length > 0 || !rut || rut.length > LIMITES.rut || !correo || !rol) return { ok: false, errores }
   return { ok: true, datos: { nombre, rut, correo, rol, corredor_id: rol === 'analista' ? corredorId : null } }
 }
 

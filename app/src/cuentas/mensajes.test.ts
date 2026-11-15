@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cuerpoError, MENSAJES_REGISTRO, mensajeRegistro } from '../../../supabase/functions/_shared/cuentas.ts'
 import { resolverEstado } from '../auth/estado'
 import { MENSAJES } from '../auth/errores'
-import { leerEnlace, mensajeGuardarClave, MENSAJES_ACTIVACION } from './activacion'
+import { leerEnlace, mensajeGuardarClave, mensajeVerificacion, MENSAJES_ACTIVACION } from './activacion'
 import { mensajeAccion, mensajeCierre, textoCorredora, textoEstado, type Cuenta } from './administracion'
 
 // A10 · Mensajes de error 400/403/409/500 y estado «cuenta desactivada»
@@ -87,15 +87,26 @@ describe('A10 acciones del administrador', () => {
 })
 
 describe('A10 enlace de activación', () => {
-  it('reconoce la invitación, el enlace vencido o usado y el inválido', () => {
-    expect(leerEnlace('#access_token=x&refresh_token=y&type=invite')).toEqual({ tipo: 'invitacion' })
-    expect(leerEnlace('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired')).toEqual({
-      tipo: 'error',
-      motivo: 'vencido',
-    })
-    expect(leerEnlace('#error=server_error&error_code=unexpected_failure')).toEqual({ tipo: 'error', motivo: 'invalido' })
-    expect(leerEnlace('')).toEqual({ tipo: 'error', motivo: 'invalido' })
-    expect(leerEnlace('#access_token=x&type=recovery')).toEqual({ tipo: 'error', motivo: 'invalido' })
+  const HASH = '8f0c2b5e9d1a4f7c3b6e0d9a2c5f8b1e4d7a0c3f6b9e2d5a8c1f4b7e'
+
+  it('lee el token_hash de una invitación sin llamar a Supabase', () => {
+    expect(leerEnlace(`?token_hash=${HASH}&type=invite`)).toEqual({ tipo: 'invitacion', tokenHash: HASH })
+  })
+
+  it('un enlace sin token, de otro tipo o recortado es inválido', () => {
+    expect(leerEnlace('')).toEqual({ tipo: 'invalido' })
+    expect(leerEnlace(`?token_hash=${HASH}`)).toEqual({ tipo: 'invalido' })
+    expect(leerEnlace(`?token_hash=${HASH}&type=recovery`)).toEqual({ tipo: 'invalido' })
+    expect(leerEnlace('?token_hash=8f0c&type=invite')).toEqual({ tipo: 'invalido' })
+    expect(leerEnlace('?token_hash=<script>&type=invite')).toEqual({ tipo: 'invalido' })
+  })
+
+  it('verifyOtp: vencido o ya usado (otp_expired) e inválido tienen su mensaje; sin red se puede reintentar', () => {
+    expect(mensajeVerificacion({ code: 'otp_expired', status: 403 })).toBe(MENSAJES_ACTIVACION.vencido)
+    expect(mensajeVerificacion({ code: 'validation_failed', status: 400 })).toBe(MENSAJES_ACTIVACION.invalido)
+    expect(mensajeVerificacion({ status: 403 })).toBe(MENSAJES_ACTIVACION.invalido)
+    expect(mensajeVerificacion({ name: 'AuthRetryableFetchError' })).toBe(MENSAJES_ACTIVACION.sinConexion)
+    expect(mensajeVerificacion({ status: 500 })).toBe(MENSAJES_ACTIVACION.generico)
   })
 
   it('traduce los errores de updateUser', () => {

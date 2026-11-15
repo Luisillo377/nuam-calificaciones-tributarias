@@ -20,7 +20,8 @@
     "db:seed": "supabase db push --remote --include-seed",
     "db:types": "supabase gen types typescript --remote --schema public > app/src/lib/database.types.ts",
     "db:test": "supabase db query --remote --yes -f supabase/pruebas/pruebas_nube.sql",
-    "test:api": "npm run test:api -w app"
+    "test:api": "npm run test:api -w app",
+    "m2:ajuste": "npm run m2:ajuste -w app"
   },
   "devDependencies": {
     "supabase": "3.1.0"

@@ -602,9 +602,11 @@ BEGIN
   r := r || CASE WHEN n = 5 AND v_n2 = 0 THEN 'OK    R2 los 5 UPDATE de la adenda: 3 cuentas y 2 corredoras con el DV corregido, ninguna con el viejo'
                  ELSE format('FALLA R2 %s RUT corregidos y %s viejos', n, v_n2) END;
   r := r || CASE WHEN rut_valido('12.456.789-0') AND rut_valido('10.000.013-K') AND rut_valido('5.000.001-K')
+                      AND rut_valido('999.999-K') AND rut_valido('1.000.000-9') AND NOT rut_valido('1.000.000-8')
+                      AND NOT rut_valido('999999-K') AND NOT rut_valido('1.000.000.000-0')
                       AND NOT rut_valido('12.456.789-1') AND NOT rut_valido('12456789-0') AND NOT rut_valido('12.456.789-k')
                       AND NOT rut_valido('01.456.789-0') AND NOT rut_valido('12.456.789') AND NOT rut_valido('')
-                 THEN 'OK    R3 rut_valido: acepta DV numérico y K; rechaza DV malo, sin puntos, k minúscula, cero inicial y vacío'
+                 THEN 'OK    R3 rut_valido: acepta DV numérico y K, y RUT menores de 1.000.000 (999.999-K); rechaza DV malo, sin puntos, k minúscula, cero inicial y vacío'
                  ELSE 'FALLA R3 rut_valido' END;
 
   -- ---------- Preparación: sesiones vigentes y una segunda administradora

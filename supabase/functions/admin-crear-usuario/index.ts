@@ -34,14 +34,16 @@ Deno.serve(
       }
     },
     clienteSecreto: {
-      async invitar(correo, redirigirA) {
-        const { data, error } = await secreto.auth.admin.generateLink({
-          type: 'invite',
-          email: correo,
-          options: { redirectTo: redirigirA },
-        })
+      async invitar(correo) {
+        const { data, error } = await secreto.auth.admin.generateLink({ type: 'invite', email: correo })
         if (error || !data.user) return { error: error ?? { code: 'sin_usuario' } }
-        return { id: data.user.id, enlace: data.properties.action_link }
+        if (!data.properties.hashed_token) {
+          // No debería ocurrir; si ocurre, no se deja una cuenta huérfana en Auth.
+          await secreto.auth.admin.deleteUser(data.user.id)
+          return { error: { code: 'sin_token' } }
+        }
+        // Solo el hashed_token: el action_link de Auth se consume al abrirlo (adenda Z-5 de D19).
+        return { id: data.user.id, tokenHash: data.properties.hashed_token }
       },
       borrarUsuario: async (id) => await secreto.auth.admin.deleteUser(id),
     },

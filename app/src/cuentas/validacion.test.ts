@@ -35,10 +35,27 @@ describe('A9 RUT (módulo 11)', () => {
     }
   })
 
+  it('acepta RUT menores de 1.000.000 (revisión del Tech Lead)', () => {
+    expect(digitoVerificador('999999')).toBe('K')
+    expect(digitoVerificador('1000000')).toBe('9')
+    expect(rutCanonico('999.999-K')).toBe('999.999-K')
+    expect(rutCanonico('999999k')).toBe('999.999-K')
+    expect(rutCanonico('1.000.000-9')).toBe('1.000.000-9')
+    expect(rutCanonico('1.000.000-8')).toBeNull()
+  })
+
   it('rechaza formatos que no son RUT', () => {
-    for (const r of ['', '12.456.789', '01.456.789-0', '123456-7', '123.456.789-0', '12.456.789-X', 'abc']) {
+    for (const r of ['', '12.456.789', '01.456.789-0', '123-4', '1.000.000.000-0', '12.456.789-X', 'abc']) {
       expect(normalizarRut(r)).toBeNull()
     }
+  })
+
+  it('un cuerpo de 9 dígitos tiene forma de RUT pero no cabe en la columna varchar(12)', () => {
+    expect(rutCanonico('100.000.000-7')).toBe('100.000.000-7')
+    expect(validarCuenta({ nombre: 'X', rut: '100.000.000-7', correo: 'x@x.cl', rol: 'auditor', corredor_id: null })).toMatchObject({
+      ok: false,
+      errores: { rut: 'El RUT es demasiado largo: revisa los dígitos.' },
+    })
   })
 })
 

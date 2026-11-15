@@ -8,6 +8,9 @@
  *  1. Valida al que llama con SU token: rpc('es_admin') exige rol
  *     administrador, segundo factor (aal2), cuenta activa y sesión vigente.
  *  2. Con la clave secreta crea el usuario: auth.admin.generateLink('invite').
+ *     El enlace que se entrega apunta a la app con el token_hash (adenda Z-5 de
+ *     D19): abrirlo no consume nada; la app verifica cuando la persona pulsa
+ *     «Activar mi cuenta». Así la vista previa de un chat no gasta el enlace.
  *  3. Con el cliente del ADMINISTRADOR inserta en `usuarios`: la RLS
  *     usuarios_insert sigue siendo la que autoriza y creado_por = auth.uid().
  *  4. Si el INSERT falla, borra el usuario recién creado en Auth.
@@ -39,7 +42,8 @@ export interface ClienteDelAdmin {
 
 /** Lo único que el manejador usa del cliente con la clave secreta. */
 export interface ClienteSecreto {
-  invitar(correo: string, redirigirA: string): Promise<{ id: string; enlace: string } | { error: ErrorSupabase }>
+  /** Crea el usuario sin contraseña y devuelve su id y el hashed_token de la invitación. */
+  invitar(correo: string): Promise<{ id: string; tokenHash: string } | { error: ErrorSupabase }>
   borrarUsuario(id: string): Promise<{ error: ErrorSupabase | null }>
 }
 
@@ -49,6 +53,14 @@ export interface Dependencias {
   clienteDelAdmin(autorizacion: string): ClienteDelAdmin
   clienteSecreto: ClienteSecreto
   registrar(evento: string, codigo: string | undefined): void
+}
+
+/** Enlace de activación: /activar-cuenta?token_hash=…&type=invite en el origen de la app. */
+export function armarEnlace(origen: string, tokenHash: string): string {
+  const url = new URL('/activar-cuenta', origen)
+  url.searchParams.set('token_hash', tokenHash)
+  url.searchParams.set('type', 'invite')
+  return url.toString()
 }
 
 function cabecerasCors(origenes: readonly string[], origen: string | null): Record<string, string> {
@@ -105,7 +117,7 @@ export function crearManejador(d: Dependencias): (req: Request) => Promise<Respo
     const datos = validacion.datos
 
     // ---------- 2. Usuario en Auth, sin contraseña -------------------------
-    const invitacion = await d.clienteSecreto.invitar(datos.correo, `${origen ?? d.origenes[0]}/activar-cuenta`)
+    const invitacion = await d.clienteSecreto.invitar(datos.correo)
     if ('error' in invitacion) {
       if (esDuplicado(invitacion.error)) return fallo('duplicado')
       d.registrar('generateLink', invitacion.error.code)
@@ -125,7 +137,7 @@ export function crearManejador(d: Dependencias): (req: Request) => Promise<Respo
       return fallo('error_interno')
     }
 
-    const creado: CuerpoCreado = { id: invitacion.id, enlace: invitacion.enlace }
+    const creado: CuerpoCreado = { id: invitacion.id, enlace: armarEnlace(origen ?? d.origenes[0], invitacion.tokenHash) }
     return responder(201, creado)
   }
 }

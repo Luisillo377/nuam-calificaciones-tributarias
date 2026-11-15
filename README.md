@@ -254,13 +254,13 @@ Esto es lo que debe quedar configurado (se documenta por si hay que revisarlo o 
 - **Sign In / Providers:** registro libre desactivado (*Allow new users to sign up* = off). Las cuentas las crea el administrador (RF-15).
 - **Sign In / Providers → Email:** contraseña mínima de **12** caracteres, con minúsculas, mayúsculas y números (Informe EV2, Tabla 17).
 - **Multi-Factor:** TOTP habilitado (el rol administrador exige segundo factor, RNF-01).
-- **URL Configuration:** *Site URL* `http://localhost:5173` mientras no haya hosting, y en *Redirect URLs* `http://localhost:5173/activar-cuenta` (el enlace de activación vuelve ahí).
+- **URL Configuration:** *Site URL* `http://localhost:5173` mientras no haya hosting, y en *Redirect URLs* `http://localhost:5173/activar-cuenta`.
 
-Para registrar una cuenta: el administrador entra a *Usuarios → Registrar usuario*. La app muestra **una sola vez** el enlace de activación (vence en 1 hora, `otp_expiry` de Auth); se entrega por un canal seguro y la persona define su propia contraseña en `/activar-cuenta`.
+Para registrar una cuenta: el administrador entra a *Usuarios → Registrar usuario*. La app muestra **una sola vez** el enlace de activación (vence en 1 hora, `otp_expiry` de Auth); se entrega por un canal seguro. El enlace apunta a `/activar-cuenta?token_hash=…`: abrirlo no gasta nada (una vista previa de chat no lo consume); la invitación se verifica recién cuando la persona pulsa **«Activar mi cuenta»** y luego define su propia contraseña.
 
 ### Edge Function `admin-crear-usuario` (HU-04)
 
-Crea el usuario en Auth sin contraseña y su fila en `usuarios` (D19). Usa la clave secreta que Supabase entrega al runtime (`SUPABASE_SECRET_KEYS`): **no hay que configurar ningún secreto** y nunca se copia a ningún archivo. Para publicarla o actualizarla (cambia la nube, requiere el OK del dueño):
+Crea el usuario en Auth sin contraseña y su fila en `usuarios` (D19), y arma el enlace con el `hashed_token` de la invitación (adenda Z-5). Usa la clave secreta que Supabase entrega al runtime (`SUPABASE_SECRET_KEYS`): **no hay que configurar ningún secreto** y nunca se copia a ningún archivo. Para publicarla o actualizarla (cambia la nube, requiere el OK del dueño):
 
 ```bash
 npx supabase functions deploy admin-crear-usuario

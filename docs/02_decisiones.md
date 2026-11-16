@@ -301,6 +301,24 @@ Son datos de prueba ficticios. Si el prototipo o el informe muestran esos númer
 
 CSP queda **planificada en T20** (la define el servidor de despliegue de Docker): pertenece a otra tarea por alcance y no es deuda.
 
+### D21: acceso de Matías Soto al proyecto Supabase · Decidida por el Tech Lead (16-nov-2026; pedido del usuario, D15, D20 G-7)
+
+**Contexto.** El usuario quiere delegarle trabajo a Matías Soto y que vea los datos reales del proyecto en la nube. Se mantiene **una HU a la vez** para todo el equipo: Matías no abre una HU en paralelo. Su trabajo es revisar y probar lo que está en curso y preparar la siguiente HU de su plan. Hoy eso es la revisión de pares de HU-02 y HU-03 (D15).
+
+**Hecho verificado (documentación de Supabase, 16-nov).** El rol de organización *Read-Only* existe solo en los planes Team y Enterprise. En el plan gratuito, el rol más bajo es **Developer**. Ese rol tiene acceso al contenido del proyecto (Table Editor, SQL Editor, Auth y Storage) y puede ver las claves de la API, incluida la `service_role`, pero no puede cambiar la configuración del proyecto.
+
+| # | Tema | Decisión |
+|---|---|---|
+| A-1 | Rol | Matías entra como miembro de la organización con rol **Developer**, nunca *Administrator* ni *Owner*. La invitación la hace el dueño desde el panel (*Organization settings → Team*). |
+| A-2 | Cuenta | Usa su propia cuenta de Supabase con **MFA activado** antes de aceptar la invitación. Nunca se comparte una cuenta, una contraseña ni un token. |
+| A-3 | Uso permitido | Leer datos y esquema en el panel (Table Editor y SQL Editor, **solo `SELECT`**) y revisar los logs y los Advisors. |
+| A-4 | Uso prohibido | Escribir datos o esquema desde el panel. Copiar, mostrar o usar la `service_role`, la contraseña de la base de datos o los secretos de las Edge Functions. Ejecutar `db push`, `functions deploy` o cambiar la configuración de Auth. Todo cambio se hace con migraciones en una rama, se revisa en una pull request y lo aplica el dueño con el OK del Tech Lead. |
+| A-5 | App | Además tiene su propia cuenta en la app, creada por el admin desde HU-04 con un rol distinto de admin. Él la activa y configura su TOTP. |
+| A-6 | Credenciales de prueba | No cambia D20 G-7: las contraseñas y los TOTP de los usuarios de prueba siguen solo en el `.env.test.local` del dueño. `db:test` y `test:api` se corren en una sesión guiada. |
+| A-7 | Retiro | Al cierre del ramo (EV4), o si se incumple A-4, el dueño lo quita de la organización y rota la `service_role` y la contraseña de la base de datos. |
+
+**Riesgo aceptado por el usuario.** El rol Developer permite técnicamente escribir datos y ver la `service_role`. Las reglas A-3 y A-4 son un acuerdo de equipo: la plataforma no las impone en el plan gratuito. Si se pasa al plan Team, Matías se cambia a *Read-Only*. Esto es un límite de la plataforma, no deuda técnica.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

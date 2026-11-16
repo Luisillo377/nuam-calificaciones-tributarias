@@ -139,12 +139,12 @@ npm run lint && npm run typecheck && npm test && npm run build
 | Comando | Qué hace | ¿Cambia la nube? |
 |---|---|---|
 | `npm run db:migrations` | Lista las migraciones locales y las aplicadas en la nube | No |
-| `npm run db:test` | Corre 120 pruebas de cálculo, integridad, RLS, bitácora, cuentas e inyección SQL en la nube | No (se revierten solas) |
+| `npm run db:test` | Corre 121 pruebas de cálculo, integridad, RLS, bitácora, cuentas, inyección SQL y configuración de funciones en la nube | No (se revierten solas) |
 | `npm run db:types` | Regenera `app/src/lib/database.types.ts` desde el esquema real | No |
 | `npm run db:push` | Aplica las migraciones nuevas | **Sí** (pide confirmación) |
 | `npm run db:seed` | Aplica migraciones + datos de prueba (`seed.sql`) | **Sí** (pide confirmación) |
 
-**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 120 de 120 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
+**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 121 de 121 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
 
 ---
 
@@ -208,7 +208,7 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 | `app/src/lib/database.types.ts` | Tipos generados con `npm run db:types` (no editar a mano) |
 | `supabase/migrations/` | Esquema, lógica de cálculo, bitácora y RLS, en orden de aplicación |
 | `supabase/seed.sql` | Datos ficticios: corredoras X e Y, roles de los 4 usuarios y 4 calificaciones oficiales |
-| `supabase/pruebas/pruebas_nube.sql` | Las 120 pruebas de `npm run db:test` |
+| `supabase/pruebas/pruebas_nube.sql` | Las 121 pruebas de `npm run db:test` |
 | `supabase/functions/admin-crear-usuario/` | Edge Function que registra cuentas (HU-04); usa la clave secreta solo en el servidor |
 | `supabase/functions/_shared/cuentas.ts` | Reglas de una cuenta (RUT, correo, rol↔corredora): las usan la Edge Function y la app |
 | `supabase/config.toml` | Configuración de la CLI. **No** controla el Auth de la nube (eso se ajusta en el dashboard) |

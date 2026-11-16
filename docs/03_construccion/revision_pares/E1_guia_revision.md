@@ -43,7 +43,7 @@ Las pruebas que necesitan credenciales las **ejecuta el dueño del proyecto** en
 ```bash
 npm run db:test
 ```
-Termina con un error que dice `REPORTE 120 de 120 pruebas OK (todo revertido)`. Ese error es intencional: obliga a Postgres a deshacer todos los datos de prueba.
+Termina con un error que dice `REPORTE 121 de 121 pruebas OK (todo revertido)`. Ese error es intencional: obliga a Postgres a deshacer todos los datos de prueba.
 
 ```bash
 npm run test:api
@@ -109,7 +109,7 @@ Pruebas contra la API real con inicio de sesión real (19 al 15-nov). Antes, el 
 | Commits | `56a7c53`, `f200ea8`, `70cb377`, `11a0b26`, `1b15cda`, `2c69ae3`, `03f44b7` |
 | Archivos clave | El plan · `.github/workflows/ci.yml` (jobs `app` y `secretos`) · `.github/dependabot.yml` · `.gitleaksignore` · `app/.oxlintrc.json` (`react/no-danger`) · `supabase/pruebas/pruebas_nube.sql` (familias S, C, U, H, B, R, A e I) · `app/src/api/*.apitest.ts` |
 | Sin credenciales (§2.1) | `npm test` (131) y `npm run lint && npm run typecheck && npm run build` · el CI de `main` en GitHub Actions (jobs `app` y `secretos` en verde; última evidencia en la matriz: runs 43932893199 y 43935820551) · `.gitleaksignore`: solo dos huellas exactas, cada una con su razón, sin excepciones por ruta ni por patrón · `dependabot.yml`: una entrada npm en la raíz (cubre `app/`), GitHub Actions, y `@types/node` sin saltos de versión mayor |
-| Sesión guiada (§2.2) | `npm run db:test` (120 pruebas, entre ellas I1–I3 de inyección SQL) y `npm run test:api` (19, entre ellas G-2 de `cuentas.apitest.ts`). Las corre el dueño; el revisor verifica que la salida coincide con lo que cita la matriz |
+| Sesión guiada (§2.2) | `npm run db:test` (121 pruebas, entre ellas I1–I3 de inyección SQL y Z1 de `search_path`) y `npm run test:api` (19, entre ellas G-2 de `cuentas.apitest.ts`). Las corre el dueño; el revisor verifica que la salida coincide con lo que cita la matriz |
 
 ## 4. Lista de verificación
 

@@ -155,6 +155,14 @@ BEGIN
    WHERE ns.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
   r := r || CASE WHEN n = 0 THEN 'OK    S0 RLS activa en todas las tablas de public' ELSE format('FALLA S0 %s tablas sin RLS', n) END;
 
+  -- ---------- Z1 · Toda función SECURITY DEFINER de public con search_path vacío (E1-R1) --
+  SELECT count(*), string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.proname) INTO n, v_txt
+    FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+   WHERE ns.nspname = 'public' AND p.prosecdef
+     AND NOT coalesce(p.proconfig @> ARRAY['search_path=""'], false);
+  r := r || CASE WHEN n = 0 THEN 'OK    Z1 toda función SECURITY DEFINER de public fija search_path vacío'
+                 ELSE format('FALLA Z1 %s funciones SECURITY DEFINER sin search_path vacío: %s', n, v_txt) END;
+
   -- ---------- S1 · María (analista, Corredora X) ---------------------
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;

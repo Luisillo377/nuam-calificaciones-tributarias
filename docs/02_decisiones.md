@@ -305,6 +305,8 @@ Son datos de prueba ficticios. Si el prototipo o el informe muestran esos númer
 
 CSP queda **planificada en T20** (la define el servidor de despliegue de Docker): pertenece a otra tarea por alcance y no es deuda.
 
+**Adenda G-9 (16-nov-2026): versión del Informe Diagnóstico.** En la EV1 se entregó al docente una versión anterior del Informe Diagnóstico (26 páginas). En esa versión, la tabla de riesgos OWASP era la Tabla 18 y la bitácora se describía con **hash encadenado** (RNF-05 y A08). El usuario confirmó que esa versión quedó reemplazada por la que está en el repositorio (`Informe_Diagnostico_nuam_ready.docx` y `_v2.pdf`): ahí la tabla de riesgos es la **Tabla 19** y la bitácora solo se define como **inalterable** (RNF-05, escenario 2). **El proyecto se basa en la versión del repositorio.** La bitácora inalterable se implementa con triggers y `REVOKE` (HU-03), sin hash encadenado, y no es deuda. Como el docente evaluó la versión anterior, **el informe EV2 (T10) debe decir explícitamente** que el diagnóstico se actualizó y que la bitácora pasó de hash encadenado a inalterabilidad por triggers y permisos. Así no se lee como una omisión.
+
 ### D21: acceso de Matías Soto al proyecto Supabase · Decidida por el Tech Lead (16-nov-2026; pedido del usuario, D15, D20 G-7)
 
 **Contexto.** El usuario quiere delegarle trabajo a Matías Soto y que vea los datos reales del proyecto en la nube. Se mantiene **una HU a la vez** para todo el equipo: Matías no abre una HU en paralelo. Su trabajo es revisar y probar lo que está en curso y preparar la siguiente HU de su plan. Hoy eso es la revisión de pares de HU-02 y HU-03 (D15).

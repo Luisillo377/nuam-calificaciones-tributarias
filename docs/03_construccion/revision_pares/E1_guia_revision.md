@@ -12,10 +12,9 @@
 
 | Revisor | Rol en el informe EV2 | Revisa | Jira |
 |---|---|---|---|
-| **Matías Soto** | Datos y seguridad | **HU-02** Aislar la información de cada corredor · **HU-03** Registrar los cambios en una bitácora · **T05** Plan de pruebas y matriz OWASP | NUAM-22 · NUAM-23 · NUAM-14 |
-| **Matías Cerda** | Integración y calidad | **HU-01** Iniciar sesión y operar según el rol · **HU-04** Administrar las cuentas de usuario | NUAM-21 · NUAM-24 |
+| **Matías Soto** | Datos y seguridad | **HU-01** Iniciar sesión y operar según el rol · **HU-02** Aislar la información de cada corredor · **HU-03** Registrar los cambios en una bitácora · **HU-04** Administrar las cuentas de usuario · **T05** Plan de pruebas y matriz OWASP | NUAM-21 · NUAM-22 · NUAM-23 · NUAM-24 · NUAM-14 |
 
-> **T05:** la revisa Matías Soto (adenda D15, 16-nov). Matías Cerda es su responsable en la Tabla 3 del EV2 y no puede revisar su propio entregable.
+> Construidas por Luis Muñoz; en la Tabla 3 del EV2, el responsable de HU-01 a HU-03 era Matías Soto y el de T05 Matías Cerda. Desviación registrada en la adenda 2 de D15.
 
 ## 2. Cómo se reproducen las pruebas (D20 G-7)
 
@@ -56,7 +55,7 @@ Pruebas contra la API real con inicio de sesión real (19 al 15-nov). Antes, el 
 
 ## 3. Material por historia
 
-### HU-01 · Iniciar sesión y operar según el rol (NUAM-21) · revisa Matías Cerda
+### HU-01 · Iniciar sesión y operar según el rol (NUAM-21) · revisa Matías Soto
 
 | Ítem | Detalle |
 |---|---|
@@ -89,7 +88,7 @@ Pruebas contra la API real con inicio de sesión real (19 al 15-nov). Antes, el 
 | Auditoría y evidencia | [HU-03_bitacora.md](../auditorias/HU-03_bitacora.md) · captura B7: [evidencias/HU-03_B7_bitacora_ajuste_ADP.png](../auditorias/evidencias/HU-03_B7_bitacora_ajuste_ADP.png) |
 | Pruebas | BD: B1–B3g · unitarias: `consulta.test.ts`, `diferencias.test.ts` · API: `bitacora.apitest.ts` (6) |
 
-### HU-04 · Administrar las cuentas de usuario (NUAM-24) · revisa Matías Cerda
+### HU-04 · Administrar las cuentas de usuario (NUAM-24) · revisa Matías Soto
 
 | Ítem | Detalle |
 |---|---|
@@ -106,7 +105,7 @@ Pruebas contra la API real con inicio de sesión real (19 al 15-nov). Antes, el 
 |---|---|
 | Entregable | [`docs/02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md`](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md): estrategia y niveles de prueba (§1), matriz OWASP Top 10 (§2), trazabilidad por HU (§3 y §4), diferencias con el Informe EV2 resueltas por D20 (§5) y defectos de T05 (§6) |
 | Qué revisar | Cada riesgo **cubierto** (A05, A06, A07, A08 y A09) y cada parte con ✅ de los parciales (A01 a A04). Para cada uno, comprueba que la prueba citada **existe**, que **demuestra lo que dice la matriz** y que **pasa**. Cita archivo:línea. Revisa también que el resumen bajo la matriz cuadre: 5 cubiertos, 4 parciales, 0 solo planificados y 1 no aplica (A10) |
-| Requisitos | Tablas 20 y 22 del Informe EV2 · D20 (G-1 a G-8) · adenda D15 |
+| Requisitos | Tablas 20 y 22 del Informe EV2 · D20 (G-1 a G-8) · adendas 1 y 2 de D15 |
 | Commits | `56a7c53`, `f200ea8`, `70cb377`, `11a0b26`, `1b15cda`, `2c69ae3`, `03f44b7` |
 | Archivos clave | El plan · `.github/workflows/ci.yml` (jobs `app` y `secretos`) · `.github/dependabot.yml` · `.gitleaksignore` · `app/.oxlintrc.json` (`react/no-danger`) · `supabase/pruebas/pruebas_nube.sql` (familias S, C, U, H, B, R, A e I) · `app/src/api/*.apitest.ts` |
 | Sin credenciales (§2.1) | `npm test` (131) y `npm run lint && npm run typecheck && npm run build` · el CI de `main` en GitHub Actions (jobs `app` y `secretos` en verde; última evidencia en la matriz: runs 43932893199 y 43935820551) · `.gitleaksignore`: solo dos huellas exactas, cada una con su razón, sin excepciones por ruta ni por patrón · `dependabot.yml`: una entrada npm en la raíz (cubre `app/`), GitHub Actions, y `@types/node` sin saltos de versión mayor |

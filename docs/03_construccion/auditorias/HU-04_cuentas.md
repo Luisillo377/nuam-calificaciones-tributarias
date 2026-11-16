@@ -169,7 +169,7 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-8 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Cerda). | Equipo | No (D15) |
+| P-8 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Soto, adenda 2 de D15). | Equipo | No (D15) |
 
 ## 7. Definition of Done
 
@@ -181,7 +181,7 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 | Las cuentas no se borran y la bitácora se conserva | ✅ (sin política DELETE; A1) |
 | Documentación al día: auditoría, README y tipos regenerados | ✅ auditoría · ✅ README · ✅ tipos regenerados (idénticos) |
 | Deuda técnica | ✅ ninguna |
-| Revisión de pares | Abierta según D15 (Matías Cerda, 25-nov) |
+| Revisión de pares | Abierta según D15 (Matías Soto, 25-nov; adenda 2 de D15) |
 
 ## Anexo · Pasos de M1 y M2 (los hace el usuario, con inicio de sesión real)
 

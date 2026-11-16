@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-04_cuentas.md` · **D19**, su adenda del 15-nov (RUT de prueba) y la adenda del 15-nov sobre Z-1 a Z-7 · D10, D12, D15 |
 | Diseño de referencia | Prototipo EV2, pantalla 29 «Administrador · usuarios y roles» (Figma `GwU05OWEwryzMuWCfNY0Xv`, nodo `9:12850`) |
 | Fecha | 15-nov-2026 |
-| Estado | **Construida y verificada en ensayo revertido (117/117) y en pruebas de la app (131/131).** Contradicciones Z-1 a Z-7 decididas por el Tech Lead y aplicadas (§5). **Aplicada en Supabase el 15-nov** (migración y Edge Function) y verificada en la base real (117/117). Pendiente: cambios de Auth en el dashboard (usuario), A7/A8 con credenciales de la administradora y las pruebas manuales M1 y M2. |
+| Estado | **Construida y verificada en ensayo revertido (117/117) y en pruebas de la app (131/131).** Contradicciones Z-1 a Z-7 decididas por el Tech Lead y aplicadas (§5). **Aplicada en Supabase el 15-nov** (migración y Edge Function) y verificada en la base real (117/117). A7/A8 7/7 contra la API real y M1/M2 hechas por el usuario con inicio de sesión real (§3.1 y §3.2). **Lista para el cierre técnico (D15)**, que decide el Tech Lead. Revisión de pares abierta para la E1, a más tardar el 25-nov. |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -31,23 +31,23 @@
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **RF-15 / Esc. 1** El administrador registra una cuenta con rol y corredora; la persona define su contraseña y entra | Edge Function (invitación sin contraseña, INSERT con el cliente del administrador, borrado en Auth si falla) + `/activar-cuenta` | Manejador con dobles (10 pruebas) · **A7** (API real) · **M1** (manual) | ✅ dobles · ⏳ A7 · ⏳ M1 |
+| **RF-15 / Esc. 1** El administrador registra una cuenta con rol y corredora; la persona define su contraseña y entra | Edge Function (invitación sin contraseña, INSERT con el cliente del administrador, borrado en Auth si falla) + `/activar-cuenta` | Manejador con dobles (10 pruebas) · **A7** (API real) · **M1** (manual) | ✅ dobles · ✅ A7 · ✅ M1 |
 | **Z-5** El enlace no se consume al abrirlo | `armarEnlace` → `<origen>/activar-cuenta?token_hash=<hashed_token>&type=invite`; `verificarInvitacion` (una llamada a `verifyOtp`) solo desde el botón; la página no tiene efectos | Armado del enlace (dobles) · página renderizada con un doble de Supabase: muestra «Activar mi cuenta» y `verifyOtp` no se llama · una sola llamada al pulsar | ✅ |
-| Solo un administrador con aal2 registra | `es_admin()` con el token de quien llama, antes de tocar Auth | Dobles: 401 sin token o con token vencido, 403 si no es administrador; **A7**: 401, 403 analista y auditor | ✅ dobles · ⏳ A7 |
-| Datos válidos del lado servidor (largos, RUT, correo, rol, rol↔corredora) | `validarCuenta` en `_shared/cuentas.ts` + CHECK de la base | **A9** (12 pruebas) · dobles: 400 con campos · **A7**: 400 | ✅ · ⏳ A7 |
-| Correo o RUT repetido → 409 sin cuentas huérfanas | `email_exists` antes de crear; `23505` en el INSERT → `deleteUser` | Dobles: 409 por correo (no inserta) y por RUT (borra en Auth) · **A7** | ✅ dobles · ⏳ A7 |
+| Solo un administrador con aal2 registra | `es_admin()` con el token de quien llama, antes de tocar Auth | Dobles: 401 sin token o con token vencido, 403 si no es administrador; **A7**: 401, 403 analista y auditor | ✅ dobles · ✅ A7 |
+| Datos válidos del lado servidor (largos, RUT, correo, rol, rol↔corredora) | `validarCuenta` en `_shared/cuentas.ts` + CHECK de la base | **A9** (12 pruebas) · dobles: 400 con campos · **A7**: 400 | ✅ · ✅ A7 |
+| Correo o RUT repetido → 409 sin cuentas huérfanas | `email_exists` antes de crear; `23505` en el INSERT → `deleteUser` | Dobles: 409 por correo (no inserta) y por RUT (borra en Auth) · **A7** | ✅ dobles · ✅ A7 |
 | Mensajes humanos, sin detalle técnico (400/401/403/409/500) | `MENSAJES_REGISTRO`, `mensajeRegistro` | **A10** | ✅ |
-| **RF-16 / Esc. 2** El administrador desactiva; la cuenta no entra y su historial se conserva | `admin_desactivar_usuario`: activo = false, fecha y autor, borra `auth.sessions` | **A1** (BD) · **A2** (BD) · **M2** (manual) | ✅ ensayo · ⏳ M2 |
+| **RF-16 / Esc. 2** El administrador desactiva; la cuenta no entra y su historial se conserva | `admin_desactivar_usuario`: activo = false, fecha y autor, borra `auth.sessions` | **A1** (BD) · **A2** (BD) · **M2** (manual) | ✅ ensayo · ✅ M2 |
 | La bitácora queda intacta tras desactivar | La función no toca `bitacora` | **A1**: mismas filas y mismo `md5` del contenido | ✅ ensayo |
 | Tabla 17 «Cuentas inactivas»: una cuenta inactiva no ve datos | `mi_rol()` exige `activo` (sin cambios) | **A2** (criterio ajustado por Z-1): con una sesión nueva y vigente, `mi_rol()` nulo, 0 filas en calificaciones, bitácora y otros usuarios, y solo su propia fila con `activo = false` | ✅ ensayo |
 | Mensaje «Tu cuenta está desactivada. Si crees que es un error, contacta al administrador.» | `resolverEstado` → `inactivo`; `AuthProvider` cierra la sesión | **A10** | ✅ |
 | Rechazos de la función | `HINT` estable: `propia_cuenta`, `ya_inactiva`, `no_existe`, `ultimo_administrador` | **A4** (ver Z-2) | ✅ ensayo |
-| **D12** Cerrar las sesiones de un usuario | `admin_cerrar_sesiones` (cascada a `sesiones_actividad`) | **A5**: devuelve N, la sesión deja de ser vigente y su actividad se borra · **M2** | ✅ ensayo · ⏳ M2 |
-| Solo el administrador con aal2 usa las funciones | `es_admin()` dentro de cada función; `REVOKE` a `PUBLIC` y `anon` | **A3**: 42501 a analista, auditor y administrador en aal1 · **A8**: RPC con token de analista → 403/42501 | ✅ ensayo · ⏳ A8 |
-| D19 punto 5: sin UPDATE directo | `REVOKE UPDATE` (tabla y columnas) | **A6** (BD) · **A8**: `PATCH /rest/v1/usuarios` del administrador rechazado | ✅ ensayo · ⏳ A8 |
+| **D12** Cerrar las sesiones de un usuario | `admin_cerrar_sesiones` (cascada a `sesiones_actividad`) | **A5**: devuelve N, la sesión deja de ser vigente y su actividad se borra · **M2** | ✅ ensayo · ✅ M2 |
+| Solo el administrador con aal2 usa las funciones | `es_admin()` dentro de cada función; `REVOKE` a `PUBLIC` y `anon` | **A3**: 42501 a analista, auditor y administrador en aal1 · **A8**: RPC con token de analista → 403/42501 | ✅ ensayo · ✅ A8 |
+| D19 punto 5: sin UPDATE directo | `REVOKE UPDATE` (tabla y columnas) | **A6** (BD) · **A8**: `PATCH /rest/v1/usuarios` del administrador rechazado | ✅ ensayo · ✅ A8 |
 | `creado_por` no se puede falsear | `DEFAULT auth.uid()` + `INSERT` solo sobre `id, rut, nombre, correo, rol, corredor_id` (ver §5.2) | **A6**: el cliente no escribe `creado_por`, `activo` ni `consentimiento_en`; el INSERT permitido deja `creado_por = Paula` | ✅ ensayo |
 | Adenda D19: RUT válidos en `usuarios` y `corredores` | 5 `UPDATE` por el RUT viejo y CHECK sin `NOT VALID`; formato `^[1-9][0-9]{0,2}(\.[0-9]{3}){1,2}-[0-9K]$` (incluye RUT menores de 1.000.000, C-12) | **R1**: todas las filas válidas · **R2**: los 5 corregidos y ninguno viejo · **R3**: casos de `rut_valido`, con `999.999-K` y `1.000.000-9` · **A6**: DV malo rechazado en las dos tablas · **A9**: los mismos casos en el cliente | ✅ ensayo · ✅ |
-| Tabla 17 «Contraseñas robustas» (12, minúsculas, mayúsculas, números) | Revisión en vivo en `/activar-cuenta`; la que manda es Auth | **A9** · configuración de Auth (P-3) | ✅ · ⏳ P-3 |
+| Tabla 17 «Contraseñas robustas» (12, minúsculas, mayúsculas, números) | Revisión en vivo en `/activar-cuenta`; la que manda es Auth | **A9** · configuración de Auth (P-3) | ✅ · ✅ Auth en 12 (aplicado por el usuario el 15-nov) |
 | Enlace vencido, ya usado o inválido | `leerEnlace` (sin `token_hash` válido → inválido, sin llamar a Supabase); `mensajeVerificacion` (`otp_expired` → vencido o usado; otro → inválido; sin red → reintentar) | **A10** · pruebas de la página | ✅ |
 | `service_role` solo en la Edge Function | `SUPABASE_SECRET_KEYS` del runtime; `env.ts` sigue rechazando una clave secreta en la app | Revisión del código: ningún archivo del repo ni de `app/` la contiene | ✅ |
 
@@ -59,13 +59,50 @@
 | Bitácora sin esos RUT (adenda, punto 4) | consulta de solo lectura | ✅ 0 de 5 registros mencionan los RUT viejos o nuevos |
 | Pruebas de la app | `npm test` | ✅ **131/131** (83 previas + 48 nuevas: A9, A10, el manejador y la página de activación) |
 | Lint · tipos · build | `npm run lint` (ahora también `app/scripts`) · `npm run typecheck` · `npm run build` | ✅ sin advertencias |
-| Pruebas de API | `npm run test:api` | ✅ 10/10 previas (HU-02 y HU-03) · ⏳ A7/A8 cuando estén las credenciales de la administradora (P-5) |
+| Pruebas de API | `npm run test:api` (15-nov, tras M1/M2) | ✅ **17/17**: A7/A8 7/7 (§3.1), HU-03 6/6 y HU-02 4/4 |
 | break-ui | `/_dev/peores-casos?pantalla=usuarios` (Demo, Worst case, One, Empty, Error) a 375, 614 y 1440 px, tema oscuro, y `/activar-cuenta` con enlace vencido e inválido | ✅ tras corregir C-4 a C-7 · sin errores en consola |
 | Despliegue (15-nov) | `db push --remote --dry-run` (solo `20261115205420_cuentas.sql`) → `db push --remote` → `functions deploy admin-crear-usuario` | ✅ aplicado; la función compiló en el runtime de Deno (cierra C-11) |
 | Base real tras aplicar | `npm run db:test` | ✅ **117/117** |
 | Tipos regenerados | `npm run db:types` | ✅ idénticos a los escritos a mano (sin diferencias) |
 | Función publicada (humo) | `POST` sin token · `OPTIONS` desde otro origen | ✅ 401 · 403 |
 | Advisors de seguridad (15-nov, tras aplicar) | `get_advisors security` | ✅ sin hallazgos de otra categoría. **Nuevo en una categoría ya aceptada:** `admin_desactivar_usuario` y `admin_cerrar_sesiones` aparecen en el aviso 0029 «SECURITY DEFINER ejecutable por `authenticated`». Es intencional (D19 punto 5: deben tocar `auth.sessions`, y cada una exige `es_admin()` adentro; A3 y A8 lo prueban), igual que `es_admin`, `mi_rol`, `sesion_vigente` y `registrar_actividad` (R-1, aceptado en HU-01). Siguen el INFO de `sesiones_actividad` y la protección de contraseñas filtradas (R-3 de HU-01) |
+
+### 3.1 A7 y A8 contra la API real (15-nov)
+
+Credenciales de Paula (con TOTP), María y Jorge leídas por la prueba desde `app/.env.test.local`; nadie las imprimió ni copió. La primera corrida se detuvo antes de empezar por `otra_sesion` (D12): Paula tenía una sesión abierta en Chrome desde el re-enrolamiento del TOTP. No se cerró con atajos: el usuario la cerró desde la app y se verificó en `auth.sessions` (0 sesiones de Paula) antes de repetir.
+
+```
+✓ A7 sin token → 401
+✓ A7 con token de analista o de auditor → 403
+✓ A7 administrador con datos inválidos (RUT malo, analista sin corredora) → 400 con los campos
+✓ A7 correo ya registrado en Auth → 409 (no crea nada)
+✓ A7 RUT ya registrado → 409 y el usuario recién creado en Auth se borra
+✓ A8 PATCH /rest/v1/usuarios con token de administrador (aal2) es rechazado
+✓ A8 POST /rpc/admin_desactivar_usuario con token de analista → 403 / 42501
+Test Files  1 passed (1) · Tests  7 passed (7)
+```
+
+Después, por SQL: 0 usuarios `a7.%@nuam.test` en Auth (4 en Auth y 4 en `usuarios`, sin huérfanos) y 0 sesiones abiertas.
+
+### 3.2 M1 y M2 (15-nov, el usuario con inicio de sesión real)
+
+Navegador A: el integrado. Navegador B: otro navegador del usuario. Nadie ingresó contraseñas por el usuario y no se usaron tokens, `t_como` ni `service_role`.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| M1.1–3 Paula (aal2) registra a **Camila Reyes**, RUT 18.765.432-7, analista de Corredora X | Fila «Activa». En la base: `creado_por` = Paula, sin contraseña hasta activar | Captura 1: [HU-04_M1_1_camila_registrada.png](evidencias/HU-04_M1_1_camila_registrada.png) |
+| M1.4 Camila abre el enlace en B, pulsa «Activar mi cuenta» y define su contraseña | En la base: correo confirmado y contraseña propia | Captura 2: **no se tomó** (ver nota) |
+| M1.5 Camila entra y acepta el consentimiento | Ve «Oficiales de la Bolsa: 4» y «De Corredora X: 1», y nada de la Corredora Y; su menú solo tiene *Calificaciones* | Captura 3: [HU-04_M1_3_camila_calificaciones.png](evidencias/HU-04_M1_3_camila_calificaciones.png) |
+| M2.1 `npm run m2:ajuste` con el navegador de Camila cerrado | «✓ Camila creó el ajuste 432 sobre la oficial 42 (ADPCL · sec. 133948)». En `v_bitacora`: registro 200426, INSERT, MANUAL, Camila Reyes, Corredora X. La sesión del script se cerró | Salida del script |
+| M2.2 Paula desactiva a Camila | «La cuenta de Camila Reyes quedó desactivada.» y «Desactivada el 15-11-2026». En la base: `activo = false`, `desactivado_en` 21:15, `desactivado_por` = Paula, 0 sesiones, su fila de bitácora intacta | Captura 4: [HU-04_M2_4_camila_desactivada.png](evidencias/HU-04_M2_4_camila_desactivada.png) |
+| M2.3 Camila intenta entrar en B | «Tu cuenta está desactivada. Si crees que es un error, contacta al administrador.» La sesión que alcanzó a abrir quedó cerrada (0 sesiones) | Captura 5: [HU-04_M2_5_camila_rechazada.png](evidencias/HU-04_M2_5_camila_rechazada.png) |
+| M2.4 Andrés entra en B; Paula pulsa «Cerrar sesiones» | «Se cerró 1 sesión de Andrés Soto.» En la base: 1 → 0 sesiones; la cuenta sigue activa | Captura 6: [HU-04_M2_6_cerrar_sesiones_andres.png](evidencias/HU-04_M2_6_cerrar_sesiones_andres.png) |
+| M2.5 Jorge (auditor) abre la bitácora | Primera fila: «15-11-2026 21:14:06 · Camila Reyes · Corredora X · Creó · Manual · ADPCL · sec. 133948», con su detalle (descripción «Ajuste de prueba M2 (HU-04)», ajuste de la oficial 42). El registro sigue aunque Camila esté desactivada | Captura 7: [HU-04_M2_7_bitacora_camila.png](evidencias/HU-04_M2_7_bitacora_camila.png) |
+| Cierre | Jorge cerró sesión desde la app. Por SQL: 0 sesiones, 0 filas en `sesiones_actividad`, 0 usuarios de prueba | — |
+
+**Nota sobre la captura 2 (desviación de evidencia, reportada al Tech Lead):** el usuario no tomó la captura del aviso «Cuenta activada». El aviso solo aparece al activar y el enlace ya se usó; rehacerlo exigiría registrar otra cuenta. La activación queda probada por la base (correo confirmado, contraseña propia, consentimiento) y por la captura 3 (Camila dentro de la app), y el aviso por la prueba unitaria de la página.
+
+**Detalle del registro de Camila:** no muestra filas de factores porque la oficial ADPCL tiene todos sus factores en 0 y la foto de la bitácora solo guarda los distintos de cero (comportamiento de `fn_foto_calificacion`, ya documentado en HU-03).
 
 ## 4. Hallazgos
 
@@ -132,18 +169,14 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-3 | Cambios de Auth de §5.3. | Usuario (en el dashboard) | Sí |
-| P-5 | A7/A8 con `PRUEBA_ADMIN_CORREO`, `PRUEBA_ADMIN_CLAVE` y `PRUEBA_ADMIN_TOTP_SECRETO` en `app/.env.test.local`; después, verificar con SQL que no quedó ningún usuario `a7.%@nuam.test` en Auth. | Usuario (credenciales) · programador | Sí |
-| P-6 | **M1** (pasos en el anexo). | Usuario | Sí |
-| P-7 | **M2** (pasos en el anexo; el paso 1 usa `npm run m2:ajuste`, Z-6). | Usuario | Sí |
 | P-8 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Cerda). | Equipo | No (D15) |
 
 ## 7. Definition of Done
 
 | Criterio | Estado |
 |---|---|
-| Escenarios 1 y 2 con evidencia en la base, la API y la pantalla | ✅ base (ensayo) · ⏳ API (A7/A8) · ⏳ pantalla (M1/M2) |
-| Pruebas A1–A10, M1 y M2 en verde, sin regresiones | ✅ A1–A6 (ensayo), A9, A10 · ⏳ A7, A8, M1, M2 |
+| Escenarios 1 y 2 con evidencia en la base, la API y la pantalla | ✅ base (ensayo y base real) · ✅ API (A7/A8) · ✅ pantalla (M1/M2, §3.2) |
+| Pruebas A1–A10, M1 y M2 en verde, sin regresiones | ✅ A1–A6 (ensayo y base real), A7, A8, A9, A10, M1, M2 · db:test 117/117, test 131/131, test:api 17/17 |
 | RLS: la matriz no cambia; el estado de una cuenta solo cambia por las funciones de D19; `service_role` solo en la Edge Function | ✅ |
 | Las cuentas no se borran y la bitácora se conserva | ✅ (sin política DELETE; A1) |
 | Documentación al día: auditoría, README y tipos regenerados | ✅ auditoría · ✅ README · ✅ tipos regenerados (idénticos) |

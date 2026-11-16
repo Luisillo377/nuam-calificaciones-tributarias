@@ -8,7 +8,7 @@
 | Diseño de referencia | Diagrama `05_procesos_secuencia_login_rls.drawio` · Prototipo Figma, pantallas 01–05, 25, 29 |
 | Fecha | 13-nov-2026 |
 | Auditor | Claude (Tech Lead), a pedido del equipo |
-| Estado | **Cerrada** el 14-nov-2026 por decisión del equipo (Luis Muñoz). Todos los criterios con evidencia (§2). La revisión por otro integrante (P-4) no quedó registrada en este documento: si se hace, anotar quién y cuándo. |
+| Estado | **Cerrada técnicamente (D15)** el 14-nov-2026. Todos los criterios con evidencia (§2). La revisión de pares (P-4) queda abierta y se hace en la revisión de la E1, a más tardar el 25-nov, con Matías Cerda (`docs/03_construccion/revision_pares/E1_guia_revision.md`). Corregido el 15-nov por D20 (G-8): antes decía «Cerrada». |
 
 ## 1. Alcance auditado
 
@@ -100,7 +100,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | ~~P-1~~ | ~~Prueba manual de los 4 usuarios~~ → **hecha** el 13-nov por el equipo; evidencia en la base y en la auditoría de Auth. | Equipo | — |
 | ~~P-2~~ | ~~Evidencia del bloqueo~~ → **hecha**: `429` en los logs (14-nov, 01:56:07 y 01:56:11 UTC) y bloqueo visible en la app. | Equipo + Tech Lead | — |
 | ~~P-3~~ | ~~Aplicar migraciones en Supabase~~ → **hecho**: aplicadas, tipos regenerados y 47/47 en la base real. | Tech Lead | — |
-| P-4 | Revisión por otro integrante (Definition of Done del informe). | Equipo | Sí |
+| P-4 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Cerda). | Equipo | No (D15) |
 | P-5 | ~~Bloqueo del segundo navegador~~ → **verificado** con Jorge. Queda opcional observar el cierre real a los 30 min sin actividad (ya cubierto por U3, U6 y pruebas unitarias del límite exacto). | Equipo | No |
 | P-6 | Botón del administrador para cerrar las sesiones de un usuario. Mientras tanto, SQL documentado en el README. | HU-04 | No (HU-04) |
 | R-1 | Riesgo aceptado: las funciones de rol, `sesion_vigente`, `registrar_consentimiento` y `registrar_actividad` son `SECURITY DEFINER` ejecutables por `authenticated` (advertencia del advisor). Solo leen o escriben datos del propio usuario, identificado por su JWT. El aviso «RLS sin políticas» en `sesiones_actividad` es intencional: la tabla solo se usa desde esas funciones. | — | No |
@@ -117,5 +117,5 @@ Requisito → criterio → implementación → prueba → resultado.
 | Cumple sus criterios de aceptación | ✅ todos, con evidencia manual y automática (§2) |
 | Pasa sus pruebas | ✅ 56 frontend · ✅ 55 base |
 | Respeta las políticas RLS | ✅ |
-| Revisada por otro integrante | ⏳ P-4 |
+| Revisada por otro integrante | Abierta según D15 (Matías Cerda, 25-nov) |
 | Documentación actualizada | ✅ este documento · decisiones D10 a D13 en `docs/02_decisiones.md` · README «Sesiones» |

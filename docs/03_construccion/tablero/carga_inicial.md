@@ -11,6 +11,8 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 > **⚠ Pendiente de confirmar por el usuario.** Antes de la carga hay que confirmar quién hizo cada ítem marcado con «?», y si T01–T05 están terminados. Lo que no se confirme queda en *Por hacer* o *En progreso*, nunca en *Hecho*.
 >
 > **Confirmado (15-nov):** el responsable real de HU-01, HU-02 y HU-03 es **Matías Soto**, como en el plan.
+>
+> **Corrección (16-nov):** el usuario aclaró que HU-01 a HU-04 y la T05 las construyó **Luis Muñoz**. Matías Soto es el responsable solo en el plan (Tabla 3). Las tarjetas se asignan a Luis Muñoz y las revisa Matías Soto (adenda 2 de D15). La línea anterior se conserva como historial.
 
 ## Sprints
 
@@ -107,5 +109,6 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | 15-nov | NUAM-24 HU-04 | Por hacer → En progreso | T0–T2, `b962464`, `46726a6` |
 | 15-nov | NUAM-24 HU-04 | En progreso → En revisión; NUAM-46 y NUAM-47 → Hecho | A7/A8 7/7, M1/M2, `304dc22`, auditoría HU-04 |
 | 15-nov | NUAM-14 T05 | Hecho → En progreso (corrección del registro) | El usuario confirmó que no existe el documento con la matriz OWASP |
+| 16-nov | NUAM-14, NUAM-21 a NUAM-24 | Responsable: Luis Muñoz; revisor de pares: Matías Soto | Aclaración del usuario; adenda 2 de D15 |
 
 E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hecho* hasta la revisión de pares agrupada (D15), a más tardar el 25-nov.

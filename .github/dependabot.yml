@@ -3,7 +3,10 @@
 # lint, typecheck, pruebas y build) antes de integrarse.
 version: 2
 updates:
-  # Raíz del monorepo: CLI de Supabase y package-lock.json compartido
+  # Raíz del monorepo. El proyecto usa npm workspaces con un solo
+  # package-lock.json (en la raíz), así que esta entrada cubre tanto la raíz
+  # (CLI de Supabase) como el workspace app/. No hay entrada aparte para /app:
+  # duplicaría cada pull request.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -14,18 +17,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
-
-  # App React + TypeScript (workspace app/)
-  - package-ecosystem: npm
-    directory: /app
-    schedule:
-      interval: weekly
-      day: monday
-      time: "08:00"
-      timezone: America/Santiago
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
+    ignore:
+      # Los tipos siguen al runtime mínimo soportado (Node 22: CI, engines,
+      # README); cambiar de versión mayor es una decisión del Tech Lead.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # Acciones usadas en .github/workflows
   - package-ecosystem: github-actions

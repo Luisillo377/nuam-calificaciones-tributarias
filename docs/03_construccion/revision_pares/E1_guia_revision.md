@@ -6,14 +6,16 @@
 | Decisión | **D15**: cada HU se cerró técnicamente; la revisión de otro integrante se hace una sola vez para toda la épica |
 | Plazo | **25-nov-2026** |
 | Estado de las HU | En revisión en Jira hasta que termine esta revisión |
-| Matriz de seguridad | [Plan de pruebas y matriz OWASP](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md) (T05, borrador) |
+| Matriz de seguridad | [Plan de pruebas y matriz OWASP](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md) (T05, borrador para revisión; la revisa Matías Soto, ver §1 y §3) |
 
 ## 1. Asignación
 
 | Revisor | Rol en el informe EV2 | Revisa | Jira |
 |---|---|---|---|
-| **Matías Soto** | Datos y seguridad | **HU-02** Aislar la información de cada corredor · **HU-03** Registrar los cambios en una bitácora | NUAM-22 · NUAM-23 |
+| **Matías Soto** | Datos y seguridad | **HU-02** Aislar la información de cada corredor · **HU-03** Registrar los cambios en una bitácora · **T05** Plan de pruebas y matriz OWASP | NUAM-22 · NUAM-23 · NUAM-14 |
 | **Matías Cerda** | Integración y calidad | **HU-01** Iniciar sesión y operar según el rol · **HU-04** Administrar las cuentas de usuario | NUAM-21 · NUAM-24 |
+
+> **T05:** la revisa Matías Soto (adenda D15, 16-nov). Matías Cerda es su responsable en la Tabla 3 del EV2 y no puede revisar su propio entregable.
 
 ## 2. Cómo se reproducen las pruebas (D20 G-7)
 
@@ -98,6 +100,18 @@ Pruebas contra la API real con inicio de sesión real (19 al 15-nov). Antes, el 
 | Auditoría y evidencia | [HU-04_cuentas.md](../auditorias/HU-04_cuentas.md) · capturas M1/M2 en [evidencias/](../auditorias/evidencias/) (`HU-04_M1_*`, `HU-04_M2_*`; la captura 2 es una desviación aceptada) |
 | Pruebas | BD: R1–R3, A1–A6 · unitarias: `validacion.test.ts`, `mensajes.test.ts`, `registro.test.ts`, `activarCuenta.test.tsx` · API: `cuentas.apitest.ts` (7, necesita el TOTP de la administradora) |
 
+### T05 · Plan de pruebas y matriz OWASP (NUAM-14) · revisa Matías Soto
+
+| Ítem | Detalle |
+|---|---|
+| Entregable | [`docs/02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md`](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md): estrategia y niveles de prueba (§1), matriz OWASP Top 10 (§2), trazabilidad por HU (§3 y §4), diferencias con el Informe EV2 resueltas por D20 (§5) y defectos de T05 (§6) |
+| Qué revisar | Cada riesgo **cubierto** (A05, A06, A07, A08 y A09) y cada parte con ✅ de los parciales (A01 a A04). Para cada uno, comprueba que la prueba citada **existe**, que **demuestra lo que dice la matriz** y que **pasa**. Cita archivo:línea. Revisa también que el resumen bajo la matriz cuadre: 5 cubiertos, 4 parciales, 0 solo planificados y 1 no aplica (A10) |
+| Requisitos | Tablas 20 y 22 del Informe EV2 · D20 (G-1 a G-8) · adenda D15 |
+| Commits | `56a7c53`, `f200ea8`, `70cb377`, `11a0b26`, `1b15cda`, `2c69ae3`, `03f44b7` |
+| Archivos clave | El plan · `.github/workflows/ci.yml` (jobs `app` y `secretos`) · `.github/dependabot.yml` · `.gitleaksignore` · `app/.oxlintrc.json` (`react/no-danger`) · `supabase/pruebas/pruebas_nube.sql` (familias S, C, U, H, B, R, A e I) · `app/src/api/*.apitest.ts` |
+| Sin credenciales (§2.1) | `npm test` (131) y `npm run lint && npm run typecheck && npm run build` · el CI de `main` en GitHub Actions (jobs `app` y `secretos` en verde; última evidencia en la matriz: runs 43932893199 y 43935820551) · `.gitleaksignore`: solo dos huellas exactas, cada una con su razón, sin excepciones por ruta ni por patrón · `dependabot.yml`: una entrada npm en la raíz (cubre `app/`), GitHub Actions, y `@types/node` sin saltos de versión mayor |
+| Sesión guiada (§2.2) | `npm run db:test` (120 pruebas, entre ellas I1–I3 de inyección SQL) y `npm run test:api` (19, entre ellas G-2 de `cuentas.apitest.ts`). Las corre el dueño; el revisor verifica que la salida coincide con lo que cita la matriz |
+
 ## 4. Lista de verificación
 
 Marca cada casilla en la HU que revisas. Si algo no se cumple, repórtalo (§5). La [matriz OWASP](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md) indica qué prueba demuestra cada control.
@@ -138,7 +152,7 @@ Marca cada casilla en la HU que revisas. Si algo no se cumple, repórtalo (§5).
 
 ## 5. Cómo reportar un hallazgo
 
-Cada hallazgo va como **comentario en la tarjeta Jira de la HU** (NUAM-21 a NUAM-24), con este formato:
+Cada hallazgo va como **comentario en la tarjeta Jira de la HU** (NUAM-21 a NUAM-24) **o de la T05** (NUAM-14), con este formato:
 
 ```
 Hallazgo: <título corto>

@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Actividad | **T05** Plan de pruebas y matriz OWASP (Jira **NUAM-14**) |
-| Estado | **Borrador para revisión**, actualizado con **D20** (brechas G-1 a G-8). Lo revisa Matías Cerda (responsable de T05 en la Tabla 3 del Informe EV2). |
+| Estado | **Borrador para revisión**, actualizado con **D20** (brechas G-1 a G-8). Lo revisa **Matías Soto** (decisión del usuario, 16-nov), junto con HU-02 y HU-03 (guía de revisión E1). En la Tabla 3 del Informe EV2, el responsable de T05 es Matías Cerda. |
 | Fecha | 15-nov-2026 (D20 aplicada el mismo día) |
 | Fuentes | Informe Diagnóstico vigente (`Informe_Diagnostico_nuam_ready.docx`): Tabla 9 (RF-01 a RF-19), Tabla 10 (RNF-01 a RNF-10) y **§4.4, Tabla 19 (riesgos OWASP)**, que es la fuente de los riesgos de esta matriz (D20 G-1) · Informe EV2 (`docs/02_diseno/Informe_EV2_Diseno_Solucion_nuam.docx`): Tabla 17 (autenticación), Tabla 20 (amenazas), Tabla 21 (codificación segura) y Tabla 22 (plan por nivel) · auditorías de HU-01 a HU-04 (`docs/03_construccion/auditorias/`) · decisiones D8 a D19 (`docs/02_decisiones.md`) |
 | Alcance | Las pruebas que ya existen (E1, cerrada técnicamente) y las que la E2 debe agregar (HU-05 a HU-15) |

@@ -1,0 +1,11 @@
+# Hallazgos de gitleaks revisados por el Tech Lead (16-nov-2026, NUAM-14) que NO son secretos.
+# Se excluye solo cada hallazgo exacto (commit:archivo:regla:línea). La regla
+# generic-api-key sigue activa para todo lo demás; no hay excepciones por ruta ni por patrón.
+
+# D9: clave PUBLICABLE de Supabase (sb_publishable_…). Es pública por diseño: va en el
+# navegador y los datos los protege la RLS. La clave secreta nunca está en el repositorio.
+5018de4a323bb1e64020ae274e7ef95d1e592f43:app/.env.example:generic-api-key:12
+
+# Fixture ficticio: token_hash inventado en un doble de prueba del manejador de la Edge
+# Function (prueba unitaria sin red). No corresponde a ningún token real.
+0290df6067b2a2e712b68e9cd4698624ede5d8d1:app/src/cuentas/registro.test.ts:generic-api-key:30

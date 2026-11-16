@@ -105,7 +105,7 @@ Este documento actualiza la Tabla 22 del EV2 con lo que realmente se construyó:
 | **HU-14** Publicar oficiales | RF-14 | Al actualizar la oficial, X conserva su ajuste y las demás ven la nueva versión; solo el administrador con aal2 publica | BD (extender H) · API · manual |
 | **HU-15** Consultar y exportar como auditor (Could) | RF-18, RF-19 | El auditor no ve opciones para modificar; el archivo tiene las columnas y filtros de la grilla; `neutralizarFormula` neutraliza `=`, `+`, `-`, `@`, tabulación y retorno (A03-c) | Unitarias · manual |
 | **Transversal (T20)** Respaldo y despliegue | RNF-08, A01-e, A03-b | `pg_dump` diario programado en GitHub Actions y **una restauración probada** durante el proyecto (A02-d) · CSP con `frame-ancestors 'none'` en el servidor de despliegue de Docker (D20) | Manual con evidencia · revisión de encabezados |
-| **Transversal (T21)** Pruebas y entrega | RNF-06, RNF-10 | Recorrido de extremo a extremo de las historias Must; pruebas en Chrome, Edge y Firefox; cobertura de al menos 80 % en la lógica del frontend (criterio de la Tabla 22 del EV2, hoy sin medir); revisar los primeros resultados de gitleaks y Dependabot | Manual · CI |
+| **Transversal (T21)** Pruebas y entrega | RNF-06, RNF-10 | Recorrido de extremo a extremo de las historias Must; pruebas en Chrome, Edge y Firefox; cobertura de al menos 80 % en la lógica del frontend (criterio de la Tabla 22 del EV2, hoy sin medir); mantener en verde gitleaks y `npm audit` en el CI y revisar cada semana las pull requests de Dependabot (los primeros resultados ya se revisaron el 16-nov: ver A05 y A06) | Manual · CI |
 
 ## 5. Diferencias con el Informe EV2 y cómo se resolvieron (D20)
 

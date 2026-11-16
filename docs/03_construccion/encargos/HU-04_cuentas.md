@@ -137,7 +137,7 @@ Además, deben pasar todos estos controles, sin hallazgos nuevos:
 - [ ] RLS: la matriz no cambia. El estado de una cuenta solo cambia por las funciones de D19. `service_role` existe solo en la Edge Function.
 - [ ] Las cuentas no se borran y la bitácora se conserva.
 - [ ] Documentación al día: auditoría HU-04, README (sesiones, Edge Function y cómo desplegarla) y tipos regenerados.
-- [ ] Revisión de pares: **abierta según D15** (revisa Matías Cerda, hasta el 25-nov).
+- [ ] Revisión de pares: **abierta según D15** (revisa Matías Soto, hasta el 25-nov; adenda 2 de D15).
 
 ## 5. Qué me entregas
 

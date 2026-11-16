@@ -149,6 +149,8 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Qué la cambiaría:** que el docente exija la revisión de pares por historia, o que la revisión de la E1 encuentre un defecto de seguridad. En ese caso se vuelve a (A) desde ese momento.
 
+**Adenda (16-nov-2026).** La **T05** (plan de pruebas y matriz OWASP, NUAM-14) la revisa **Matías Soto**, junto con HU-02 y HU-03. Lo confirmó el usuario. Según la Tabla 3 del informe EV2, Matías Cerda es el responsable de T05, así que no puede revisar su propio entregable. Vale lo dicho en (C): Matías puede apoyarse en su IA, pero la revisión cuenta solo si él la hace, la firma y puede defenderla.
+
 ### D16: diseño de la consulta de la bitácora · Decidida por el Tech Lead (13-nov-2026; RF-17, RNF-05, HU-03)
 **Contexto:** las tareas T1 (tabla de solo inserción) y T2 (triggers) de HU-03 ya existen desde la EV2 (`20261113202944_modelo.sql`, `20261113202950_logica.sql`). Falta la T3, la pantalla de consulta. Encontramos un problema: si la vista de la bitácora se une con `calificaciones`, la RLS (`calif_select`) le oculta al **administrador** las calificaciones de las corredoras, porque solo ve las oficiales. Además, una calificación eliminada ya no existe en esa tabla. En ambos casos, la bitácora mostraría filas sin instrumento.
 

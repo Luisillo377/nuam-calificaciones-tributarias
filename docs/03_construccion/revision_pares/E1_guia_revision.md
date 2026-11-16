@@ -15,19 +15,15 @@
 | **Matías Soto** | Datos y seguridad | **HU-02** Aislar la información de cada corredor · **HU-03** Registrar los cambios en una bitácora | NUAM-22 · NUAM-23 |
 | **Matías Cerda** | Integración y calidad | **HU-01** Iniciar sesión y operar según el rol · **HU-04** Administrar las cuentas de usuario | NUAM-21 · NUAM-24 |
 
-## 2. Preparación (una vez)
+## 2. Cómo se reproducen las pruebas (D20 G-7)
 
-1. Clona o actualiza el repositorio en `main` y sigue la **Parte A** del README (`npm install`, `app/.env.local` desde `app/.env.example`).
-2. Para las pruebas de la base, sigue la **Parte B** del README (CLI de Supabase con sesión iniciada y el proyecto vinculado). Nunca levantes Supabase local: todo corre en la nube.
-3. Para las pruebas de API, crea **tu propio** `app/.env.test.local` desde `app/.env.test.example` (ver §6).
-4. Antes de correr `test:api`, cierra en la app las sesiones de los usuarios de prueba: solo se permite una sesión a la vez (D12).
+Las credenciales de los usuarios de prueba **no salen del `app/.env.test.local` del dueño del proyecto**. Por eso la revisión tiene dos partes.
 
-### Comandos para reproducir las pruebas (desde la raíz)
+### 2.1 El revisor, solo y sin credenciales
 
-```bash
-npm run db:test
-```
-Termina con un error que dice `REPORTE 117 de 117 pruebas OK (todo revertido)`. Ese error es intencional: obliga a Postgres a deshacer todos los datos de prueba.
+1. Clona o actualiza el repositorio en `main` y sigue la **Parte A** del README (`npm install`; `app/.env.local` desde `app/.env.example`, que solo tiene la URL y la clave publicable).
+2. Lee el código, las migraciones, las auditorías y las evidencias de §3.
+3. Corre, desde la raíz:
 
 ```bash
 npm test
@@ -35,13 +31,26 @@ npm test
 Pruebas unitarias del frontend (131 al 15-nov).
 
 ```bash
-npm run test:api
-```
-Pruebas contra la API real con inicio de sesión real (17 al 15-nov). Sin credenciales se omiten.
-
-```bash
 npm run lint && npm run typecheck && npm run build
 ```
+El lint incluye la regla `react/no-danger` (D20 G-6).
+
+### 2.2 Sesión guiada con el dueño (con credenciales)
+
+Las pruebas que necesitan credenciales las **ejecuta el dueño del proyecto** en su equipo, mientras el revisor observa y verifica la salida. El revisor puede pedir que se repita cualquier comando o que se abra cualquier archivo.
+
+```bash
+npm run db:test
+```
+Termina con un error que dice `REPORTE 120 de 120 pruebas OK (todo revertido)`. Ese error es intencional: obliga a Postgres a deshacer todos los datos de prueba.
+
+```bash
+npm run test:api
+```
+Pruebas contra la API real con inicio de sesión real (19 al 15-nov). Antes, el dueño cierra en la app las sesiones de los usuarios de prueba: solo se permite una sesión a la vez (D12).
+
+- **Pruebas manuales** (inicio de sesión con TOTP, bitácora como auditor, alta y baja de cuentas): las hace el dueño en la app y el revisor compara con las capturas de la auditoría.
+- Al terminar, el dueño verifica que no quedaron sesiones abiertas.
 
 ## 3. Material por historia
 
@@ -150,7 +159,9 @@ El Tech Lead convierte los hallazgos en un encargo de corrección. Las HU siguen
 
 ## 6. Credenciales
 
-- Cada revisor usa **su propio** `app/.env.test.local`, creado con `cp app/.env.test.example app/.env.test.local`. El archivo está en `.gitignore` y nunca se sube.
-- **Pendiente de definir por el Tech Lead:** cómo recibe cada revisor las contraseñas de los usuarios de prueba y el secreto TOTP de la administradora (o si cada revisor usa usuarios de prueba propios). En ningún caso se comparten por chat, correo ni Jira. Mientras no esté definido, `db:test` y `npm test` se pueden correr sin esas credenciales, y `test:api` se omite.
+- **D20 G-7:** las contraseñas de los usuarios de prueba y el secreto TOTP de la administradora **no salen del `app/.env.test.local` del dueño del proyecto**. Ese archivo está en `.gitignore` y nunca se sube.
+- **Sin credenciales**, el revisor corre solo lo que no las necesita: revisión del código, `npm test`, lint, typecheck y build (§2.1).
+- **Con credenciales** (`db:test`, `test:api` y las pruebas manuales), se hace una **sesión guiada**: las ejecuta el dueño mientras el revisor observa y verifica (§2.2).
+- Nadie comparte credenciales por chat, correo ni Jira.
 - Esta guía no contiene contraseñas, secretos TOTP ni tokens, y los reportes tampoco deben contenerlos (si una captura los muestra, se tapan antes de adjuntarla).
 - No se usan atajos para entrar como otra persona: ni tokens copiados, ni `t_como`, ni la clave `service_role`.

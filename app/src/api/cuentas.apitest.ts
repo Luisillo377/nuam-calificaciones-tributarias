@@ -47,9 +47,17 @@ async function entrar(cred: { email: string; password: string }, conTotp = false
   if (error) throw new Error(`No se pudo iniciar sesión como ${cred.email}: ${error.message}`)
   if (conTotp) {
     const { data: f, error: ef } = await cliente.auth.mfa.listFactors()
-    if (ef || !f.totp[0]) throw new Error(`${cred.email} no tiene un factor TOTP verificado`)
-    const { error: ev } = await cliente.auth.mfa.challengeAndVerify({ factorId: f.totp[0].id, code: codigoTotp(TOTP_SECRETO) })
-    if (ev) throw new Error(`El código TOTP de ${cred.email} fue rechazado: ${ev.message}`)
+    const fallo = ef || !f.totp[0]
+      ? `${cred.email} no tiene un factor TOTP verificado`
+      : (await cliente.auth.mfa.challengeAndVerify({ factorId: f.totp[0].id, code: codigoTotp(TOTP_SECRETO) })).error
+        // Un mismo código no se acepta dos veces: si la suite se repite dentro de los mismos 30 s, falla aquí.
+        ? `El código TOTP de ${cred.email} fue rechazado (si repetiste la prueba, espera 30 s)`
+        : null
+    if (fallo) {
+      // No dejar abierta la sesión que ya se creó con la contraseña (sesión única, D12).
+      await cliente.auth.signOut({ scope: 'local' })
+      throw new Error(fallo)
+    }
   }
   const { data, error: e } = await cliente.rpc('registrar_actividad', { p_navegador: 'Prueba API (Vitest)', p_actividad: true })
   if (e) throw e
@@ -156,5 +164,43 @@ describe.skipIf(!hayCredenciales)('A7 y A8 · HU-04 cuentas por la API real', ()
     })
     expect(r.status).toBe(403)
     expect(((await r.json()) as { code?: string }).code).toBe('42501')
+  })
+
+  // ---------- D20 G-2 · OWASP A03: inyección SQL por la API real ------------
+  // Cargas dentro del largo de cada campo: demuestran la parametrización, no un rechazo por largo.
+  const NOMBRE_INYECTADO = "Robert'); DROP TABLE usuarios;-- ' OR '1'='1"
+
+  it('G-2 Edge Function: un nombre con inyección SQL llega al INSERT como dato (409 por el RUT repetido) y no altera nada', async () => {
+    const contar = async () => (await admin.from('usuarios').select('id', { count: 'exact', head: true })).count
+    const antes = await contar()
+    expect(antes).toBeGreaterThan(0)
+    // Pasa la validación (≤ 100 caracteres) y llega al INSERT de PostgREST; el RUT repetido hace que
+    // la base lo rechace con 23505 (dato evaluado), así que no queda ninguna cuenta creada.
+    const r = await llamar({ ...BASE, nombre: NOMBRE_INYECTADO, correo: 'a7.inyeccion@nuam.test', rut: rutAnalista }, await token(admin))
+    expect(r.estado).toBe(409)
+    expect(r.cuerpo?.error?.codigo).toBe('duplicado')
+    expect(await contar()).toBe(antes)
+    // Se revisa sin poner la carga en la URL: el cortafuegos de Supabase (Cloudflare) corta con 403
+    // cualquier URL que contenga «DROP TABLE» antes de que llegue a PostgREST (ver plan T05, X-7).
+    const { data, error } = await admin.from('usuarios').select('nombre')
+    expect(error).toBeNull()
+    expect((data ?? []).map((u) => u.nombre)).not.toContain(NOMBRE_INYECTADO)
+  })
+
+  it('G-2 PostgREST: filtros con inyección SQL se comparan como valor y no filtran filas de más', async () => {
+    const visibles = (await analista.from('calificaciones').select('id', { count: 'exact', head: true })).count
+    expect(visibles).toBeGreaterThan(0)
+    // Cargas que llegan a PostgREST por la URL (las que contienen «DROP TABLE» las corta antes el cortafuegos;
+    // esas se prueban en el cuerpo del POST de arriba y en la base, I1–I3 de pruebas_nube.sql).
+    for (const carga of ["' OR '1'='1", "'--", 'ADP),id.gt.0,(x', 'ADP" OR "1"="1', "O'Brien'; SELECT 1;--"]) {
+      const porInstrumento = await analista.from('calificaciones').select('id').eq('instrumento', carga)
+      expect(porInstrumento.error).toBeNull()
+      expect(porInstrumento.data).toEqual([])
+      const porDescripcion = await analista.from('calificaciones').select('id').eq('descripcion', carga)
+      expect(porDescripcion.error).toBeNull()
+      expect(porDescripcion.data).toEqual([])
+    }
+    // Nada se borró ni cambió: la analista sigue viendo las mismas filas
+    expect((await analista.from('calificaciones').select('id', { count: 'exact', head: true })).count).toBe(visibles)
   })
 })

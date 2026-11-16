@@ -1,0 +1,39 @@
+# D20 (G-4) · OWASP A06: Dependabot propone actualizaciones de dependencias.
+# Cada propuesta entra como pull request y pasa por el CI (npm audit, gitleaks,
+# lint, typecheck, pruebas y build) antes de integrarse.
+version: 2
+updates:
+  # Raíz del monorepo: CLI de Supabase y package-lock.json compartido
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+
+  # App React + TypeScript (workspace app/)
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Acciones usadas en .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Santiago
+    commit-message:
+      prefix: "chore(ci)"

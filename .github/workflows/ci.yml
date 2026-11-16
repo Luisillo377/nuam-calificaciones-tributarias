@@ -27,3 +27,25 @@ jobs:
           # El build no se conecta: solo necesita valores con forma válida.
           VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+
+  # D20 (G-5) · OWASP A05: busca secretos en TODO el historial de git.
+  # El escaneo nativo de GitHub no está disponible para repositorios privados del plan gratuito.
+  secretos:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.21.2
+      # SHA-256 publicado en gitleaks_8.21.2_checksums.txt de la release oficial
+      GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # historial completo, no solo el último commit
+      - name: Instalar gitleaks (versión fija y suma verificada)
+        run: |
+          archivo="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$archivo" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archivo}"
+          echo "${GITLEAKS_SHA256}  ${archivo}" | sha256sum -c -
+          tar -xzf "$archivo" gitleaks
+      - name: Escanear el historial
+        # --redact: si encuentra algo, el registro del CI no muestra el valor del secreto
+        run: ./gitleaks git --redact --verbose --exit-code 1 .

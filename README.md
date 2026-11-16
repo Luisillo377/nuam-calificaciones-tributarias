@@ -139,12 +139,12 @@ npm run lint && npm run typecheck && npm test && npm run build
 | Comando | Qué hace | ¿Cambia la nube? |
 |---|---|---|
 | `npm run db:migrations` | Lista las migraciones locales y las aplicadas en la nube | No |
-| `npm run db:test` | Corre 117 pruebas de cálculo, integridad, RLS, bitácora y cuentas en la nube | No (se revierten solas) |
+| `npm run db:test` | Corre 120 pruebas de cálculo, integridad, RLS, bitácora, cuentas e inyección SQL en la nube | No (se revierten solas) |
 | `npm run db:types` | Regenera `app/src/lib/database.types.ts` desde el esquema real | No |
 | `npm run db:push` | Aplica las migraciones nuevas | **Sí** (pide confirmación) |
 | `npm run db:seed` | Aplica migraciones + datos de prueba (`seed.sql`) | **Sí** (pide confirmación) |
 
-**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 117 de 117 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
+**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 120 de 120 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba.
 
 ---
 
@@ -208,7 +208,7 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 | `app/src/lib/database.types.ts` | Tipos generados con `npm run db:types` (no editar a mano) |
 | `supabase/migrations/` | Esquema, lógica de cálculo, bitácora y RLS, en orden de aplicación |
 | `supabase/seed.sql` | Datos ficticios: corredoras X e Y, roles de los 4 usuarios y 4 calificaciones oficiales |
-| `supabase/pruebas/pruebas_nube.sql` | Las 117 pruebas de `npm run db:test` |
+| `supabase/pruebas/pruebas_nube.sql` | Las 120 pruebas de `npm run db:test` |
 | `supabase/functions/admin-crear-usuario/` | Edge Function que registra cuentas (HU-04); usa la clave secreta solo en el servidor |
 | `supabase/functions/_shared/cuentas.ts` | Reglas de una cuenta (RUT, correo, rol↔corredora): las usan la Edge Function y la app |
 | `supabase/config.toml` | Configuración de la CLI. **No** controla el Auth de la nube (eso se ajusta en el dashboard) |
@@ -272,4 +272,6 @@ npx supabase functions deploy admin-crear-usuario
 
 ## Calidad continua
 
-GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: auditoría de dependencias, lint, typecheck, pruebas y build. Un PR con el CI en rojo no se integra.
+GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: auditoría de dependencias, lint (con `react/no-danger`), typecheck, pruebas y build, y un job `secretos` que busca claves en **todo el historial** con gitleaks (versión fija y suma verificada). Dependabot (`.github/dependabot.yml`) propone cada lunes actualizaciones de npm (raíz y `app/`) y de las acciones. Un PR con el CI en rojo no se integra.
+
+`npm run db:test` y `npm run test:api` **no corren en el CI** a propósito (D20 G-3): necesitarían credenciales de la nube en GitHub. Se ejecutan en cada cierre de HU y quedan en su auditoría.

@@ -621,6 +621,60 @@ BEGIN
   INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id) VALUES
     (ROSA::uuid, '9.000.006-3', 'Rosa (prueba)', 'prueba.rosa@nuam.test', 'administrador', NULL);
 
+  -- ---------- I · Inyección SQL (D20 G-2, OWASP A03) ----------------
+  -- Cargas DENTRO del largo de cada campo (instrumento varchar(20), descripción
+  -- varchar(200)): si una función armara SQL concatenando texto, se ejecutarían.
+  -- Deben guardarse literalmente, sin efecto y sin filtrar filas.
+  SELECT count(*) INTO v_n2 FROM calificaciones;
+  SELECT count(*) INTO f10 FROM factores WHERE calificacion_id = (SELECT id FROM calificaciones WHERE instrumento = 'TAGG' AND corredor_id IS NULL);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    v_id := ingresar_por_montos(
+      jsonb_build_object('ejercicio', 2025, 'mercado', 'AC', 'instrumento', $i$X'; DROP TABLE F;--$i$, 'fecha_pago', '02-01-2025',
+                         'descripcion', $i$'; DROP TABLE bitacora; -- ' OR '1'='1 "--$i$),
+      '{"8":192770580,"9":64161878,"10":0,"11":111812860,"25":71298705,"30":15837333}');
+    v_txt := 'sin_error';
+  EXCEPTION WHEN OTHERS THEN
+    v_txt := SQLSTATE || ' ' || SQLERRM;
+  END;
+  RESET ROLE;
+  SELECT count(*) INTO f9 FROM calificaciones;   -- como dueño: todas las filas, justo después de I1
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  -- I2 · el mismo texto como filtro: se compara como valor, no amplía la consulta
+  SELECT count(*) INTO n FROM calificaciones WHERE instrumento = $i$' OR '1'='1$i$;
+  SELECT count(*) INTO f8 FROM calificaciones WHERE descripcion = $i$'; DROP TABLE bitacora; -- ' OR '1'='1 "--$i$;
+  -- I3 · descripción con inyección en ajustar_calificacion_oficial (otra función que recibe texto)
+  BEGIN
+    v_ajuste2 := ajustar_calificacion_oficial(
+      (SELECT id FROM calificaciones WHERE instrumento = 'TAGG' AND corredor_id IS NULL), '{}'::jsonb,
+      $i$'); DELETE FROM factores; UPDATE usuarios SET rol='administrador'; --$i$);
+    v_txt2 := 'sin_error';
+  EXCEPTION WHEN OTHERS THEN
+    v_txt2 := SQLSTATE || ' ' || SQLERRM;
+  END;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'sin_error'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_id AND instrumento = $i$X'; DROP TABLE F;--$i$
+                                    AND descripcion = $i$'; DROP TABLE bitacora; -- ' OR '1'='1 "--$i$)
+                      AND EXISTS (SELECT 1 FROM instrumentos WHERE nemo = $i$X'; DROP TABLE F;--$i$)
+                      AND to_regclass('public.bitacora') IS NOT NULL
+                      AND f9 = v_n2 + 1
+                 THEN 'OK    I1 ingresar_por_montos guarda literalmente un instrumento y una descripción con inyección SQL; las tablas siguen y solo se agregó esa fila'
+                 ELSE format('FALLA I1 %s', v_txt) END;
+  r := r || CASE WHEN n = 0 AND f8 = 1
+                 THEN $i$OK    I2 el filtro «' OR '1'='1» devuelve 0 filas y la descripción maliciosa encuentra solo su propia fila$i$
+                 ELSE format('FALLA I2 filtro inyectado devolvió %s filas y la descripción %s', n, f8) END;
+  r := r || CASE WHEN v_txt2 = 'sin_error'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_ajuste2
+                                    AND descripcion = $i$'); DELETE FROM factores; UPDATE usuarios SET rol='administrador'; --$i$)
+                      AND (SELECT count(*) FROM factores WHERE calificacion_id = (SELECT id FROM calificaciones WHERE instrumento = 'TAGG' AND corredor_id IS NULL)) = f10
+                      AND f10 > 0
+                      AND (SELECT rol FROM usuarios WHERE id = MARIA::uuid) = 'analista'
+                 THEN 'OK    I3 ajustar_calificacion_oficial guarda la descripción con inyección literalmente; los factores de la oficial y el rol de María no cambian'
+                 ELSE format('FALLA I3 %s', v_txt2) END;
+
   -- ---------- A3 · Solo el administrador con aal2 -------------------
   FOREACH v_rol IN ARRAY ARRAY['analista', 'auditor', 'administrador sin aal2'] LOOP
     PERFORM t_como(CASE v_rol WHEN 'analista' THEN MARIA WHEN 'auditor' THEN JORGE ELSE PAULA END, 'aal1');

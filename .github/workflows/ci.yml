@@ -12,7 +12,7 @@ jobs:
   app:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -37,7 +37,7 @@ jobs:
       # SHA-256 publicado en gitleaks_8.21.2_checksums.txt de la release oficial
       GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # historial completo, no solo el último commit
       - name: Instalar gitleaks (versión fija y suma verificada)

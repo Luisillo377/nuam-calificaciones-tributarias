@@ -184,6 +184,106 @@ Durante la construcción, el programador reportó seis contradicciones (X-1 a X-
 
 **No queda deuda técnica de la HU-03.**
 
+### D18: tablero Kanban del proyecto · Decidida por el Tech Lead (14-nov-2026; informe §7.2)
+**Contexto:** el informe elige Scrum con un tablero Kanban para el seguimiento diario, con las columnas Por hacer → En progreso → En revisión → Hecho, y menciona «Trello o Jira». El tablero nunca se armó. El seguimiento se ha hecho con encargos y auditorías en el repo. En la revisión del 12-nov, el docente preguntó qué herramienta usaba el equipo y quién organizaba el trabajo.
+
+**Opciones:** (A) Trello; (B) Jira; (C) GitHub Projects en el mismo repositorio.
+
+**Decisión:** (B) **Jira Cloud, plan Free** (gratis y sin plazo hasta 10 usuarios; el equipo son 3). Corrige la primera versión de esta D18, que había elegido (C). Razones:
+- es la herramienta que nombra el informe, así que no hay desviación;
+- su proyecto tipo Scrum trae sprints, épicas y puntos de historia de forma nativa;
+- el Tech Lead lo actualiza a través del conector de Atlassian: cuando revisa un reporte del programador, mueve la tarjeta.
+
+La trazabilidad con el código se logra poniendo la clave del issue en cada commit (p. ej. `NUAM-3`).
+
+Estructura (proyecto Jira tipo Scrum, con el tablero configurado así):
+- **Columnas (Status):** exactamente las del informe: Por hacer, En progreso, En revisión y Hecho. Límite WIP: 1 en *En progreso* por integrante (regla de una HU a la vez).
+- **Ítems:** un *issue* por HU (HU-01 a HU-15). La HU-16 es Won't y queda fuera. Las tareas T1, T2, … de cada HU van como sub-issues o como lista de verificación.
+- **Campos:** Épica (E1, E2), Sprint (iteraciones S2 13–27 nov, S3 30 nov–16 dic, S4 17–18 dic), MoSCoW, Puntos y Responsable.
+- **Significado de las columnas:**
+  - *En revisión* = la HU está cerrada técnicamente y espera la revisión de pares (D15);
+  - *Hecho* = DoD completa, incluida la revisión de pares.
+- **Carga inicial:**
+  - HU-01, HU-02 y HU-03 van a *En revisión*;
+  - HU-04 va a *Por hacer* en el S2;
+  - las demás van al S3.
+- **Honestidad:** en la descripción del tablero queda escrito que se creó el 14-nov y que el S1 y el S2 se cargaron hacia atrás. No se inventan fechas de movimiento.
+- Desde ahora, cada commit referencia la clave Jira de su HU.
+
+**Registro histórico (lo que ya se hizo también queda en el tablero).** Fuente: la Tabla 3 y la carta Gantt del Informe EV2, con las 25 tareas T00–T24.
+- **Épicas:** solo E1 y E2, como en la Tabla 11. Los sprints S1 y S4 quedan sin épica, como dice el informe. No se crea una tercera épica.
+- **Sprints con sus fechas reales:**
+  - S1 (26 oct–12 nov), objetivo «Diagnóstico y EV1»: se carga y se **completa**;
+  - S2 (13–27 nov) queda **activo**;
+  - S3 y S4 quedan planificados.
+- **Ítems:**
+  - una **Historia** por HU (HU-01 a HU-15), con sus puntos, su MoSCoW y su número de tarea del cronograma (p. ej. HU-02 = T07);
+  - las tareas internas T1, T2, T3 de la Tabla 17 van como **subtareas**;
+  - las tareas del cronograma que no son HU (T00–T05, T10, T20–T24) van como **Tareas**;
+  - la HU-16 queda en el backlog resuelta como «Won't», para que se vea la priorización.
+- **Fechas:** *Start date* y *Due date* toman las fechas planificadas del cronograma, así la línea de tiempo de Jira reproduce la Gantt. La fecha real de término se registra en un comentario, con el commit o el documento que lo prueba (p. ej. «HU-02 cerrada técnicamente el 13-nov, commit 3814077, auditoría HU-02»).
+- **Lo que Jira no permite falsear, no se falsea:** la fecha de creación de los ítems y la de cada movimiento serán las del 14-nov en adelante. La descripción del proyecto lo dice.
+- **Ceremonias:** solo se registra lo que existió. La revisión del S1 es la retroalimentación del docente del 12-nov (`docs/00_fuentes/audio_docente_2026-11-12_transcripcion.md` y su auditoría). Las retrospectivas que no se hicieron no se inventan; la primera se hace al cerrar el S2.
+- **Hallazgo honesto:** el S1 incluía «repositorio y tablero». El tablero no se hizo a tiempo, así que la tarea pasa del S1 al S2 y se cierra el 14-nov. Esto se lleva a la retrospectiva.
+- **Responsable:** es quien hizo el trabajo realmente. Si difiere del responsable planificado en la Tabla 3, se anota en el ítem.
+
+El detalle ítem por ítem está en `docs/03_construccion/tablero/carga_inicial.md`.
+
+**Qué la cambiaría:** que el conector de Atlassian no se pueda autorizar o falle. En ese caso, el mismo tablero se arma en GitHub Projects, opción (C).
+
+### D19: diseño de la administración de cuentas · Decidida por el Tech Lead (15-nov-2026; RF-15, RF-16, HU-04, D12)
+**Contexto:** la HU-04 pide registrar y desactivar cuentas. El informe EV2 fija tres cosas: el registro público está cerrado, las cuentas se crean con la Edge Function `admin-crear-usuario` (porque crear un usuario en Auth exige la clave `service_role`, que nunca llega al navegador) y las cuentas se desactivan, no se borran. D12 además dejó comprometido para esta HU un botón del administrador para cerrar las sesiones de un usuario. Hoy la RLS ya permite al administrador (aal2) hacer `INSERT` en `usuarios` y `UPDATE` de `rol`, `corredor_id` y `activo`, y `mi_rol()` ya deja sin acceso a una cuenta inactiva.
+
+**Decisiones:**
+1. **Registrar (RF-15): Edge Function `admin-crear-usuario` con invitación por enlace.**
+   - La función valida al que llama con **su propio token**: llama a `es_admin()`, que ya exige rol administrador, segundo factor (aal2) y sesión vigente.
+   - Crea el usuario en Auth con `auth.admin.generateLink({ type: 'invite' })`, **sin contraseña**.
+   - Inserta la fila de `usuarios` con el **cliente del administrador**, así la RLS `usuarios_insert` sigue siendo la que autoriza. Si ese INSERT falla, borra el usuario recién creado en Auth, para no dejar cuentas huérfanas.
+   - Devuelve el enlace de activación **una sola vez**. El administrador lo entrega por un canal seguro.
+   - Se descartan dos alternativas:
+     - El correo de invitación de Supabase: su SMTP por defecto solo envía a los integrantes del proyecto.
+     - Que el administrador fije la contraseña: conocería la clave del usuario.
+2. **Activar la cuenta:** la nueva ruta pública `/activar-cuenta` recibe el enlace. El usuario define su contraseña con la política del informe (Tabla 17: 12 caracteres o más, con mayúsculas, minúsculas y números), la sesión del enlace se cierra y el usuario entra por el login normal, que incluye el consentimiento y, si es administrador, el segundo factor.
+3. **Desactivar (RF-16): función SQL `admin_desactivar_usuario(p_usuario uuid)`.** Hace todo en una transacción:
+   - exige `es_admin()`;
+   - impide desactivarse a sí mismo y desactivar al último administrador activo;
+   - pone `activo = false` y registra `desactivado_en` y `desactivado_por`;
+   - borra las sesiones del usuario en `auth.sessions`, con lo que el token que ya tenía deja de servir (D10).
+
+   No se banea en Auth: el usuario puede autenticarse, pero la app lo rechaza con «cuenta desactivada» y la RLS no le entrega nada. Es la regla «Cuentas inactivas» de la Tabla 17. La bitácora no se toca.
+4. **Cerrar sesiones (cumple D12): función SQL `admin_cerrar_sesiones(p_usuario uuid)`.** Exige `es_admin()`, borra las sesiones del usuario en `auth.sessions` (la limpieza llega en cascada a `sesiones_actividad`) y devuelve cuántas cerró. Reemplaza el SQL manual del README.
+5. **Superficie mínima:**
+   - Se **revoca** el `UPDATE` directo sobre `usuarios` a `authenticated`: el estado de una cuenta solo cambia por las funciones de arriba.
+   - Las dos funciones son `SECURITY DEFINER`, como `sesion_vigente()` y `registrar_actividad()`, porque tocan el esquema `auth`. Llevan `SET search_path = ''`, `REVOKE` a `PUBLIC` y `anon`, y la comprobación de administrador dentro de la propia función.
+6. **Trazabilidad de cuentas:** `usuarios` suma `creado_por`, `desactivado_en` y `desactivado_por`. Una bitácora completa de cuentas no la pide ningún RF: la `bitacora` del informe es la de calificaciones.
+
+**Fuera de alcance de HU-04 (no es deuda: ningún RF lo pide):** reactivar una cuenta y editar el rol o la corredora de una cuenta existente. Si el cliente lo pide, se agrega como historia nueva.
+
+**Qué la cambiaría:** que el proyecto configure un SMTP propio. En ese caso la invitación se envía por correo y el enlace deja de mostrarse al administrador.
+
+**Adenda del 15-nov: RUT de prueba inválidos.** El programador encontró RUT con el dígito verificador mal: 3 de las 4 cuentas (María `15.234.567-8`, Andrés `16.345.678-9` y Paula `13.567.890-1`) y las 2 corredoras (`76.000.001-1` y `76.000.002-2`). El Tech Lead recalculó los dígitos con módulo 11 y coinciden con lo reportado.
+
+**Decisión:** opción (a). Se corrige **solo el dígito verificador**: María `-4`, Andrés `-8`, Paula `-2`, Corredora X `76.000.001-9` y Corredora Y `76.000.002-7`.
+- La corrección va en la misma migración `_cuentas.sql`, como un `UPDATE` anterior a los CHECK. También se corrige en `supabase/seed.sql` y en `docs/02_diseno/sql/03_datos_prueba.sql`.
+- El CHECK de RUT se aplica a `usuarios.rut` **y a `corredores.rut`**, con la misma función.
+- No se usa `NOT VALID`: dejaría filas fuera de la regla, y eso sería deuda técnica.
+
+Son datos de prueba ficticios. Si el prototipo o el informe muestran esos números, se anota como desviación de datos de ejemplo y no se rehace lo entregado.
+
+**Adenda del 15-nov: contradicciones Z-1 a Z-7 de la auditoría HU-04.**
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Se acepta.** La cuenta desactivada lee **solo su propia fila**, con `activo = false`, y nada más (0 filas en calificaciones, bitácora y otros usuarios). La RLS no cambia. | El error estaba en el encargo: la app necesita esa fila para decir «Tu cuenta está desactivada», y la Tabla 17 habla de no ver datos del negocio. |
+| Z-2 | **Se acepta.** La regla del último administrador queda como protección ante concurrencia, con el bloqueo advisory, y se documenta como inalcanzable por un solo llamador. | Es un guardián barato y correcto. A4 prueba lo alcanzable. |
+| Z-3 | **1 hora** (`otp_expiry = 3600`, sin cambio). | Más corto es más seguro. El «24 horas» del encargo era un supuesto que no estaba verificado. |
+| Z-4 | **Se aprueban** los cambios de Auth de la §5.3 de la auditoría: mínimo 12, la *Redirect URL* `/activar-cuenta` y la *Site URL* `http://localhost:5173`. Los aplica el usuario en el dashboard. | Tabla 17 y README. |
+| Z-5 | **Se cambia el enlace a `token_hash` + `verifyOtp`.** La función devuelve `/activar-cuenta?token_hash=…&type=invite` y la página verifica **solo cuando la persona pulsa «Activar mi cuenta»**, no al cargar. | Es el patrón que Supabase recomienda contra la vista previa de los chats, que consumiría el enlace. Modifica el punto 1 de D19 sin cambiar su intención. |
+| Z-6 | **Opción (b).** Camila hace el ajuste local por la API **con su propio inicio de sesión**. El script, como los de `test:api`, lee sus credenciales de `app/.env.test.local`; el usuario las escribe ahí y nadie más las maneja. Se corre con el navegador de Camila cerrado (sesión única, D12). | Prueba el escenario 2 de punta a punta sin adelantar HU-08 ni desactivar a María, que las pruebas siguen necesitando. |
+| Z-7 | **Se mantiene lo implementado:** «Registrar usuario» (el verbo de la HU), roles neutros, «Bolsa» y sin «Activar», «Editar» ni «Segundo factor» (fuera de alcance según D19). La persona de M1 y M2 pasa a llamarse **Camila Reyes**, como en el prototipo. El resto se anota como desviación del prototipo. | Lenguaje de la HU y alcance de D19. |
+
+**Defecto adicional encontrado en la revisión (se corrige):** `rut_valido()` solo acepta RUT de 7 u 8 dígitos (`^[1-9][0-9]?\.`) y rechaza RUT válidos menores de 1.000.000 (p. ej. `999.999-K`). Se amplía a `^[1-9][0-9]{0,2}(\.[0-9]{3}){1,2}-[0-9K]$` y se agregan pruebas para ese caso.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

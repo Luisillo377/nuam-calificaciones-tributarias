@@ -1,0 +1,110 @@
+# Carga inicial del tablero Jira (D18)
+
+Fuentes:
+- Informe EV2: Tabla 3 (cronograma T00–T24), Tabla 11 (épicas), Tabla 12 (backlog MoSCoW) y Tabla 17 (sprints).
+- Auditorías de construcción y `git log`.
+
+Columnas: **Por hacer · En progreso · En revisión · Hecho**.
+- *En revisión* = cerrada técnicamente, a la espera de la revisión de pares (D15).
+- *Hecho* = DoD completa.
+
+> **⚠ Pendiente de confirmar por el usuario.** Antes de la carga hay que confirmar quién hizo cada ítem marcado con «?», y si T01–T05 están terminados. Lo que no se confirme queda en *Por hacer* o *En progreso*, nunca en *Hecho*.
+>
+> **Confirmado (15-nov):** el responsable real de HU-01, HU-02 y HU-03 es **Matías Soto**, como en el plan.
+
+## Sprints
+
+| Sprint | Fechas | Épica | Objetivo (campo *Sprint goal*) | Estado en Jira |
+|---|---|---|---|---|
+| S1 | 26 oct – 12 nov | — | Diagnóstico, backlog e informe EV1 | Completado |
+| S2 | 13 – 27 nov | E1 | Diseño de la solución y E1 (HU-01 a HU-04); EV2 | Activo |
+| S3 | 30 nov – 16 dic | E2 | E2 (HU-05 a HU-15), Docker y respaldo; EV3 | Futuro |
+| S4 | 17 – 18 dic | — | Ajustes, plan de pruebas, manual y demostración; EV4 | Futuro |
+
+## Tareas del cronograma que no son HU
+
+| ID | Ítem | Sprint | Resp. plan | Fechas plan | Estado propuesto | Evidencia |
+|---|---|---|---|---|---|---|
+| T00 | Diagnóstico, RF por actor, backlog e informe EV1 | S1 | Equipo | 26 oct–12 nov | Hecho | `docs/01_diagnostico/informe_U1_diagnostico.md`, entrega EV1 |
+| — | Repositorio y tablero (Tabla 17, S1) | S1 → S2 | ? | 26 oct–12 nov | Hecho el 14-nov (tarde) | repo `e1904f0` (13-nov); tablero creado el 14-nov |
+| — | Revisión del S1 con el docente | S1 | Equipo | 12 nov | Hecho | `docs/00_fuentes/audio_docente_2026-11-12_transcripcion.md` |
+| T01 | Revisar los 10 hallazgos del HDU con el PO | S2 | Equipo | 13 nov | ? | — |
+| T02 | Arquitectura 4+1 y casos de uso | S2 | Matías Cerda | 16–20 nov | ? (hay diagramas) | `docs/02_diseno/diagramas/01…07` |
+| T03 | Modelo de datos y matriz RLS | S2 | Matías Soto | 16–18 nov | ? (hay diagramas y migraciones) | `02_logica_modelo_de_datos.drawio`, `03_logica_matriz_rls.drawio` |
+| T04 | Prototipo Figma y validación con el docente | S2 | Luis Muñoz | 16–24 nov | ? | `docs/02_diseno/prototipo/` |
+| T05 | Plan de pruebas y matriz OWASP | S2 | Matías Cerda | 23–25 nov | ? | `docs/02_diseno/pruebas/` |
+| T10 | Informe de diseño EV2 y defensa | S2 | Equipo | 23–27 nov | En progreso | `Informe_EV2_Diseno_Solucion_nuam.docx` |
+| T20 | Docker, respaldo y prueba de restauración | S3 | Matías Cerda | 11–14 dic | Por hacer | — |
+| T21 | Ejecutar el plan de pruebas y entregar el software (EV3) | S3 | Equipo | 14–16 dic | Por hacer | — |
+| T22 | Borrador del manual y memoria técnica | S3 | Luis Muñoz | 14–16 dic | Por hacer | — |
+| T23 | Ajustes según la revisión de la EV3 | S4 | Equipo | 17 dic | Por hacer | — |
+| T24 | Entrega final (EV4) | S4 | Equipo | 17–18 dic | Por hacer | — |
+
+## Historias
+
+| HU | Épica | MoSCoW | Pts | Tarea crono. | Sprint | Resp. plan | Fechas plan | Estado propuesto | Evidencia |
+|---|---|---|---|---|---|---|---|---|---|
+| HU-01 Iniciar sesión y operar según el rol | E1 | Must | 5 | T06 | S2 | Matías Soto | 19–20 nov | En revisión | cerrada técnicamente el 13-nov · `958d3fc` · auditoría HU-01 |
+| HU-02 Aislar la información de cada corredor | E1 | Must | 8 | T07 | S2 | Matías Soto | 23–24 nov | En revisión | 13-nov · `3814077` · auditoría HU-02 |
+| HU-03 Registrar los cambios en una bitácora | E1 | Must | 5 | T08 | S2 | Matías Soto | 25 nov | En progreso → En revisión tras B7 | `48780c4`, `f941721` · auditoría HU-03 |
+| HU-04 Administrar las cuentas de usuario | E1 | Should | 3 | T09 | S2 | Luis Muñoz | 25–26 nov | Por hacer | — |
+| HU-05 Consultar calificaciones con filtros | E2 | Must | 5 | T12 | S3 | Luis Muñoz | 30 nov–2 dic | Por hacer | — |
+| HU-06 Ingresar por montos y calcular factores | E2 | Must | 8 | T11 + T13 | S3 | M. Soto / L. Muñoz | 30 nov–4 dic | Por hacer | — |
+| HU-07 Ingresar o corregir factores con validación | E2 | Must | 5 | T14 | S3 | Matías Cerda | 2–4 dic | Por hacer | — |
+| HU-08 Modificar y eliminar una calificación | E2 | Must | 5 | T15 | S3 | Luis Muñoz | 7–8 dic | Por hacer | — |
+| HU-09 Ver el origen de cada calificación | E2 | Should | 2 | T12 | S3 | Luis Muñoz | 30 nov–2 dic | Por hacer | — |
+| HU-10 Copiar una calificación como base | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
+| HU-11 Carga masiva de factores por CSV | E2 | Must | 8 | T16 | S3 | Matías Cerda | 7–10 dic | Por hacer | — |
+| HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
+| HU-13 Carga masiva de montos (DJ 1948) | E2 | Should | 8 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
+| HU-14 Publicar las calificaciones oficiales de la Bolsa | E2 | Should | 5 | T18 | S3 | Matías Soto | 7–8 dic | Por hacer | — |
+| HU-15 Consultar y exportar como auditor | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
+| HU-16 Enviar la declaración al SII | — | Won't | — | — | Backlog | — | — | Resuelta «Won't do» | Tabla 12 |
+
+Las subtareas T1, T2, T3 de cada HU se toman de la Tabla 17 del informe al momento de la carga.
+
+## Reglas de actualización
+
+- El Tech Lead mueve una tarjeta solo después de revisar el reporte del programador. Cada movimiento lleva un comentario con el commit y la auditoría que lo respaldan.
+- Ninguna tarjeta pasa a *Hecho* sin la revisión de pares (D15).
+- No se edita la historia: si algo se registró mal, se corrige con un comentario nuevo, no borrando.
+
+## Carga realizada (15-nov-2026)
+
+Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = id 3, S2 = id 4, S3 = id 5, S4 = id 6 (campo `customfield_10020`). Transiciones: 21 En progreso · 31 En revisión · 41 Hecho.
+
+| Clave Jira | Ítem | Sprint | Estado |
+|---|---|---|---|
+| NUAM-5 | E1 Acceso seguro y auditoría | — | En progreso |
+| NUAM-6 | E2 Gestión e intercambio de calificaciones | — | Por hacer |
+| NUAM-7 | T00 Diagnóstico e informe EV1 | S1 | Hecho |
+| NUAM-8 | Revisión del S1 con el docente | S1 | Hecho |
+| NUAM-9 | Repositorio y tablero (atrasada) | S1 | Hecho |
+| NUAM-10 | T01 Hallazgos del HDU con el PO | S2 | Hecho (confirmado por el usuario) |
+| NUAM-11 | T02 Arquitectura 4+1 (los tres) | S2 | Hecho (confirmado) |
+| NUAM-12 | T03 Modelo de datos y matriz RLS | S2 | Hecho (confirmado) |
+| NUAM-13 | T04 Prototipo Figma | S2 | En progreso: falta la validación del docente |
+| NUAM-14 | T05 Plan de pruebas y matriz OWASP | S2 | Hecho (confirmado) |
+| NUAM-15 | T10 Informe EV2 y defensa | S2 | En progreso |
+| NUAM-16..18 | T20, T21, T22 | S3 | Por hacer |
+| NUAM-19..20 | T23, T24 | S4 | Por hacer |
+| NUAM-21 | HU-01 | S2 | En revisión (subtareas NUAM-37..39 Hecho) |
+| NUAM-22 | HU-02 | S2 | En revisión (subtareas NUAM-40..42 Hecho) |
+| NUAM-23 | HU-03 | S2 | En progreso (NUAM-43, 44 Hecho; NUAM-45 T3 En progreso por B7) |
+| NUAM-24 | HU-04 | S2 | Por hacer (NUAM-46, 47) |
+| NUAM-25..35 | HU-05 a HU-15 | S3 | Por hacer (subtareas NUAM-48..67) |
+| NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
+
+`NUAM-4` es una subtarea de ejemplo de la plantilla: la borra el dueño del sitio.
+
+**Estado de los sprints (15-nov-2026):** S1 cerrado el 15-nov con 3/3 en Hecho (para poder iniciarlo, NUAM-7, 8 y 9 pasaron por un momento a En progreso; quedó un comentario en cada una). S2 activo del 13-nov al 27-nov, con 10 actividades. S3 y S4 futuros.
+
+## Movimientos posteriores a la carga
+
+| Fecha | Clave | Movimiento | Respaldo |
+|---|---|---|---|
+| 15-nov | NUAM-23 HU-03 | En progreso → En revisión; NUAM-45 → Hecho | B7 hecho, `c3b7b73`, auditoría HU-03 |
+| 15-nov | NUAM-24 HU-04 | Por hacer → En progreso | T0–T2, `b962464`, `46726a6` |
+| 15-nov | NUAM-24 HU-04 | En progreso → En revisión; NUAM-46 y NUAM-47 → Hecho | A7/A8 7/7, M1/M2, `304dc22`, auditoría HU-04 |
+
+E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hecho* hasta la revisión de pares agrupada (D15), a más tardar el 25-nov.

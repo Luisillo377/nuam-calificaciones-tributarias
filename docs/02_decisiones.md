@@ -284,6 +284,23 @@ Son datos de prueba ficticios. Si el prototipo o el informe muestran esos númer
 
 **Defecto adicional encontrado en la revisión (se corrige):** `rut_valido()` solo acepta RUT de 7 u 8 dígitos (`^[1-9][0-9]?\.`) y rechaza RUT válidos menores de 1.000.000 (p. ej. `999.999-K`). Se amplía a `^[1-9][0-9]{0,2}(\.[0-9]{3}){1,2}-[0-9K]$` y se agregan pruebas para ese caso.
 
+### D20: brechas entre el informe EV2 y el proyecto · Decidida por el Tech Lead (15-nov-2026; T05, matriz OWASP)
+
+**Contexto.** Al redactar el plan de pruebas y la matriz OWASP (`56a7c53`) el programador encontró que el Informe EV2 promete controles que el proyecto no tiene o no demuestra. Regla aplicada: cero deuda técnica, así que lo que el informe promete se implementa; solo se corrige el texto del informe cuando cumplir la promesa empeora la seguridad.
+
+| # | Brecha | Decisión |
+|---|---|---|
+| G-1 | La matriz cita «Informe Diagnóstico §8.3», que solo existe en el borrador antiguo. | Se cita el informe vigente: **§4.4, Tabla 19**. |
+| G-2 | A03: la prueba de «texto malicioso rechazado» quedó en el script de Docker y se rechazaba por largo, no por parametrización. | **Se implementa ahora**: prueba en `pruebas_nube.sql` y en la API real con cargas de inyección SQL **dentro del largo permitido**, que se guardan literalmente y no alteran nada. |
+| G-3 | El informe dice que S0 (`db:test`) corre en el CI; no corre porque necesita credenciales de administración de la nube. | **No se ponen credenciales de la nube en GitHub.** El token de Supabase da control total de la cuenta; ponerlo en un tercero empeora A05/A07. `db:test` se ejecuta contra la nube en cada cierre de HU y queda en la auditoría. Se **corrige el texto del informe EV2** (T10). |
+| G-4 | Dependabot prometido y no configurado. | **Se implementa**: `.github/dependabot.yml` para npm (raíz y `app/`) y GitHub Actions. |
+| G-5 | Escaneo de secretos prometido; el repositorio es privado y el escaneo nativo de GitHub no está disponible en el plan gratuito. | **Se implementa con gitleaks en el CI**, sobre el historial completo. |
+| G-6 | El informe nombra la regla de ESLint `react/no-danger`; el proyecto usa oxlint y no la tiene activa. | **Se activa `react/no-danger` en oxlint** y el informe pasa a nombrar oxlint. |
+| G-7 | No está definido cómo acceden los revisores de pares a las cuentas de prueba. | **Las credenciales no salen del `.env.test.local` del dueño.** Los revisores corren solos lo que no necesita credenciales (código, `npm test`, lint, typecheck, build). Las pruebas con credenciales (`db:test`, `test:api` y las manuales) se hacen en una **sesión guiada**: las ejecuta el dueño mientras el revisor observa y verifica. |
+| G-8 | La auditoría de HU-01 dice «Cerrada». | Se corrige a «cerrada técnicamente (D15)», como las demás. |
+
+CSP queda **planificada en T20** (la define el servidor de despliegue de Docker): pertenece a otra tarea por alcance y no es deuda.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

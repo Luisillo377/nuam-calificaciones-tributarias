@@ -106,5 +106,6 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | 15-nov | NUAM-23 HU-03 | En progreso → En revisión; NUAM-45 → Hecho | B7 hecho, `c3b7b73`, auditoría HU-03 |
 | 15-nov | NUAM-24 HU-04 | Por hacer → En progreso | T0–T2, `b962464`, `46726a6` |
 | 15-nov | NUAM-24 HU-04 | En progreso → En revisión; NUAM-46 y NUAM-47 → Hecho | A7/A8 7/7, M1/M2, `304dc22`, auditoría HU-04 |
+| 15-nov | NUAM-14 T05 | Hecho → En progreso (corrección del registro) | El usuario confirmó que no existe el documento con la matriz OWASP |
 
 E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hecho* hasta la revisión de pares agrupada (D15), a más tardar el 25-nov.

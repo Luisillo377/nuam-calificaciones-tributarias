@@ -9,3 +9,8 @@
 # Fixture ficticio: token_hash inventado en un doble de prueba del manejador de la Edge
 # Function (prueba unitaria sin red). No corresponde a ningún token real.
 0290df6067b2a2e712b68e9cd4698624ede5d8d1:app/src/cuentas/registro.test.ts:generic-api-key:30
+
+# Fixture ficticio (19-nov-2026, NUAM-15, D20 G-10): contraseña inventada en una prueba
+# unitaria de definirContrasena con el cliente de Supabase simulado (vi.mock, sin red).
+# No corresponde a ninguna cuenta; el valor no aparece en ningún otro archivo del repositorio.
+a13ab3ba646f86c62bff3b60372ab4687b379690:app/src/cuentas/activacionApi.test.ts:generic-api-key:29

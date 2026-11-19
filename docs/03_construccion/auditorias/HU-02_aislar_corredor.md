@@ -8,7 +8,7 @@
 | Diseño de referencia | Diagrama `05_procesos_secuencia_login_rls.drawio`, parte ② · Matriz RLS (Figura 4 del informe EV2) |
 | Decisión | D14 en `docs/02_decisiones.md` |
 | Fecha | 14-nov-2026 |
-| Estado | **Cerrada técnicamente** el 13-nov-2026 por el Tech Lead (D15): criterios verificados en la base y en la API real. La revisión por otro integrante (P-2) queda abierta y se hará en la revisión de la E1, a más tardar el 25-nov, con Matías Soto como revisor. |
+| Estado | **Hecho (19-nov-2026)**: revisión de pares de Matías Soto (adenda 2 de D15) y sesión guiada en el equipo del dueño, con `db:test` 121/121, `test:api` 19/19 y pruebas manuales OK. Antes: cerrada técnicamente el 13-nov-2026 por el Tech Lead (D15), con los criterios verificados en la base y en la API real. |
 
 ## 1. Alcance
 
@@ -64,7 +64,7 @@
 | ID | Pendiente / riesgo | Responsable | Bloquea DoD |
 |---|---|---|---|
 | ~~P-1~~ | ~~Prueba por la API real~~ → **hecha**: 4/4. | Equipo | — |
-| P-2 | Revisión por otro integrante. | Equipo | Sí |
+| ~~P-2~~ | ~~Revisión por otro integrante~~ → **hecha el 19-nov**: Matías Soto (adenda 2 de D15), con sesión guiada. | Equipo | — |
 | R-1 | Si una corredora ya tiene una calificación propia **no enlazada** con la misma llave de negocio (p. ej. cargada por CSV), el ajuste falla por llave duplicada. Revisar al construir la carga masiva (HU-11). | HU-11 | No |
 | R-2 | La prueba de API deja a propósito un ajuste de Corredora X sobre ADP (dato de demostración) y su registro en la bitácora, que es inalterable. | — | No |
 
@@ -75,5 +75,5 @@
 | Cumple sus criterios de aceptación | ✅ en la base y por la API real |
 | Pasa sus pruebas | ✅ 71/71 base real · ✅ 56 frontend · ✅ 4/4 API |
 | Respeta las políticas RLS | ✅ (sin cambios en la matriz; la función y la vista las respetan) |
-| Revisada por otro integrante | ⏳ P-2 |
+| Revisada por otro integrante | ✅ P-2: Matías Soto, 19-nov (adenda 2 de D15) |
 | Documentación actualizada | ✅ este documento · D14 · README (`npm run test:api`) |

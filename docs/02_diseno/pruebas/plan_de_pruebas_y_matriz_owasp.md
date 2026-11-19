@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Actividad | **T05** Plan de pruebas y matriz OWASP (Jira **NUAM-14**) |
-| Estado | **Borrador para revisión**, actualizado con **D20** (brechas G-1 a G-8). Lo redactó **Luis Muñoz** y lo revisa **Matías Soto** (adenda 2 de D15, 16-nov), junto con HU-01 a HU-04 (guía de revisión E1). En la Tabla 3 del Informe EV2, el responsable de T05 era Matías Cerda. |
+| Estado | **Revisado (Matías Soto, 19-nov)**, actualizado con **D20** (brechas G-1 a G-8). Lo redactó **Luis Muñoz** y lo revisó **Matías Soto** (adenda 2 de D15), junto con HU-01 a HU-04 (guía de revisión E1), con sesión guiada en el equipo del dueño: `db:test` 121/121, `test:api` 19/19 y pruebas manuales OK. Los hallazgos de la revisión, E1-R1 a E1-R3 (severidad baja), se corrigieron el 16-nov: E1-R1 con la migración `20261116200610_search_path_vacio.sql` y la prueba Z1; E1-R2 y E1-R3 en esta matriz. En la Tabla 3 del Informe EV2, el responsable de T05 era Matías Cerda. |
 | Fecha | 15-nov-2026 (D20 aplicada el mismo día) |
 | Fuentes | Informe Diagnóstico vigente (`Informe_Diagnostico_nuam_ready.docx`): Tabla 9 (RF-01 a RF-19), Tabla 10 (RNF-01 a RNF-10) y **§4.4, Tabla 19 (riesgos OWASP)**, que es la fuente de los riesgos de esta matriz (D20 G-1) · Informe EV2 (`docs/02_diseno/Informe_EV2_Diseno_Solucion_nuam.docx`): Tabla 17 (autenticación), Tabla 20 (amenazas), Tabla 21 (codificación segura) y Tabla 22 (plan por nivel) · auditorías de HU-01 a HU-04 (`docs/03_construccion/auditorias/`) · decisiones D8 a D19 (`docs/02_decisiones.md`) |
 | Alcance | Las pruebas que ya existen (E1, cerrada técnicamente) y las que la E2 debe agregar (HU-05 a HU-15) |

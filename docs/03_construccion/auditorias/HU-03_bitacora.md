@@ -8,7 +8,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-03_bitacora.md` · D15 (revisión de pares por épica) · D16 (diseño de la consulta) · D17 (contradicciones X-1 a X-6) y su revisión del 14-nov (llave vigente, números exactos, cero deuda técnica) |
 | Diseño de referencia | Prototipo EV2, pantallas 26 (auditor) y 28 (administrador) |
 | Fecha | 14-nov-2026 (B7 y cierre técnico: 15-nov-2026) |
-| Estado | **Aplicada en Supabase el 14-nov** (`20261114024232_bitacora_consulta.sql`) y verificada en la base real (95/95). B4 ✅ (API real, 6/6). B7 ✅ (15-nov, captura: [evidencias/HU-03_B7_bitacora_ajuste_ADP.png](evidencias/HU-03_B7_bitacora_ajuste_ADP.png)). **Cerrada técnicamente (D15)**; revisión de pares abierta para la E1, a más tardar el 25-nov |
+| Estado | **Aplicada en Supabase el 14-nov** (`20261114024232_bitacora_consulta.sql`) y verificada en la base real (95/95). B4 ✅ (API real, 6/6). B7 ✅ (15-nov, captura: [evidencias/HU-03_B7_bitacora_ajuste_ADP.png](evidencias/HU-03_B7_bitacora_ajuste_ADP.png)). Cerrada técnicamente (D15). **Hecho (19-nov-2026)**: revisión de pares de Matías Soto (adenda 2 de D15) y sesión guiada en el equipo del dueño, con `db:test` 121/121, `test:api` 19/19 y pruebas manuales OK. |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -117,7 +117,7 @@ Revisión propia de atajos y código hecho a mano (pedida en la revisión del 14
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
 | P-3 | **B7** (corregido por D17): Jorge abre `/bitacora` y encuentra el ajuste de HU-02 sobre ADP con acción **«Creó»**, origen **Manual**, autora **María Pérez** y, en el detalle, **Factor-08 «— → 0,60000000»**. **✅ Hecho el 15-nov.** El usuario inició sesión como Jorge en la app (`npm run dev` en `app/`, <http://localhost:5173/login>); la sesión no se creó con tokens, `t_como` ni `service_role`. En `/bitacora` (filtro por omisión, 09-11 a 15-11) la fila «13-11-2026 23:18:45 · María Pérez · Corredora X · Creó · Manual · ADP · sec. 133947» muestra en el detalle Factor-08 «— → 0,60000000» (y Factor-11 «— → 0,40000000», ajuste de la oficial 41). Todo coincide con lo esperado. Captura: [evidencias/HU-03_B7_bitacora_ajuste_ADP.png](evidencias/HU-03_B7_bitacora_ajuste_ADP.png) (no muestra correos: la barra lateral solo dice «Jorge Silva · Auditoría · Cumplimiento»). Después se cerró la sesión de Jorge desde la app y se verificó en la base: `auth.sessions` y `sesiones_actividad` sin filas. | Equipo | — (cerrado) |
-| P-4 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Soto). | Equipo | No (D15) |
+| ~~P-4~~ | ~~Revisión de pares (D15)~~ → **hecha el 19-nov**: Matías Soto (adenda 2 de D15), con sesión guiada. | Equipo | — |
 
 Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R-2 (`count: 'exact'`) quedaron medidos con 50.000 registros (§3, rendimiento: búsqueda por índice y conteo de 20 ms). R-3 se resolvió con C-5.
 
@@ -135,4 +135,4 @@ Riesgos: ninguno abierto. Los anteriores R-1 (crecimiento de la subconsulta) y R
 | Bitácora inalterable, incluido `TRUNCATE` | ✅ ensayo |
 | Documentación: auditoría, README, tipos regenerados | ✅ auditoría · ✅ README (sin comando nuevo; credencial del auditor en la plantilla) · ✅ tipos regenerados tras aplicar |
 | Deuda técnica | ✅ ninguna |
-| Revisión de pares | Abierta según D15: para la E1, a más tardar el 25-nov |
+| Revisión de pares | ✅ Matías Soto, 19-nov (adenda 2 de D15) |

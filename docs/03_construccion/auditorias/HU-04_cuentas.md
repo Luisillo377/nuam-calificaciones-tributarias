@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-04_cuentas.md` · **D19**, su adenda del 15-nov (RUT de prueba) y la adenda del 15-nov sobre Z-1 a Z-7 · D10, D12, D15 |
 | Diseño de referencia | Prototipo EV2, pantalla 29 «Administrador · usuarios y roles» (Figma `GwU05OWEwryzMuWCfNY0Xv`, nodo `9:12850`) |
 | Fecha | 15-nov-2026 |
-| Estado | **Construida y verificada en ensayo revertido (117/117) y en pruebas de la app (131/131).** Contradicciones Z-1 a Z-7 decididas por el Tech Lead y aplicadas (§5). **Aplicada en Supabase el 15-nov** (migración y Edge Function) y verificada en la base real (117/117). A7/A8 7/7 contra la API real y M1/M2 hechas por el usuario con inicio de sesión real (§3.1 y §3.2). **Lista para el cierre técnico (D15)**, que decide el Tech Lead. Revisión de pares abierta para la E1, a más tardar el 25-nov. |
+| Estado | **Construida y verificada en ensayo revertido (117/117) y en pruebas de la app (131/131).** Contradicciones Z-1 a Z-7 decididas por el Tech Lead y aplicadas (§5). **Aplicada en Supabase el 15-nov** (migración y Edge Function) y verificada en la base real (117/117). A7/A8 7/7 contra la API real y M1/M2 hechas por el usuario con inicio de sesión real (§3.1 y §3.2). Cerrada técnicamente (D15). **Hecho (19-nov-2026)**: revisión de pares de Matías Soto (adenda 2 de D15) y sesión guiada en el equipo del dueño, con `db:test` 121/121, `test:api` 19/19 y pruebas manuales OK. |
 | Deuda técnica | **Deuda técnica: ninguna.** |
 
 ## 1. Alcance
@@ -169,7 +169,7 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-8 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Soto, adenda 2 de D15). | Equipo | No (D15) |
+| ~~P-8~~ | ~~Revisión de pares (D15)~~ → **hecha el 19-nov**: Matías Soto (adenda 2 de D15), con sesión guiada (`cuentas.apitest.ts` 9/9). | Equipo | — |
 
 ## 7. Definition of Done
 
@@ -181,7 +181,7 @@ Se usa **`DEFAULT auth.uid()` y, además, el `INSERT` se limita a las columnas d
 | Las cuentas no se borran y la bitácora se conserva | ✅ (sin política DELETE; A1) |
 | Documentación al día: auditoría, README y tipos regenerados | ✅ auditoría · ✅ README · ✅ tipos regenerados (idénticos) |
 | Deuda técnica | ✅ ninguna |
-| Revisión de pares | Abierta según D15 (Matías Soto, 25-nov; adenda 2 de D15) |
+| Revisión de pares | ✅ Matías Soto, 19-nov (adenda 2 de D15) |
 
 ## Anexo · Pasos de M1 y M2 (los hace el usuario, con inicio de sesión real)
 

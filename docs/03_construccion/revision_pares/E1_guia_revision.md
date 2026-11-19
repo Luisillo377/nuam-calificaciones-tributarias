@@ -5,8 +5,8 @@
 | Épica | **E1** Acceso seguro y auditoría (Jira **NUAM-5**) · HU-01 a HU-04 |
 | Decisión | **D15**: cada HU se cerró técnicamente; la revisión de otro integrante se hace una sola vez para toda la épica |
 | Plazo | **25-nov-2026** |
-| Estado de las HU | En revisión en Jira hasta que termine esta revisión |
-| Matriz de seguridad | [Plan de pruebas y matriz OWASP](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md) (T05, borrador para revisión; la revisa Matías Soto, ver §1 y §3) |
+| Estado de las HU | **Hecho (19-nov-2026)** en Jira (NUAM-21 a NUAM-24, NUAM-14 y la épica NUAM-5): revisión terminada por Matías Soto con sesión guiada (`db:test` 121/121, `test:api` 19/19 y pruebas manuales OK); hallazgos E1-R1 a E1-R3 corregidos |
+| Matriz de seguridad | [Plan de pruebas y matriz OWASP](../../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md) (T05, revisado por Matías Soto el 19-nov; ver §1 y §3) |
 
 ## 1. Asignación
 

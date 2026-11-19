@@ -8,7 +8,7 @@
 | Diseño de referencia | Diagrama `05_procesos_secuencia_login_rls.drawio` · Prototipo Figma, pantallas 01–05, 25, 29 |
 | Fecha | 13-nov-2026 |
 | Auditor | Claude (Tech Lead), a pedido del equipo |
-| Estado | **Cerrada técnicamente (D15)** el 14-nov-2026. Todos los criterios con evidencia (§2). La revisión de pares (P-4) queda abierta y se hace en la revisión de la E1, a más tardar el 25-nov, con Matías Soto (adenda 2 de D15; `docs/03_construccion/revision_pares/E1_guia_revision.md`). Corregido el 15-nov por D20 (G-8): antes decía «Cerrada». |
+| Estado | **Hecho (19-nov-2026)**: revisión de pares de Matías Soto (adenda 2 de D15) y sesión guiada en el equipo del dueño, con `db:test` 121/121, `test:api` 19/19 y pruebas manuales OK. Los hallazgos de la revisión, E1-R1 a E1-R3 (severidad baja), se corrigieron el 16-nov: E1-R1 con la migración `20261116200610_search_path_vacio.sql` y la prueba Z1; E1-R2 y E1-R3 en la matriz T05. Antes: cerrada técnicamente (D15) el 14-nov-2026, con todos los criterios con evidencia (§2); el 15-nov, D20 (G-8) corrigió el estado, que decía «Cerrada». |
 
 ## 1. Alcance auditado
 
@@ -100,7 +100,7 @@ Requisito → criterio → implementación → prueba → resultado.
 | ~~P-1~~ | ~~Prueba manual de los 4 usuarios~~ → **hecha** el 13-nov por el equipo; evidencia en la base y en la auditoría de Auth. | Equipo | — |
 | ~~P-2~~ | ~~Evidencia del bloqueo~~ → **hecha**: `429` en los logs (14-nov, 01:56:07 y 01:56:11 UTC) y bloqueo visible en la app. | Equipo + Tech Lead | — |
 | ~~P-3~~ | ~~Aplicar migraciones en Supabase~~ → **hecho**: aplicadas, tipos regenerados y 47/47 en la base real. | Tech Lead | — |
-| P-4 | Revisión de pares (D15): abierta para la E1, a más tardar el 25-nov (Matías Soto, adenda 2 de D15). | Equipo | No (D15) |
+| ~~P-4~~ | ~~Revisión de pares (D15)~~ → **hecha el 19-nov**: Matías Soto (adenda 2 de D15), con sesión guiada; hallazgos E1-R1 a E1-R3 corregidos. | Equipo | — |
 | P-5 | ~~Bloqueo del segundo navegador~~ → **verificado** con Jorge. Queda opcional observar el cierre real a los 30 min sin actividad (ya cubierto por U3, U6 y pruebas unitarias del límite exacto). | Equipo | No |
 | P-6 | Botón del administrador para cerrar las sesiones de un usuario. Mientras tanto, SQL documentado en el README. | HU-04 | No (HU-04) |
 | R-1 | Riesgo aceptado: las funciones de rol, `sesion_vigente`, `registrar_consentimiento` y `registrar_actividad` son `SECURITY DEFINER` ejecutables por `authenticated` (advertencia del advisor). Solo leen o escriben datos del propio usuario, identificado por su JWT. Desde E1-R1 (revisión de pares, 16-nov; migración `20261116200610_search_path_vacio.sql`), todas las funciones `SECURITY DEFINER` de `public` fijan `search_path = ''` y califican cada objeto con su esquema; antes, 11 de ellas tenían `search_path = public`. Lo comprueba Z1 en `pruebas_nube.sql`. Quedan con `search_path = public` 5 funciones **`SECURITY INVOKER`**: `tg_bitacora_inalterable`, `ajustar_calificacion_oficial`, `calcular_factores`, `ingresar_por_montos` y `fn_foto_calificacion`. No se cambian: corren con los privilegios de quien las llama (la RLS se aplica igual), así que un `search_path` no puede darles más permisos de los que ya tiene el usuario, y su `search_path` ya está fijo, que es lo que exige el advisor (lint 0011). Z1 cubre solo las `SECURITY DEFINER`, que son las que corren con privilegios del dueño. El aviso «RLS sin políticas» en `sesiones_actividad` es intencional: la tabla solo se usa desde esas funciones. | — | No |
@@ -117,5 +117,5 @@ Requisito → criterio → implementación → prueba → resultado.
 | Cumple sus criterios de aceptación | ✅ todos, con evidencia manual y automática (§2) |
 | Pasa sus pruebas | ✅ 56 frontend · ✅ 55 base |
 | Respeta las políticas RLS | ✅ |
-| Revisada por otro integrante | Abierta según D15 (Matías Soto, 25-nov; adenda 2 de D15) |
+| Revisada por otro integrante | ✅ Matías Soto, 19-nov (adenda 2 de D15) |
 | Documentación actualizada | ✅ este documento · decisiones D10 a D13 en `docs/02_decisiones.md` · README «Sesiones» |

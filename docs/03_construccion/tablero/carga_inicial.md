@@ -110,5 +110,9 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | 15-nov | NUAM-24 HU-04 | En progreso → En revisión; NUAM-46 y NUAM-47 → Hecho | A7/A8 7/7, M1/M2, `304dc22`, auditoría HU-04 |
 | 15-nov | NUAM-14 T05 | Hecho → En progreso (corrección del registro) | El usuario confirmó que no existe el documento con la matriz OWASP |
 | 16-nov | NUAM-14, NUAM-21 a NUAM-24 | Responsable: Luis Muñoz; revisor de pares: Matías Soto | Aclaración del usuario; adenda 2 de D15 |
+| 19-nov | NUAM-14, NUAM-21 a NUAM-24 | En revisión → Hecho | Revisión de pares de Matías Soto: 3 hallazgos bajos corregidos (E1-R1 a E1-R3, `3ee611f`..`d2b29c0`). Sesión guiada en el equipo del dueño: db:test 121/121, test:api 19/19 y pruebas manuales OK |
+| 19-nov | NUAM-5 E1 | En progreso → Hecho | Las 4 HU de la épica están en Hecho |
 
 E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hecho* hasta la revisión de pares agrupada (D15), a más tardar el 25-nov.
+
+**Actualización (19-nov):** la revisión de pares terminó y la **E1 está en *Hecho*** (HU-01 a HU-04 y T05). En el S2 quedan pendientes T04 (validar el prototipo con el docente) y T10 (informe EV2 y defensa).

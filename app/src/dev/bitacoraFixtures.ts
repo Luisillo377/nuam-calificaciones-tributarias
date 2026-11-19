@@ -4,9 +4,8 @@
  * Los límites salen del esquema: nombre 100, razón social 120, instrumento 20,
  * descripción 200, secuencia integer, montos NUMERIC(18,8).
  */
-import type { FilaBitacora, ResultadoBitacora } from '../bitacora/consulta'
+import type { FilaBitacora, FuenteBitacora, Opcion, ResultadoBitacora } from '../bitacora/consulta'
 import type { Json } from '../lib/database.types'
-import type { FuenteBitacora, Opcion } from '../paginas/BitacoraPage'
 
 // Cada número llega como string exacto (json_numeros_exactos, D17).
 const FOTO_ADP = {

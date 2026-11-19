@@ -168,6 +168,32 @@ export async function consultarBitacora(f: FiltrosBitacora): Promise<ResultadoBi
   return { filas: (data ?? []) as FilaBitacora[], total: p.saltadas + (count ?? 0) }
 }
 
+export type Opcion = { valor: string; texto: string }
+
+/**
+ * Opciones de los filtros por corredora y usuario. Auditor y administrador
+ * pueden leer ambas tablas por RLS; si una lectura falla, su lista queda
+ * vacía y el filtro sigue en «Todas».
+ */
+export async function opcionesFiltros(): Promise<{ corredoras: Opcion[]; usuarios: Opcion[] }> {
+  const [c, u] = await Promise.all([
+    supabase.from('corredores').select('id, razon_social').order('razon_social'),
+    supabase.from('usuarios').select('id, nombre').order('nombre'),
+  ])
+  return {
+    corredoras: (c.data ?? []).map((x) => ({ valor: String(x.id), texto: x.razon_social })),
+    usuarios: (u.data ?? []).map((x) => ({ valor: x.id, texto: x.nombre })),
+  }
+}
+
+/** Lo que la pantalla necesita; en desarrollo (break-ui) se reemplaza por datos de prueba. */
+export interface FuenteBitacora {
+  cargar: (f: FiltrosBitacora) => Promise<ResultadoBitacora>
+  cargarOpciones: () => Promise<{ corredoras: Opcion[]; usuarios: Opcion[] }>
+}
+
+export const FUENTE_BITACORA: FuenteBitacora = { cargar: consultarBitacora, cargarOpciones: opcionesFiltros }
+
 /** Fecha y hora de un registro en hora de Chile, 24 h: «13-11-2026 22:44:18». */
 export function formatearFechaHora(iso: string): string {
   const partes = new Intl.DateTimeFormat('es-CL', {

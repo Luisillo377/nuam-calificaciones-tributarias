@@ -1,16 +1,16 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { supabase } from '../lib/supabase'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Cargando } from '../componentes/Cargando'
 import {
+  FUENTE_BITACORA,
   POR_PAGINA,
-  consultarBitacora,
   filtrosPorDefecto,
   formatearFechaHora,
   type Accion,
   type FilaBitacora,
   type FiltrosBitacora,
-  type ResultadoBitacora,
+  type FuenteBitacora,
+  type Opcion,
 } from '../bitacora/consulta'
 import { diferencias } from '../bitacora/diferencias'
 
@@ -31,30 +31,10 @@ const ORIGENES: Record<string, { texto: string; clase: string }> = {
   ARCHIVO: { texto: 'Archivo', clase: 'origen-archivo' },
 }
 
-export type Opcion = { valor: string; texto: string }
 type Estado = { tipo: 'cargando' } | { tipo: 'error' } | { tipo: 'listo'; filas: FilaBitacora[]; total: number }
 
-export interface FuenteBitacora {
-  cargar: (f: FiltrosBitacora) => Promise<ResultadoBitacora>
-  cargarOpciones: () => Promise<{ corredoras: Opcion[]; usuarios: Opcion[] }>
-}
-
-/** Opciones de los filtros (auditor y administrador pueden leer ambas tablas por RLS). */
-async function opcionesReales() {
-  const [c, u] = await Promise.all([
-    supabase.from('corredores').select('id, razon_social').order('razon_social'),
-    supabase.from('usuarios').select('id, nombre').order('nombre'),
-  ])
-  return {
-    corredoras: (c.data ?? []).map((x) => ({ valor: String(x.id), texto: x.razon_social })),
-    usuarios: (u.data ?? []).map((x) => ({ valor: x.id, texto: x.nombre })),
-  }
-}
-
-const FUENTE_REAL: FuenteBitacora = { cargar: consultarBitacora, cargarOpciones: opcionesReales }
-
 /** `fuente` solo se reemplaza en la ruta de desarrollo (break-ui); en la app es Supabase. */
-export default function BitacoraPage({ fuente = FUENTE_REAL }: { fuente?: FuenteBitacora }) {
+export default function BitacoraPage({ fuente = FUENTE_BITACORA }: { fuente?: FuenteBitacora }) {
   const [borrador, setBorrador] = useState<FiltrosBitacora>(() => filtrosPorDefecto())
   const [aplicados, setAplicados] = useState<FiltrosBitacora>(borrador)
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' })

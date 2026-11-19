@@ -1,8 +1,8 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { supabase } from '../lib/supabase'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
-import { leerEnlace, mensajeGuardarClave, MENSAJES_ACTIVACION, verificarInvitacion } from '../cuentas/activacion'
+import { leerEnlace, MENSAJES_ACTIVACION } from '../cuentas/activacion'
+import { activarInvitacion, definirContrasena } from '../cuentas/api'
 import { errorContrasena, LARGO_MAXIMO, revisarContrasena, TEXTO_REGLAS, type ReglasContrasena } from '../cuentas/contrasena'
 
 /**
@@ -37,7 +37,7 @@ export default function ActivarCuentaPage() {
     if (verificando) return
     setVerificando(true)
     setErrorVerificacion(null)
-    const r = await verificarInvitacion(tokenHash, (p) => supabase.auth.verifyOtp(p))
+    const r = await activarInvitacion(tokenHash)
     setVerificando(false)
     if (r.tipo === 'reintentar') setErrorVerificacion(r.mensaje)
     else setEstado(r)
@@ -106,14 +106,13 @@ function FormularioClave({ correo, alTerminar }: { correo: string; alTerminar: (
       return
     }
     setEnviando(true)
-    const { error } = await supabase.auth.updateUser({ password: clave })
-    if (error) {
+    // Si se guarda, la sesión de la activación se cierra en el servidor: se entra por el login normal.
+    const r = await definirContrasena(clave)
+    if (!r.ok) {
       setEnviando(false)
-      setErrorEnvio(mensajeGuardarClave(error))
+      setErrorEnvio(r.mensaje)
       return
     }
-    // La sesión de la activación se cierra en el servidor: se entra por el login normal.
-    await supabase.auth.signOut()
     alTerminar()
   }
 

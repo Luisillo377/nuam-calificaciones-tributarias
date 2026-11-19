@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/contexto'
-import { supabase } from '../lib/supabase'
+import { contarCalificaciones, type Resumen } from '../calificaciones/resumen'
 import { Aviso } from '../componentes/PantallaAcceso'
-
-type Resumen = { oficiales: number; propias: number; otras: number }
 
 /**
  * Inicio provisorio después del login. La grilla completa es HU-05 (Sprint 3).
@@ -19,16 +17,10 @@ export default function CalificacionesPage() {
 
   useEffect(() => {
     let vigente = true
-    // Conteos en la base (head: true): no traen filas ni chocan con el límite de 1.000 de la API.
-    const contar = () => supabase.from('calificaciones').select('id', { count: 'exact', head: true })
-    Promise.all([
-      contar().is('corredor_id', null),
-      corredoraId === null ? Promise.resolve({ count: 0, error: null }) : contar().eq('corredor_id', corredoraId),
-      corredoraId === null ? contar().not('corredor_id', 'is', null) : contar().not('corredor_id', 'is', null).neq('corredor_id', corredoraId),
-    ]).then(([oficiales, propias, otras]) => {
+    contarCalificaciones(corredoraId).then((r) => {
       if (!vigente) return
-      if (oficiales.error || propias.error || otras.error) return setError('No se pudieron leer las calificaciones.')
-      setResumen({ oficiales: oficiales.count ?? 0, propias: propias.count ?? 0, otras: otras.count ?? 0 })
+      if (!r) return setError('No se pudieron leer las calificaciones.')
+      setResumen(r)
     })
     return () => {
       vigente = false

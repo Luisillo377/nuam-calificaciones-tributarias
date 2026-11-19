@@ -14,5 +14,29 @@
       }
     ],
     "react/no-danger": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/paginas/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "(^|/)lib/supabase(\\.ts)?$",
+                "message": "D20 G-10: las páginas no acceden a la base. Usa el módulo de datos (auth/, bitacora/, calificaciones/ o cuentas/)."
+              },
+              {
+                "regex": "^@supabase/",
+                "message": "D20 G-10: las páginas no usan el cliente de Supabase. Usa el módulo de datos (auth/, bitacora/, calificaciones/ o cuentas/)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

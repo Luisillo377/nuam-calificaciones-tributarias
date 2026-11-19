@@ -33,7 +33,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | T01 | Revisar los 10 hallazgos del HDU con el PO | S2 | Equipo | 13 nov | ? | — |
 | T02 | Arquitectura 4+1 y casos de uso | S2 | Matías Cerda | 16–20 nov | ? (hay diagramas) | `docs/02_diseno/diagramas/01…07` |
 | T03 | Modelo de datos y matriz RLS | S2 | Matías Soto | 16–18 nov | ? (hay diagramas y migraciones) | `02_logica_modelo_de_datos.drawio`, `03_logica_matriz_rls.drawio` |
-| T04 | Prototipo Figma y validación con el docente | S2 | Luis Muñoz | 16–24 nov | ? | `docs/02_diseno/prototipo/` |
+| T04 | Prototipo Figma y su revisión | S2 | Luis Muñoz | 16–24 nov | Hecho (19-nov) | `docs/02_diseno/prototipo/` |
 | T05 | Plan de pruebas y matriz OWASP | S2 | Matías Cerda | 23–25 nov | ? | `docs/02_diseno/pruebas/` |
 | T10 | Informe de diseño EV2 y defensa | S2 | Equipo | 23–27 nov | En progreso | `Informe_EV2_Diseno_Solucion_nuam.docx` |
 | T20 | Docker, respaldo y prueba de restauración | S3 | Matías Cerda | 11–14 dic | Por hacer | — |
@@ -85,7 +85,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-10 | T01 Hallazgos del HDU con el PO | S2 | Hecho (confirmado por el usuario) |
 | NUAM-11 | T02 Arquitectura 4+1 (los tres) | S2 | Hecho (confirmado) |
 | NUAM-12 | T03 Modelo de datos y matriz RLS | S2 | Hecho (confirmado) |
-| NUAM-13 | T04 Prototipo Figma | S2 | En progreso: falta la validación del docente |
+| NUAM-13 | T04 Prototipo Figma y su revisión | S2 | Hecho (19-nov: sin sesión con el docente, confirmado por el usuario) |
 | NUAM-14 | T05 Plan de pruebas y matriz OWASP | S2 | Hecho (confirmado) |
 | NUAM-15 | T10 Informe EV2 y defensa | S2 | En progreso |
 | NUAM-16..18 | T20, T21, T22 | S3 | Por hacer |
@@ -116,3 +116,5 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hecho* hasta la revisión de pares agrupada (D15), a más tardar el 25-nov.
 
 **Actualización (19-nov):** la revisión de pares terminó y la **E1 está en *Hecho*** (HU-01 a HU-04 y T05). En el S2 quedan pendientes T04 (validar el prototipo con el docente) y T10 (informe EV2 y defensa).
+
+**Actualización (19-nov, tarde):** la **T04 pasa a *Hecho*** sin sesión con el docente, porque el usuario confirmó que no habrá esa reunión. La retroalimentación del prototipo es la revisión de Matías Soto (Tabla 12 del informe EV2). En el S2 queda solo la T10 (informe EV2 y defensa).

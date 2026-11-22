@@ -906,9 +906,57 @@ body > #root > .cargando {
   text-align: right;
 }
 
-.tabla-calificaciones abbr[title] {
-  text-decoration: none;
+/* Z-9: ayuda emergente propia (componentes/Ayuda.tsx) */
+.ayuda {
   cursor: help;
+  border-radius: 0.25rem;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.tabla-calificaciones thead .ayuda {
+  text-decoration: underline dotted var(--borde-fuerte);
+  text-underline-offset: 0.2em;
+}
+
+.ayuda-globo {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: 0.5rem 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--superficie);
+  background: var(--texto);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out);
+}
+
+.ayuda-globo[data-lado='abajo'] {
+  transform-origin: top center;
+}
+
+.ayuda-globo[data-lado='arriba'] {
+  transform-origin: bottom center;
+}
+
+@starting-style {
+  .ayuda-globo {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ayuda-globo {
+    transition: none;
+  }
 }
 
 .tabla-calificaciones tbody th[scope='row'] {

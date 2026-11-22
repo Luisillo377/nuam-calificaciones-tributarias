@@ -18,6 +18,7 @@ import {
 } from '../calificaciones/consulta'
 import { FUENTE_CALIFICACIONES, type FuenteCalificaciones } from '../calificaciones/fuente'
 import { Aviso } from '../componentes/PantallaAcceso'
+import { Ayuda } from '../componentes/Ayuda'
 import { Cargando } from '../componentes/Cargando'
 import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../lib/formato'
 
@@ -281,8 +282,9 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
                       Factor de actualización
                     </th>
                     {COLUMNAS_FACTOR.map((n) => (
-                      <th key={n} scope="col" className="num" title={catalogos.columnas[n]}>
-                        <abbr title={catalogos.columnas[n] ?? `Columna ${n}`}>F{n}</abbr>
+                      <th key={n} scope="col" className="num">
+                        {/* Z-9: el nombre oficial (D6) con ayuda propia, no con `title` */}
+                        <Ayuda texto={catalogos.columnas[n] ?? `Columna ${n} de la DJ 1949`}>F{n}</Ayuda>
                       </th>
                     ))}
                   </tr>
@@ -443,9 +445,9 @@ function Fila({ fila, esAuditor, corredoras }: { fila: FilaCalificacion; esAudit
     <tr>
       {esAuditor && (
         <td className="col-persona">
-          <span className="recorte" title={corredora}>
+          <Ayuda texto={corredora} className="recorte" soloSiRecortado>
             {corredora}
-          </span>
+          </Ayuda>
         </td>
       )}
       <td className="tabular">{fila.ejercicio}</td>
@@ -455,9 +457,9 @@ function Fila({ fila, esAuditor, corredoras }: { fila: FilaCalificacion; esAudit
       </th>
       <td className="nowrap tabular">{fila.fechaPago}</td>
       <td className="col-descripcion">
-        <span className="recorte" title={fila.descripcion}>
+        <Ayuda texto={fila.descripcion} className="recorte" soloSiRecortado>
           {fila.descripcion}
-        </span>
+        </Ayuda>
       </td>
       <td className="num tabular">{fila.secuencia}</td>
       <td>{fila.isfut ? 'Sí' : 'No'}</td>
@@ -468,13 +470,8 @@ function Fila({ fila, esAuditor, corredoras }: { fila: FilaCalificacion; esAudit
       {fila.factores.map((v, i) => {
         const fuera = factorFueraDeRango(v)
         return (
-          <td
-            key={COLUMNAS_FACTOR[i]}
-            className={`num tabular nowrap${fuera ? ' celda-fuera-de-rango' : ''}`}
-            title={fuera ? 'Fuera del rango permitido (0 a 1)' : undefined}
-          >
-            {celdaFactor(v)}
-            {fuera && <span className="sr-only"> (fuera del rango permitido)</span>}
+          <td key={COLUMNAS_FACTOR[i]} className={`num tabular nowrap${fuera ? ' celda-fuera-de-rango' : ''}`}>
+            {fuera ? <Ayuda texto="Fuera del rango permitido (0 a 1)">{celdaFactor(v)}</Ayuda> : celdaFactor(v)}
           </td>
         )
       })}

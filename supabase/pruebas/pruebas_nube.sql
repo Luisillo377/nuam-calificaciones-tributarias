@@ -629,6 +629,211 @@ BEGIN
   INSERT INTO usuarios (id, rut, nombre, correo, rol, corredor_id) VALUES
     (ROSA::uuid, '9.000.006-3', 'Rosa (prueba)', 'prueba.rosa@nuam.test', 'administrador', NULL);
 
+  -- =================================================================
+  -- HU-05 · Consulta de calificaciones (D22) · G1–G4
+  -- Datos propios en el ejercicio 2019, que no usa ningún dato real ni otra
+  -- prueba: dos oficiales con la misma fecha de pago (TG1 con dos secuencias
+  -- y TG2) y el ajuste de la Corredora X sobre TG1 (secuencia 1).
+  -- S5 desactivó a Andrés: aquí vuelve a estar activo, con sesión vigente.
+  -- =================================================================
+  UPDATE usuarios SET activo = true, desactivado_en = NULL, desactivado_por = NULL WHERE id = ANDRES::uuid;
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at) VALUES (ANDRES::uuid, ANDRES::uuid, now(), now())
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO sesiones_actividad (session_id, usuario_id, navegador) VALUES (ANDRES::uuid, ANDRES::uuid, 'Prueba')
+  ON CONFLICT (session_id) DO UPDATE SET ultima_actividad = now();
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TG1', 'AC', 'PRUEBA G1'), ('TG2', 'AC', 'PRUEBA G2');
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2019, 'AC', 'TG1', '2019-05-10', 900001, NULL, 'OFICIAL TG1 S1', 'SISTEMA', PAULA::uuid),
+         (2019, 'AC', 'TG1', '2019-05-10', 900002, NULL, 'OFICIAL TG1 S2', 'SISTEMA', PAULA::uuid),
+         (2019, 'AC', 'TG2', '2019-05-10', 900003, NULL, 'OFICIAL TG2', 'SISTEMA', PAULA::uuid);
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT c.id, s.numero, CASE s.numero WHEN 8 THEN 0.4 WHEN 11 THEN 0.6 ELSE 0 END
+    FROM calificaciones c CROSS JOIN columnas_sii s WHERE c.instrumento IN ('TG1', 'TG2');
+  PERFORM t_como(MARIA);
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, calificacion_oficial_id, creado_por)
+  SELECT ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, cx, 'AJUSTE X TG1 S1', 'MANUAL', id, MARIA::uuid
+    FROM calificaciones WHERE instrumento = 'TG1' AND secuencia_evento = 900001 AND corredor_id IS NULL;
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT c.id, s.numero, CASE s.numero WHEN 8 THEN 0.7 WHEN 11 THEN 0.3 ELSE 0 END
+    FROM calificaciones c CROSS JOIN columnas_sii s WHERE c.instrumento = 'TG1' AND c.corredor_id = cx;
+
+  -- ---------- G1 · Escenario 2: cada rol ve su versión vigente -------
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT string_agg(descripcion || '/' || origen || '/' || f08::text, ', ' ORDER BY descripcion) INTO v_txt
+    FROM v_calificaciones_vigentes WHERE ejercicio = 2019 AND instrumento = 'TG1' AND secuencia_evento = 900001;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'AJUSTE X TG1 S1/MANUAL/0.70000000'
+                 THEN 'OK    G1 María (X) ve su ajuste local de TG1 (Manual, F8 = 0,7) y no la oficial'
+                 ELSE format('FALLA G1 María ve %s', v_txt) END;
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT string_agg(descripcion, ', ' ORDER BY descripcion), count(*) FILTER (WHERE corredor_id = cx) INTO v_txt, n
+    FROM v_calificaciones_vigentes WHERE ejercicio = 2019 AND instrumento = 'TG1' AND secuencia_evento = 900001;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'OFICIAL TG1 S1' AND n = 0
+                 THEN 'OK    G1 Andrés (Y) ve la oficial de TG1 y ningún ajuste de X'
+                 ELSE format('FALLA G1 Andrés ve %s (%s filas de X)', v_txt, n) END;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT string_agg(descripcion, ', ' ORDER BY descripcion) INTO v_txt
+    FROM v_calificaciones_vigentes WHERE ejercicio = 2019 AND instrumento = 'TG1' AND secuencia_evento = 900001;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'AJUSTE X TG1 S1, OFICIAL TG1 S1'
+                 THEN 'OK    G1 Jorge (auditor) ve la oficial y el ajuste de X'
+                 ELSE format('FALLA G1 Jorge ve %s', v_txt) END;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  SELECT count(*), count(*) FILTER (WHERE corredor_id IS NOT NULL) INTO n, v_n2
+    FROM v_calificaciones_vigentes WHERE ejercicio = 2019;
+  RESET ROLE;
+  r := r || CASE WHEN n = 3 AND v_n2 = 0
+                 THEN 'OK    G1 Paula (administradora, aal2) ve solo las 3 oficiales de 2019'
+                 ELSE format('FALLA G1 Paula ve %s filas, %s de corredoras', n, v_n2) END;
+
+  -- ---------- G2 · Filtros combinados de mercado, origen y ejercicio ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) FILTER (WHERE origen = 'MANUAL'), count(*) FILTER (WHERE origen = 'SISTEMA'),
+         count(*) FILTER (WHERE origen = 'ARCHIVO'), count(*)
+    INTO f8, f9, f10, n
+    FROM v_calificaciones_vigentes WHERE mercado = 'AC' AND ejercicio = 2019;
+  SELECT count(*) INTO v_n2 FROM v_calificaciones_vigentes WHERE mercado = 'AC' AND ejercicio = 2019 AND origen = 'ARCHIVO';
+  RESET ROLE;
+  r := r || CASE WHEN f8 = 1 AND f9 = 2 AND f10 = 0 AND n = 3 AND v_n2 = 0
+                 THEN 'OK    G2 María, AC + 2019: 1 Manual, 2 Sistema y 3 en total; origen Archivo da 0 filas sin error'
+                 ELSE format('FALLA G2 María: manual %s, sistema %s, archivo %s, total %s, archivo filtrado %s', f8, f9, f10, n, v_n2) END;
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) FILTER (WHERE origen = 'SISTEMA'), count(*) FILTER (WHERE origen = 'MANUAL') INTO n, v_n2
+    FROM v_calificaciones_vigentes WHERE mercado = 'AC' AND ejercicio = 2019;
+  SELECT count(*) INTO f8 FROM v_calificaciones_vigentes WHERE mercado = 'AC' AND ejercicio = 2018;
+  RESET ROLE;
+  r := r || CASE WHEN n = 3 AND v_n2 = 0 AND f8 = 0
+                 THEN 'OK    G2 Andrés, AC + 2019: 3 Sistema y 0 Manual; un ejercicio sin datos (2018) da 0 filas'
+                 ELSE format('FALLA G2 Andrés: sistema %s, manual %s, 2018 %s', n, v_n2, f8) END;
+
+  -- ---------- G3 · fecha_pago_orden y orden estable de D22 C-3 --------
+  SELECT count(*) INTO n FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'v_calificaciones_vigentes'
+     AND column_name = 'fecha_pago_orden' AND data_type = 'date' AND ordinal_position =
+         (SELECT max(ordinal_position) FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'v_calificaciones_vigentes');
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO v_n2 FROM v_calificaciones_vigentes v JOIN calificaciones c ON c.id = v.id
+   WHERE v.fecha_pago_orden IS DISTINCT FROM c.fecha_pago OR v.fecha_pago <> to_char(c.fecha_pago, 'DD-MM-YYYY');
+  SELECT string_agg(descripcion, ' > ' ORDER BY ejercicio DESC, mercado, instrumento, fecha_pago_orden, secuencia_evento, id) INTO v_txt
+    FROM v_calificaciones_vigentes WHERE ejercicio = 2019;
+  SELECT string_agg(descripcion, ' > ' ORDER BY ejercicio DESC, mercado, instrumento, fecha_pago_orden, secuencia_evento, id) INTO v_txt2
+    FROM (SELECT * FROM v_calificaciones_vigentes WHERE ejercicio = 2019 ORDER BY random()) x;
+  RESET ROLE;
+  r := r || CASE WHEN n = 1 THEN 'OK    G3 fecha_pago_orden es date y es la última columna de la vista'
+                 ELSE 'FALLA G3 fecha_pago_orden no es la última columna de tipo date' END;
+  r := r || CASE WHEN v_n2 = 0 THEN 'OK    G3 fecha_pago_orden coincide con calificaciones.fecha_pago (y fecha_pago sigue en DD-MM-YYYY)'
+                 ELSE format('FALLA G3 %s filas con fecha distinta', v_n2) END;
+  r := r || CASE WHEN v_txt = 'OFICIAL TG1 S1 > AJUSTE X TG1 S1 > OFICIAL TG1 S2 > OFICIAL TG2' AND v_txt2 = v_txt
+                 THEN 'OK    G3 orden estable con igual fecha: instrumento, secuencia y luego id (la oficial antes que su ajuste)'
+                 ELSE format('FALLA G3 orden %s · desordenado %s', v_txt, v_txt2) END;
+
+  -- ---------- G4 · security_invoker y aviso por Broadcast privado (adenda D22) ----
+  SELECT count(*) INTO n FROM pg_class
+   WHERE oid = 'public.v_calificaciones_vigentes'::regclass AND reloptions @> ARRAY['security_invoker=true'];
+  SELECT count(*) INTO v_n2 FROM pg_publication_tables
+   WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'calificaciones';
+  r := r || CASE WHEN n = 1 THEN 'OK    G4 v_calificaciones_vigentes conserva security_invoker = true'
+                 ELSE 'FALLA G4 la vista perdió security_invoker' END;
+  r := r || CASE WHEN v_n2 = 0 THEN 'OK    G4 calificaciones no está en supabase_realtime (C-7a: sin DELETE sin RLS)'
+                 ELSE 'FALLA G4 calificaciones está en supabase_realtime' END;
+  r := r || CASE WHEN NOT has_function_privilege('anon', 'public.tg_calificaciones_aviso()', 'EXECUTE')
+                  AND NOT has_function_privilege('authenticated', 'public.tg_calificaciones_aviso()', 'EXECUTE')
+                  AND NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                                   WHERE p.oid = 'public.tg_calificaciones_aviso()'::regprocedure AND a.grantee = 0)
+                 THEN 'OK    G4 tg_calificaciones_aviso no la ejecutan PUBLIC, anon ni authenticated'
+                 ELSE 'FALLA G4 tg_calificaciones_aviso es ejecutable desde el cliente' END;
+  -- realtime.messages está particionada por día y las particiones las crea el
+  -- servicio Realtime mientras está activo. Sin la de hoy, realtime.send() no
+  -- guarda nada (el trigger solo advierte) y estas pruebas no aplican.
+  SELECT count(*) INTO n FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhrelid
+   WHERE i.inhparent = 'realtime.messages'::regclass
+     AND now()::timestamp >= (regexp_match(pg_get_expr(p.relpartbound, p.oid), $$FROM \('([^']+)'\)$$))[1]::timestamp
+     AND now()::timestamp <  (regexp_match(pg_get_expr(p.relpartbound, p.oid), $$TO \('([^']+)'\)$$))[1]::timestamp;
+  IF n = 0 THEN
+    r := r || 'FALLA G4 realtime.messages no tiene partición para hoy: abre la app (activa Realtime) y repite'::text;
+  ELSE
+  -- El trigger avisó en el tema de cada fila de G1 (insertadas arriba), con {op, id} y nada más.
+  SELECT count(*) FILTER (WHERE m.topic = 'calificaciones:oficial' AND c.corredor_id IS NULL),
+         count(*) FILTER (WHERE m.topic = 'calificaciones:corredor:' || cx AND c.corredor_id = cx),
+         count(*) FILTER (WHERE NOT (m.private AND m.event = 'cambio' AND m.payload - 'op' - 'id' = '{}'::jsonb
+                                     AND m.payload ->> 'op' = 'INSERT'))
+    INTO n, v_n2, f8
+    FROM realtime.messages m JOIN calificaciones c ON c.id = (m.payload ->> 'id')::bigint
+   WHERE c.ejercicio = 2019 AND m.topic LIKE 'calificaciones:%' AND m.payload ->> 'op' = 'INSERT';
+  r := r || CASE WHEN n = 3 AND v_n2 = 1 AND f8 = 0
+                 THEN 'OK    G4 el trigger avisa a calificaciones:oficial (3 oficiales) y a calificaciones:corredor:<X> (1 ajuste), privado y solo {op, id}'
+                 ELSE format('FALLA G4 avisos: oficial %s, corredora X %s, con otro contenido %s', n, v_n2, f8) END;
+  -- Un DELETE de X avisa solo a su corredora (lo que Postgres Changes filtraba a todos).
+  DELETE FROM calificaciones WHERE ejercicio = 2019 AND corredor_id = cx RETURNING id INTO v_id;
+  SELECT string_agg(m.topic, ',') INTO v_txt FROM realtime.messages m
+   WHERE m.payload ->> 'op' = 'DELETE' AND (m.payload ->> 'id')::bigint = v_id;
+  r := r || CASE WHEN v_txt = 'calificaciones:corredor:' || cx
+                 THEN 'OK    G4 el DELETE de un ajuste de X avisa solo a calificaciones:corredor:<X>'
+                 ELSE format('FALLA G4 el DELETE avisó a %s', v_txt) END;
+  -- RLS de realtime.messages (C-7c): qué temas lee cada rol.
+  INSERT INTO realtime.messages (topic, extension, payload, event, private)
+  VALUES ('calificaciones:corredor:' || cy, 'broadcast', '{"op":"INSERT","id":0}', 'cambio', true);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('realtime.topic', 'calificaciones:oficial', true);
+  SELECT count(*) INTO f8 FROM realtime.messages;
+  PERFORM set_config('realtime.topic', 'calificaciones:corredor:' || cx, true);
+  SELECT count(*) INTO f9 FROM realtime.messages;
+  PERFORM set_config('realtime.topic', 'calificaciones:corredor:' || cy, true);
+  SELECT count(*) INTO f10 FROM realtime.messages;
+  RESET ROLE;
+  r := r || CASE WHEN f8 > 0 AND f9 > 0 AND f10 = 0
+                 THEN 'OK    G4 María lee calificaciones:oficial y calificaciones:corredor:<X>, pero no …:<Y>'
+                 ELSE format('FALLA G4 María lee oficial %s, X %s, Y %s', f8, f9, f10) END;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('realtime.topic', 'calificaciones:oficial', true);
+  SELECT count(*) INTO f8 FROM realtime.messages;
+  PERFORM set_config('realtime.topic', 'calificaciones:corredor:' || cx, true);
+  SELECT count(*) INTO f9 FROM realtime.messages;
+  PERFORM set_config('realtime.topic', 'calificaciones:corredor:' || cy, true);
+  SELECT count(*) INTO f10 FROM realtime.messages;
+  RESET ROLE;
+  r := r || CASE WHEN f8 > 0 AND f9 > 0 AND f10 > 0
+                 THEN 'OK    G4 Jorge (auditor) lee el tema oficial y los de cada corredora'
+                 ELSE format('FALLA G4 Jorge lee oficial %s, X %s, Y %s', f8, f9, f10) END;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('realtime.topic', 'calificaciones:oficial', true);
+  SELECT count(*) INTO f8 FROM realtime.messages;
+  PERFORM set_config('realtime.topic', 'calificaciones:corredor:' || cx, true);
+  SELECT count(*) INTO f9 FROM realtime.messages;
+  RESET ROLE;
+  r := r || CASE WHEN f8 > 0 AND f9 = 0
+                 THEN 'OK    G4 Paula (administradora) lee solo calificaciones:oficial'
+                 ELSE format('FALLA G4 Paula lee oficial %s, X %s', f8, f9) END;
+  PERFORM t_como(NULL);
+  SET LOCAL ROLE anon;
+  PERFORM set_config('realtime.topic', 'calificaciones:oficial', true);
+  SELECT count(*) INTO f8 FROM realtime.messages;
+  RESET ROLE;
+  r := r || CASE WHEN f8 = 0 THEN 'OK    G4 anónimo no lee ningún tema de calificaciones'
+                 ELSE format('FALLA G4 anónimo lee %s mensajes', f8) END;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('realtime.topic', 'calificaciones:corredor:' || cx, true);
+  r := r || t_debe_fallar('G4 María publica en su propio tema (sin política de INSERT)', ARRAY[
+    format($q$INSERT INTO realtime.messages (topic, extension, payload, event, private)
+              VALUES ('calificaciones:corredor:%s', 'broadcast', '{"op":"DELETE","id":1}', 'cambio', true)$q$, cx)]);
+  RESET ROLE;
+  PERFORM set_config('realtime.topic', '', true);
+  END IF;
+
   -- ---------- I · Inyección SQL (D20 G-2, OWASP A03) ----------------
   -- Cargas DENTRO del largo de cada campo (instrumento varchar(20), descripción
   -- varchar(200)): si una función armara SQL concatenando texto, se ejecutarían.

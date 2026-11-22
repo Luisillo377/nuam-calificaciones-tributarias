@@ -542,6 +542,7 @@ export type Database = {
           f37: number | null
           factor_actualizacion: number | null
           fecha_pago: string | null
+          fecha_pago_orden: string | null
           id: number | null
           instrumento: string | null
           isfut: boolean | null

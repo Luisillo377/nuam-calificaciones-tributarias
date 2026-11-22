@@ -363,6 +363,20 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 
 **Qué la cambiaría:** que Supabase aplique la RLS a los `DELETE` de *Postgres Changes*.
 
+**Adenda del 22-nov (noche): contradicciones Z-1 a Z-7 de la auditoría HU-05.** El Tech Lead revisó los commits `b9d285b`, `e2adb3e` y `2dbee04` y los dos `EXPLAIN ANALYZE` de la evidencia.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Se corrige con una migración nueva, por pivote por fila (`LEFT JOIN LATERAL`).** Primera opción: **redefinir `v_grilla_calificaciones`** con `CREATE OR REPLACE`, mismas columnas, mismo orden, mismos tipos y `security_invoker`. `v_calificaciones_vigentes` no cambia y la mejora llega a las dos vistas. Solo si R4 no baja de 1 s así, se redefine `v_calificaciones_vigentes` sin depender de la grilla, como propone el programador. En ambos casos: ensayo revertido, G1 a G4, R4 con conteo y página, y advisors, antes de pedir el `db push`. | El informe (§2.3, Código 1) describe `v_grilla_calificaciones` como la vista que junta los factores. Corregirla en su origen mantiene el informe verdadero y evita dejar una vista lenta sin usar. La alternativa medida bajó de ~1.200 ms a ~21 ms con las mismas filas y la misma RLS. |
+| Z-2 | **Se acepta.** Tabla semántica y `<dialog>` nativo, sin dependencias nuevas. | Es lo que pedía el encargo si una `<table>` cumplía. La skill no está en el entorno; se anota en la auditoría. |
+| Z-3 | **Se cambia a redondeo** (`roundingMode: 'halfExpand'`, el valor por defecto de `Intl`) en `lib/formato.ts`. | Antes de HU-05, la bitácora redondeaba; truncar cambia en silencio el comportamiento de HU-03. D1 y el plan de pruebas (HU-07) dicen «9 decimales se redondean a 8». La base guarda `NUMERIC(18,8)`, así que en la práctica no llegan 9 decimales, y el redondeo solo protege contra entradas fuera de la base. |
+| Z-4 | **Se acepta `AC` por defecto**, con una salvaguarda: si `AC` no está en el catálogo, el valor por defecto es el primer mercado del catálogo. | D22 C-4 fija `AC`. La salvaguarda evita un filtro vacío si cambia el catálogo. |
+| Z-5 | **Se acepta**: 4 registros de bitácora por ejecución de G7, documentados. | La bitácora es inalterable; probar el `DELETE` exige crear y borrar un ajuste. |
+| Z-6 | **Se acepta**: el auditor se suscribe a las corredoras que existen al abrir la pantalla, y una corredora nueva aparece al volver a entrar. Va como limitación conocida en el manual. | Crear una corredora es una operación rara del administrador, y la grilla igual se actualiza al buscar. |
+| Z-7 | **Entra obligatoriamente al encargo de HU-11**: el aviso de una carga masiva debe ser **uno por sentencia y tema** (trigger `FOR EACH STATEMENT` con tablas de transición), no uno por fila. Dato medido: 10.000 filas en 28,3 s con 10.000 avisos. En la HU-05 no hay carga masiva, así que no es deuda de esta HU. | La HU-11 es la que inserta en bloque. Allí se diseña con su prueba de rendimiento (grabado en menos de 60 s). |
+
+**Partición de `realtime.messages`:** se acepta que G4 avise en claro si falta la partición del día. Realtime la crea mientras está activo; está documentado en el README.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

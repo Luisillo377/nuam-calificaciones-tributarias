@@ -1,0 +1,181 @@
+R4 · v_calificaciones_vigentes actual (migración 20261122150000 aplicada) · 22-nov-2026 · npm run db:r4
+María (analista, Corredora X), rol authenticated con RLS; 10.004 filas visibles (AC, 2025); primera página de 50 con count exacto.
+R4 FALLA · tiempos (ms): 1243.0 / 1199.0 / 1195.2 / 1199.9 / 1200.5 · criterio < 1000 ms
+Carga de contexto: 10.000 calificaciones + 300.000 factores con bitácora y aviso Realtime en 28.333,6 ms (10.000 avisos).
+
+Aggregate  (cost=1416070.02..1416070.03 rows=1 width=48) (actual time=1342.063..1342.088 rows=1 loops=1)
+  Buffers: shared hit=2461917
+  InitPlan 31
+    ->  Aggregate  (cost=700922.40..700922.41 rows=1 width=8) (actual time=606.169..606.181 rows=1 loops=1)
+          Buffers: shared hit=1230959
+          InitPlan 13
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.492..0.492 rows=1 loops=1)
+                  Buffers: shared hit=3
+          InitPlan 14
+            ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.351..0.351 rows=1 loops=1)
+                  Buffers: shared hit=3
+          InitPlan 15
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.398..0.398 rows=1 loops=1)
+                  Buffers: shared hit=3
+          InitPlan 16
+            ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.394..0.394 rows=1 loops=1)
+                  Buffers: shared hit=3
+          ->  Merge Join  (cost=2.03..700911.61 rows=3900 width=0) (actual time=7.222..605.316 rows=10004 loops=1)
+                Merge Cond: (g_1.id = c_3.id)
+                Buffers: shared hit=1230959
+                ->  Subquery Scan on g_1  (cost=1.75..700444.09 rows=6239 width=8) (actual time=6.368..598.547 rows=10004 loops=1)
+                      Filter: ((g_1.corredor_id IS NOT NULL) OR (NOT (ANY (g_1.id = (hashed SubPlan 12).col1))))
+                      Buffers: shared hit=1230759
+                      ->  GroupAggregate  (cost=1.75..677550.79 rows=6255 width=1523) (actual time=1.837..592.858 rows=10004 loops=1)
+                            Group Key: c_4.id
+                            Buffers: shared hit=1230583
+                            InitPlan 17
+                              ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.601..0.601 rows=1 loops=1)
+                                    Buffers: shared hit=3
+                            InitPlan 18
+                              ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.396..0.397 rows=1 loops=1)
+                                    Buffers: shared hit=3
+                            InitPlan 19
+                              ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.422..0.422 rows=1 loops=1)
+                                    Buffers: shared hit=3
+                            InitPlan 20
+                              ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.371..0.372 rows=1 loops=1)
+                                    Buffers: shared hit=3
+                            ->  Nested Loop Left Join  (cost=0.71..677252.63 rows=93825 width=12) (actual time=1.757..562.593 rows=300120 loops=1)
+                                  Buffers: shared hit=1230583
+                                  ->  Index Scan using calificaciones_pkey on calificaciones c_4  (cost=0.29..447.32 rows=6255 width=12) (actual time=1.007..5.511 rows=10004 loops=1)
+                                        Filter: ((((InitPlan 17).col1 AND ((corredor_id = (InitPlan 18).col1) OR (corredor_id IS NULL))) OR ((InitPlan 19).col1 AND (corredor_id IS NULL)) OR (InitPlan 20).col1) AND (mercado = 'AC'::bpchar) AND (ejercicio = 2025))
+                                        Rows Removed by Filter: 2
+                                        Buffers: shared hit=200
+                                  ->  Index Only Scan using factores_pkey on factores f_1  (cost=0.42..108.05 rows=15 width=8) (actual time=0.004..0.053 rows=30 loops=10004)
+                                        Index Cond: (calificacion_id = c_4.id)
+                                        Filter: EXISTS(SubPlan 25)
+                                        Heap Fetches: 300120
+                                        Buffers: shared hit=1230383
+                                        SubPlan 25
+                                          ->  Index Scan using calificaciones_pkey on calificaciones c_2  (cost=1.33..3.55 rows=1 width=0) (actual time=0.001..0.001 rows=1 loops=300120)
+                                                Index Cond: (id = f_1.calificacion_id)
+                                                Filter: (((InitPlan 21).col1 AND ((corredor_id = (InitPlan 22).col1) OR (corredor_id IS NULL))) OR ((InitPlan 23).col1 AND (corredor_id IS NULL)) OR (InitPlan 24).col1)
+                                                Buffers: shared hit=900366
+                                                InitPlan 21
+                                                  ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.386..0.386 rows=1 loops=1)
+                                                        Buffers: shared hit=3
+                                                InitPlan 22
+                                                  ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.341..0.341 rows=1 loops=1)
+                                                        Buffers: shared hit=3
+                                                InitPlan 23
+                                                  ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                                                InitPlan 24
+                                                  ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                      SubPlan 12
+                        ->  Index Scan using ix_calif_filtros on calificaciones a  (cost=1.58..234.24 rows=3126 width=8) (actual time=0.746..3.480 rows=10000 loops=1)
+                              Index Cond: (corredor_id = (InitPlan 7).col1)
+                              Filter: (((InitPlan 8).col1 AND ((corredor_id = (InitPlan 9).col1) OR (corredor_id IS NULL))) OR ((InitPlan 10).col1 AND (corredor_id IS NULL)) OR (InitPlan 11).col1)
+                              Buffers: shared hit=173
+                              InitPlan 7
+                                ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.367..0.368 rows=1 loops=1)
+                                      Buffers: shared hit=3
+                              InitPlan 8
+                                ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.372..0.373 rows=1 loops=1)
+                                      Buffers: shared hit=3
+                              InitPlan 9
+                                ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.359..0.360 rows=1 loops=1)
+                                      Buffers: shared hit=3
+                              InitPlan 10
+                                ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                              InitPlan 11
+                                ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                ->  Index Scan using calificaciones_pkey on calificaciones c_3  (cost=0.29..397.29 rows=6255 width=8) (actual time=0.851..4.203 rows=10004 loops=1)
+                      Filter: (((InitPlan 13).col1 AND ((corredor_id = (InitPlan 14).col1) OR (corredor_id IS NULL))) OR ((InitPlan 15).col1 AND (corredor_id IS NULL)) OR (InitPlan 16).col1)
+                      Rows Removed by Filter: 2
+                      Buffers: shared hit=200
+  ->  Limit  (cost=715147.23..715147.36 rows=50 width=1061) (actual time=735.065..735.086 rows=50 loops=1)
+        Buffers: shared hit=1230958
+        InitPlan 44
+          ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.447..0.447 rows=1 loops=1)
+                Buffers: shared hit=3
+        InitPlan 45
+          ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.347..0.347 rows=1 loops=1)
+                Buffers: shared hit=3
+        InitPlan 46
+          ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.409..0.409 rows=1 loops=1)
+                Buffers: shared hit=3
+        InitPlan 47
+          ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.394..0.395 rows=1 loops=1)
+                Buffers: shared hit=3
+        ->  Sort  (cost=715146.19..715155.94 rows=3900 width=1061) (actual time=735.063..735.077 rows=50 loops=1)
+              Sort Key: g.instrumento, c.fecha_pago, g.secuencia_evento, g.id
+              Sort Method: top-N heapsort  Memory: 44kB
+              Buffers: shared hit=1230958
+              ->  Merge Join  (cost=2.03..715016.64 rows=3900 width=1061) (actual time=7.115..725.222 rows=10004 loops=1)
+                    Merge Cond: (g.id = c.id)
+                    Buffers: shared hit=1230958
+                    ->  Subquery Scan on g  (cost=1.75..714549.11 rows=6239 width=1048) (actual time=6.308..716.312 rows=10004 loops=1)
+                          Filter: ((g.corredor_id IS NOT NULL) OR (NOT (ANY (g.id = (hashed SubPlan 43).col1))))
+                          Buffers: shared hit=1230758
+                          ->  GroupAggregate  (cost=1.75..691655.81 rows=6255 width=1048) (actual time=1.841..710.416 rows=10004 loops=1)
+                                Group Key: c_1.id
+                                Buffers: shared hit=1230582
+                                InitPlan 48
+                                  ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.523..0.523 rows=1 loops=1)
+                                        Buffers: shared hit=3
+                                InitPlan 49
+                                  ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.461..0.462 rows=1 loops=1)
+                                        Buffers: shared hit=3
+                                InitPlan 50
+                                  ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.430..0.430 rows=1 loops=1)
+                                        Buffers: shared hit=3
+                                InitPlan 51
+                                  ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.371..0.371 rows=1 loops=1)
+                                        Buffers: shared hit=3
+                                ->  Nested Loop Left Join  (cost=0.71..677252.63 rows=93825 width=65) (actual time=1.754..577.685 rows=300120 loops=1)
+                                      Buffers: shared hit=1230582
+                                      ->  Index Scan using calificaciones_pkey on calificaciones c_1  (cost=0.29..447.32 rows=6255 width=60) (actual time=0.995..5.495 rows=10004 loops=1)
+                                            Filter: ((((InitPlan 48).col1 AND ((corredor_id = (InitPlan 49).col1) OR (corredor_id IS NULL))) OR ((InitPlan 50).col1 AND (corredor_id IS NULL)) OR (InitPlan 51).col1) AND (mercado = 'AC'::bpchar) AND (ejercicio = 2025))
+                                            Rows Removed by Filter: 2
+                                            Buffers: shared hit=200
+                                      ->  Index Scan using factores_pkey on factores f  (cost=0.42..108.05 rows=15 width=13) (actual time=0.004..0.053 rows=30 loops=10004)
+                                            Index Cond: (calificacion_id = c_1.id)
+                                            Filter: EXISTS(SubPlan 56)
+                                            Buffers: shared hit=1230382
+                                            SubPlan 56
+                                              ->  Index Scan using calificaciones_pkey on calificaciones c_5  (cost=1.33..3.55 rows=1 width=0) (actual time=0.001..0.001 rows=1 loops=300120)
+                                                    Index Cond: (id = f.calificacion_id)
+                                                    Filter: (((InitPlan 52).col1 AND ((corredor_id = (InitPlan 53).col1) OR (corredor_id IS NULL))) OR ((InitPlan 54).col1 AND (corredor_id IS NULL)) OR (InitPlan 55).col1)
+                                                    Buffers: shared hit=900366
+                                                    InitPlan 52
+                                                      ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.381..0.381 rows=1 loops=1)
+                                                            Buffers: shared hit=3
+                                                    InitPlan 53
+                                                      ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.360..0.360 rows=1 loops=1)
+                                                            Buffers: shared hit=3
+                                                    InitPlan 54
+                                                      ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                                                    InitPlan 55
+                                                      ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                          SubPlan 43
+                            ->  Index Scan using ix_calif_filtros on calificaciones a_1  (cost=1.58..234.24 rows=3126 width=8) (actual time=0.747..3.481 rows=10000 loops=1)
+                                  Index Cond: (corredor_id = (InitPlan 38).col1)
+                                  Filter: (((InitPlan 39).col1 AND ((corredor_id = (InitPlan 40).col1) OR (corredor_id IS NULL))) OR ((InitPlan 41).col1 AND (corredor_id IS NULL)) OR (InitPlan 42).col1)
+                                  Buffers: shared hit=173
+                                  InitPlan 38
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.368..0.368 rows=1 loops=1)
+                                          Buffers: shared hit=3
+                                  InitPlan 39
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (actual time=0.371..0.371 rows=1 loops=1)
+                                          Buffers: shared hit=3
+                                  InitPlan 40
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.363..0.363 rows=1 loops=1)
+                                          Buffers: shared hit=3
+                                  InitPlan 41
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                                  InitPlan 42
+                                    ->  Result  (cost=0.00..0.26 rows=1 width=1) (never executed)
+                    ->  Index Scan using calificaciones_pkey on calificaciones c  (cost=0.29..397.29 rows=6255 width=20) (actual time=0.801..4.633 rows=10004 loops=1)
+                          Filter: (((InitPlan 44).col1 AND ((corredor_id = (InitPlan 45).col1) OR (corredor_id IS NULL))) OR ((InitPlan 46).col1 AND (corredor_id IS NULL)) OR (InitPlan 47).col1)
+                          Rows Removed by Filter: 2
+                          Buffers: shared hit=200
+Planning:
+  Buffers: shared hit=36
+Planning Time: 2.089 ms
+Execution Time: 1343.079 ms

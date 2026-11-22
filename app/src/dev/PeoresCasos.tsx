@@ -14,11 +14,13 @@ import ConsentimientoPage from '../paginas/ConsentimientoPage'
 import BitacoraPage from '../paginas/BitacoraPage'
 import { fuenteDePrueba } from './bitacoraFixtures'
 import UsuariosPage from '../paginas/UsuariosPage'
+import CalificacionesPage from '../paginas/CalificacionesPage'
+import { fuenteCalificacionesDePrueba } from './calificacionesFixtures'
 import { fuenteCuentasDePrueba, ID_ADMIN_DEMO } from './cuentasFixtures'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
 
 type Caso = 'demo' | 'worst' | 'one' | 'admin' | 'empty' | 'error'
-type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios'
+type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones'
 
 const AUDITOR: Perfil = {
   id: 'auditor',
@@ -89,10 +91,17 @@ export default function PeoresCasos() {
     setParamsState(nuevos)
   }
   const caso = (['demo', 'worst', 'one', 'admin', 'empty', 'error'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
-  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
-  const perfil = pantalla === 'bitacora' ? AUDITOR : pantalla === 'usuarios' ? ADMIN_USUARIOS : PERFILES[caso === 'empty' || caso === 'error' ? 'demo' : caso]
+  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
+  // Calificaciones: el peor caso lo ve el auditor, para mostrar también la columna Corredora.
+  const perfil =
+    pantalla === 'bitacora' || (pantalla === 'calificaciones' && caso === 'worst')
+      ? AUDITOR
+      : pantalla === 'usuarios'
+        ? ADMIN_USUARIOS
+        : PERFILES[caso === 'empty' || caso === 'error' ? 'demo' : caso]
   const fuente = useMemo(() => fuenteDePrueba(caso), [caso])
   const fuenteCuentas = useMemo(() => fuenteCuentasDePrueba(caso), [caso])
+  const fuenteCalificaciones = useMemo(() => fuenteCalificacionesDePrueba(caso), [caso])
 
   const valor = useMemo<ContextoAuth>(() => {
     const estado: EstadoAuth = { tipo: 'listo', perfil, aal: perfil.rol === 'administrador' ? 'aal2' : 'aal1' }
@@ -116,6 +125,16 @@ export default function PeoresCasos() {
             <Routes>
               <Route element={<AppLayout />}>
                 <Route path="/usuarios" element={<UsuariosPage key={caso} fuente={fuenteCuentas} />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </Contexto.Provider>
+      ) : pantalla === 'calificaciones' ? (
+        <Contexto.Provider value={valor}>
+          <MemoryRouter initialEntries={['/calificaciones']}>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route path="/calificaciones" element={<CalificacionesPage key={caso} fuente={fuenteCalificaciones} />} />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -242,6 +261,7 @@ function Selector({
       {boton(pantalla === 'consentimiento', 'Consent.', () => onCambio(caso, 'consentimiento'))}
       {boton(pantalla === 'bitacora', 'Bitácora', () => onCambio(caso, 'bitacora'))}
       {boton(pantalla === 'usuarios', 'Usuarios', () => onCambio(caso, 'usuarios'))}
+      {boton(pantalla === 'calificaciones', 'Calificaciones', () => onCambio(caso, 'calificaciones'))}
     </div>
   )
 }

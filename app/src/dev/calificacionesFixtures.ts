@@ -1,0 +1,123 @@
+/**
+ * SOLO DESARROLLO (break-ui de HU-05): datos de la grilla para la ruta
+ * /_dev/peores-casos?pantalla=calificaciones. Mismo formato que entrega
+ * consultarCalificaciones(). Los límites salen del esquema: instrumento 20,
+ * descripción 200, secuencia integer (> 0), factores NUMERIC(18,8) entre 0 y 1,
+ * factor de actualización NUMERIC(18,8) sin rango, razón social 120.
+ */
+import {
+  COLUMNAS_FACTOR,
+  POR_PAGINA,
+  rangoDePagina,
+  ultimaPagina,
+  type CatalogosGrilla,
+  type FilaCalificacion,
+  type FiltrosCalificaciones,
+  type ResultadoConsulta,
+} from '../calificaciones/consulta'
+import type { FuenteCalificaciones } from '../calificaciones/fuente'
+
+type Caso = 'demo' | 'worst' | 'one' | 'admin' | 'empty' | 'error'
+
+const ceros = () => COLUMNAS_FACTOR.map(() => '0.00000000') as (string | null)[]
+const factores = (f8: string, f11: string) => {
+  const v = ceros()
+  v[0] = f8
+  v[3] = f11
+  return v
+}
+
+const fila = (f: Partial<FilaCalificacion> & Pick<FilaCalificacion, 'id' | 'instrumento'>): FilaCalificacion => ({
+  ejercicio: 2025,
+  mercado: 'AC',
+  fechaPago: '01-04-2025',
+  descripcion: 'DIVIDENDO US$ 1,54',
+  secuencia: 133947,
+  isfut: false,
+  origen: 'SISTEMA',
+  factorActualizacion: '0.00000000',
+  corredorId: null,
+  esAjusteLocal: false,
+  factores: ceros(),
+  ...f,
+})
+
+// Lo que ve María (Corredora X) en la nube: sus dos ajustes y las dos oficiales restantes.
+const DEMO: FilaCalificacion[] = [
+  fila({ id: 170, instrumento: 'ADP', origen: 'MANUAL', corredorId: 1, esAjusteLocal: true, factores: factores('0.60000000', '0.40000000') }),
+  fila({ id: 432, instrumento: 'ADPCL', descripcion: 'Ajuste de prueba M2 (HU-04)', secuencia: 133948, origen: 'MANUAL', corredorId: 1, esAjusteLocal: true }),
+  fila({ id: 43, instrumento: 'AGG', fechaPago: '06-03-2025', descripcion: 'DIVIDENDO US$ 0,304188', secuencia: 135010 }),
+  fila({ id: 44, instrumento: 'AIG', fechaPago: '31-03-2025', descripcion: 'DIVIDENDO US$ 0,4', secuencia: 134636 }),
+]
+
+// Peor caso realista: textos al límite de la base, nulos, un factor fuera de rango y 10.004 filas.
+const DESC_200 =
+  'DIVIDENDO PROVISORIO CON CARGO A UTILIDADES ACUMULADAS AL 31-12-2024 ACORDADO EN JUNTA EXTRAORDINARIA DE ACCIONISTAS, PAGADERO EN PESOS SEGÚN DÓLAR OBSERVADO DEL QUINTO DÍA HÁBIL ANTERIOR AL PAGO US$ 0,0'
+const WORST_PRIMERAS: FilaCalificacion[] = [
+  fila({
+    id: 900001,
+    instrumento: 'CFIMBIDEUDALATAMCLP2',
+    descripcion: DESC_200.slice(0, 200),
+    secuencia: 2147483647,
+    isfut: true,
+    origen: 'ARCHIVO',
+    corredorId: 7,
+    esAjusteLocal: false,
+    factorActualizacion: '1234567890.12345678',
+    factores: factores('0.99999999', '0.00000001'),
+  }),
+  fila({ id: 900002, instrumento: 'A', descripcion: 'X', secuencia: 1, origen: 'MANUAL', corredorId: 8, factorActualizacion: null, factores: COLUMNAS_FACTOR.map(() => null) }),
+  fila({ id: 900003, instrumento: 'ADPCL', origen: 'MANUAL', corredorId: 7, esAjusteLocal: true, factores: factores('-0.25000000', '1.25000000') }),
+  fila({ id: 900004, instrumento: 'SQM-B', descripcion: 'DIVIDENDO EVENTUAL US$ 1,234567 (AJUSTE ÑANDÚ & CÍA. "ESPECIAL")', corredorId: null }),
+]
+
+const CATALOGOS: CatalogosGrilla = {
+  mercados: [{ valor: 'AC', texto: 'Acciones' }],
+  columnas: {
+    8: 'Con crédito por IDPC generados a contar del 01.01.2017',
+    9: 'Con crédito por IDPC acumulados hasta el 31.12.2016',
+    11: 'Sin derecho a crédito',
+    37: 'Devolución de capital Art. 17 N°7 LIR',
+  },
+  corredoras: {
+    1: 'Corredora X',
+    7: 'Larraín Vial S.A. Corredora de Bolsa y Administradora General de Fondos de Inversión',
+    8: 'BCI',
+  },
+}
+
+function datos(caso: Caso, f: FiltrosCalificaciones): { filas: (desde: number, hasta: number) => FilaCalificacion[]; total: number } {
+  if (caso === 'empty' || f.origen === 'ARCHIVO' && caso !== 'worst') return { filas: () => [], total: 0 }
+  if (caso === 'one') return { filas: () => DEMO.slice(2, 3), total: 1 }
+  if (caso === 'worst') {
+    const total = 10004
+    return {
+      total,
+      filas: (desde, hasta) =>
+        Array.from({ length: Math.max(0, Math.min(hasta, total - 1) - desde + 1) }, (_, i) => {
+          const n = desde + i
+          return n < WORST_PRIMERAS.length
+            ? WORST_PRIMERAS[n]
+            : fila({ id: 1000000 + n, instrumento: `TR${1 + (n % 50)}`, descripcion: `CARGA DE PRUEBA R4 ${n}`, secuencia: 300000 + n, origen: n % 3 === 0 ? 'ARCHIVO' : 'MANUAL', corredorId: 7 })
+        }),
+    }
+  }
+  const visibles = caso === 'admin' ? DEMO.filter((x) => x.corredorId == null) : DEMO
+  const porOrigen = f.origen === 'TODOS' ? visibles : visibles.filter((x) => x.origen === f.origen)
+  return { filas: () => porOrigen, total: porOrigen.length }
+}
+
+export function fuenteCalificacionesDePrueba(caso: Caso): FuenteCalificaciones {
+  return {
+    consultar: async (f, pagina): Promise<ResultadoConsulta> => {
+      await new Promise((r) => setTimeout(r, 250))
+      if (caso === 'error') return { ok: false, motivo: 'red', mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' }
+      const d = datos(caso, f)
+      const p = Math.min(pagina, ultimaPagina(d.total))
+      const [desde, hasta] = rangoDePagina(p)
+      return { ok: true, filas: d.filas(desde, hasta).slice(0, POR_PAGINA), total: d.total, pagina: p }
+    },
+    catalogos: async () => CATALOGOS,
+    suscribir: () => () => {},
+  }
+}

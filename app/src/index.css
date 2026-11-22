@@ -897,6 +897,183 @@ body > #root > .cargando {
   }
 }
 
+/* ---------- Calificaciones (HU-05, prototipo 05 a 07 y Figura 14) --- */
+.tabla-calificaciones {
+  min-width: max-content;
+}
+
+.tabla-calificaciones .num {
+  text-align: right;
+}
+
+.tabla-calificaciones abbr[title] {
+  text-decoration: none;
+  cursor: help;
+}
+
+.tabla-calificaciones tbody th[scope='row'] {
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.tabla-calificaciones .col-descripcion {
+  min-width: 14rem;
+  max-width: 22rem;
+}
+
+.tabla-calificaciones .col-persona {
+  min-width: 9rem;
+  max-width: 14rem;
+}
+
+/* D22 C-6: el instrumento queda fijo al deslizar hasta F37 */
+.tabla-calificaciones .col-fija {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--superficie);
+  box-shadow: 1px 0 0 var(--borde);
+}
+
+.tabla-calificaciones thead .col-fija {
+  z-index: 2;
+  background: var(--superficie-2);
+}
+
+/* break-ui HU-05: una descripción de 200 caracteres o una razón social de 120 no alargan la fila; el texto completo queda en title */
+.tabla-calificaciones .recorte {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.celda-fuera-de-rango {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.vacio-accion {
+  margin-top: 1rem;
+}
+
+/* Celular: resumen de los filtros aplicados y botón que abre la hoja */
+.filtros-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.boton-filtros {
+  height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Hoja inferior (D22 C-9): <dialog> nativo pegado abajo, entra desde abajo y sale por el mismo lado */
+.hoja {
+  width: 100%;
+  max-width: 100%;
+  max-height: 85dvh;
+  margin: auto 0 0;
+  padding: 0.5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  color: var(--texto);
+  background: var(--superficie);
+  border: 0;
+  border-radius: var(--radio-grande) var(--radio-grande) 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateY(0);
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@starting-style {
+  .hoja[open] {
+    transform: translateY(100%);
+  }
+}
+
+.hoja::backdrop {
+  background: rgba(16, 24, 40, 0.45);
+  transition: opacity 320ms var(--ease-out);
+}
+
+@starting-style {
+  .hoja[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.hoja-asa {
+  width: 2.25rem;
+  height: 0.3125rem;
+  margin: 0.25rem auto 0.75rem;
+  background: var(--borde-fuerte);
+  border-radius: 999px;
+}
+
+.hoja-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.hoja .aviso {
+  margin-bottom: 1rem;
+}
+
+.boton-cerrar {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.5rem -0.75rem -0.5rem 0;
+  color: var(--texto-suave);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radio);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.boton-cerrar:active {
+  background: var(--superficie-2);
+}
+
+.filtros-hoja {
+  grid-template-columns: 1fr;
+  padding: 0;
+}
+
+.filtros-hoja .filtros-acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoja {
+    transition: none;
+  }
+}
+
 /* ---------- Cuentas (HU-04, prototipo 29) --------------------------- */
 a.boton {
   text-decoration: none;

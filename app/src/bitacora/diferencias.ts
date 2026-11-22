@@ -15,6 +15,10 @@
  *  - UPDATE de factor: {"columna": "8", "monto": …, "factor": …}.
  */
 import type { Json } from '../lib/database.types'
+import { formatearFactor, formatearMonto } from '../lib/formato'
+
+// El formato vive en lib/formato.ts desde HU-05 (lo usan la bitácora y la grilla).
+export { formatearFactor, formatearMonto }
 
 export interface Cambio {
   campo: string
@@ -24,21 +28,6 @@ export interface Cambio {
 
 type Objeto = { [clave: string]: Json | undefined }
 
-// Intl.NumberFormat.format(string) trata el texto como decimal exacto (ES2023).
-const FORMATO_FACTOR = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 8, maximumFractionDigits: 8, useGrouping: false })
-const FORMATO_MONTO = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 8, useGrouping: 'always' })
-
-/** «0.6» → «0,60000000» (8 decimales, coma decimal), desde el texto exacto. */
-export function formatearFactor(texto: string | null): string | null {
-  if (texto == null || texto === '') return null
-  return FORMATO_FACTOR.format(texto as Intl.StringNumericLiteral)
-}
-
-/** «192770580.00000000» → «192.770.580» · «1234.5» → «1.234,5», desde el texto exacto. */
-export function formatearMonto(texto: string | null): string | null {
-  if (texto == null || texto === '') return null
-  return FORMATO_MONTO.format(texto as Intl.StringNumericLiteral)
-}
 
 /** Valor escalar como texto: los números ya llegan como string desde la vista. */
 function textoDe(v: Json | undefined): string | null {

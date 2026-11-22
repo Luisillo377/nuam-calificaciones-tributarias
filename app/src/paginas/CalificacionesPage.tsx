@@ -1,66 +1,472 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from '../auth/contexto'
-import { contarCalificaciones, type Resumen } from '../calificaciones/resumen'
+import {
+  COLUMNAS_FACTOR,
+  ETIQUETA_ORIGEN,
+  OPCIONES_ORIGEN,
+  POR_PAGINA,
+  ejerciciosDisponibles,
+  filtrosPorDefecto,
+  temasDeAviso,
+  validarFiltros,
+  type CatalogosGrilla,
+  type FilaCalificacion,
+  type FiltroOrigen,
+  type FiltrosCalificaciones,
+} from '../calificaciones/consulta'
+import { FUENTE_CALIFICACIONES, type FuenteCalificaciones } from '../calificaciones/fuente'
 import { Aviso } from '../componentes/PantallaAcceso'
+import { Cargando } from '../componentes/Cargando'
+import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../lib/formato'
 
 /**
- * Inicio provisorio después del login. La grilla completa es HU-05 (Sprint 3).
- * Muestra lo que la RLS deja ver al usuario: así se comprueba el criterio de
- * HU-01 «el analista ve solo las calificaciones de su corredora».
+ * HU-05 · Consultar calificaciones con filtros (RF-03, D22; prototipo EV2 pantallas 05 a 07 y Figura 14).
+ * Solo consulta: ingresar, modificar, eliminar y copiar son HU-06 a HU-10 (D22 C-8).
+ * La RLS de la base decide qué filas ve cada rol; la página no decide permisos.
  */
-export default function CalificacionesPage() {
-  const { estado } = useAuth()
-  const [resumen, setResumen] = useState<Resumen | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const perfil = estado.tipo === 'listo' ? estado.perfil : null
-  const corredoraId = perfil?.corredora?.id ?? null
 
+type Estado =
+  | { tipo: 'cargando' }
+  | { tipo: 'error'; mensaje: string }
+  | { tipo: 'listo'; filas: FilaCalificacion[]; total: number }
+
+const CATALOGOS_VACIOS: CatalogosGrilla = { mercados: [], columnas: {}, corredoras: {} }
+const ANGOSTA = '(max-width: 52rem)'
+
+/** Pantalla angosta según el ancho disponible (media query, no el tipo de dispositivo). */
+function useAngosta(): boolean {
+  const [angosta, setAngosta] = useState(() => typeof window !== 'undefined' && window.matchMedia(ANGOSTA).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(ANGOSTA)
+    const cambio = () => setAngosta(mq.matches)
+    mq.addEventListener('change', cambio)
+    return () => mq.removeEventListener('change', cambio)
+  }, [])
+  return angosta
+}
+
+const numero = (n: number) => n.toLocaleString('es-CL')
+
+/** `fuente` solo se reemplaza en la ruta de desarrollo (break-ui); en la app es Supabase. */
+export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: { fuente?: FuenteCalificaciones }) {
+  const { estado: auth } = useAuth()
+  const perfil = auth.tipo === 'listo' ? auth.perfil : null
+  const angosta = useAngosta()
+
+  const [borrador, setBorrador] = useState<FiltrosCalificaciones>(() => filtrosPorDefecto())
+  const [aplicados, setAplicados] = useState<FiltrosCalificaciones>(borrador)
+  const [pagina, setPagina] = useState(1)
+  const [recarga, setRecarga] = useState(0)
+  const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' })
+  const [catalogos, setCatalogos] = useState<CatalogosGrilla>(CATALOGOS_VACIOS)
+  const [catalogosListos, setCatalogosListos] = useState(false)
+  const [errorFiltro, setErrorFiltro] = useState<string | null>(null)
+  const [anuncio, setAnuncio] = useState('')
+  const [hojaAbierta, setHojaAbierta] = useState(false)
+  const esRecarga = useRef(false)
+  const botonFiltros = useRef<HTMLButtonElement>(null)
+  const hojaEstuvoAbierta = useRef(false)
+
+  // Al cerrar la hoja, el foco vuelve al botón que la abrió (teclado y lector de pantalla).
+  useEffect(() => {
+    if (hojaAbierta) hojaEstuvoAbierta.current = true
+    else if (hojaEstuvoAbierta.current) {
+      hojaEstuvoAbierta.current = false
+      botonFiltros.current?.focus()
+    }
+  }, [hojaAbierta])
+
+  // Catálogos: mercados (filtro), nombres oficiales de F8 a F37 y corredoras.
   useEffect(() => {
     let vigente = true
-    contarCalificaciones(corredoraId).then((r) => {
+    fuente
+      .catalogos()
+      .then((c) => vigente && setCatalogos(c))
+      .catch(() => {
+        /* sin catálogo: el filtro de mercado ofrece el valor por defecto y los encabezados quedan sin nombre */
+      })
+      .finally(() => vigente && setCatalogosListos(true))
+    return () => {
+      vigente = false
+    }
+  }, [fuente])
+
+  // La página actual con los filtros aplicados. `recarga` la vuelve a pedir tras un aviso de Realtime.
+  useEffect(() => {
+    let vigente = true
+    fuente.consultar(aplicados, pagina).then((r) => {
       if (!vigente) return
-      if (!r) return setError('No se pudieron leer las calificaciones.')
-      setResumen(r)
+      if (!r.ok) {
+        esRecarga.current = false
+        return setEstado({ tipo: 'error', mensaje: r.mensaje })
+      }
+      setEstado({ tipo: 'listo', filas: r.filas, total: r.total })
+      if (r.pagina !== pagina) setPagina(r.pagina)
+      if (esRecarga.current) {
+        esRecarga.current = false
+        // Se limpia y se vuelve a poner para que el lector de pantalla lo anuncie cada vez.
+        setAnuncio('')
+        requestAnimationFrame(() => setAnuncio('Grilla actualizada'))
+      }
     })
     return () => {
       vigente = false
     }
-  }, [corredoraId])
+  }, [aplicados, pagina, recarga, fuente])
+
+  // Aviso de cambios (adenda de D22, C-7d). Se cancela al salir de la página (y al cerrar sesión, que la desmonta).
+  const rol = perfil?.rol ?? null
+  const corredoraId = perfil?.corredora?.id ?? null
+  const idsCorredoras = Object.keys(catalogos.corredoras).join(',')
+  useEffect(() => {
+    if (!rol || !catalogosListos) return
+    const ids = idsCorredoras ? idsCorredoras.split(',').map(Number) : []
+    return fuente.suscribir(temasDeAviso(rol, corredoraId, ids), () => {
+      esRecarga.current = true
+      setRecarga((n) => n + 1)
+    })
+  }, [fuente, rol, corredoraId, idsCorredoras, catalogosListos])
+
+  const buscar = useCallback(
+    (e?: FormEvent<HTMLFormElement>) => {
+      e?.preventDefault()
+      const invalido = validarFiltros(borrador)
+      if (invalido) return setErrorFiltro(invalido)
+      setErrorFiltro(null)
+      setEstado({ tipo: 'cargando' })
+      setAplicados({ ...borrador })
+      setPagina(1)
+      setHojaAbierta(false)
+    },
+    [borrador],
+  )
+
+  const limpiar = useCallback(() => {
+    const f = filtrosPorDefecto()
+    setBorrador(f)
+    setErrorFiltro(null)
+    setEstado({ tipo: 'cargando' })
+    setAplicados(f)
+    setPagina(1)
+    setHojaAbierta(false)
+  }, [])
+
+  function irA(p: number) {
+    setEstado({ tipo: 'cargando' })
+    setPagina(p)
+  }
 
   if (!perfil) return null
-  const esAnalista = perfil.rol === 'analista'
+  const esAuditor = perfil.rol === 'auditor'
+  const total = estado.tipo === 'listo' ? estado.total : 0
+  const desdeN = total === 0 ? 0 : (pagina - 1) * POR_PAGINA + 1
+  const hastaN = Math.min(pagina * POR_PAGINA, total)
+  const nombreMercado = catalogos.mercados.find((m) => m.valor === aplicados.mercado)?.texto ?? aplicados.mercado
+  const textoOrigen = OPCIONES_ORIGEN.find((o) => o.valor === aplicados.origen)?.texto ?? ''
+
+  const formulario = (
+    <FormularioFiltros
+      borrador={borrador}
+      setBorrador={setBorrador}
+      mercados={catalogos.mercados}
+      onBuscar={buscar}
+      onLimpiar={limpiar}
+      enHoja={angosta}
+    />
+  )
 
   return (
     <>
       <header className="contenido-encabezado">
         <h1 className="contenido-titulo">Calificaciones tributarias</h1>
         <p className="contenido-texto">
-          {perfil.rol === 'auditor'
+          {esAuditor
             ? 'Vista de solo lectura de todas las calificaciones (oficiales y de cada corredora).'
-            : esAnalista
+            : perfil.rol === 'analista'
               ? `Ves la versión oficial de la Bolsa y los ajustes de ${perfil.corredora?.razonSocial ?? 'tu corredora'}.`
               : 'Administras la versión oficial de la Bolsa.'}
         </p>
       </header>
 
-      {error && <Aviso tono="error">{error}</Aviso>}
+      {angosta ? (
+        <>
+          <div className="filtros-resumen" aria-label="Filtros aplicados">
+            <button
+              ref={botonFiltros}
+              type="button"
+              className="boton boton-secundario boton-filtros"
+              onClick={() => setHojaAbierta(true)} aria-haspopup="dialog">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M2 3.5h12L9.5 9v3.5l-3 1.5V9z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+              </svg>
+              Filtros
+            </button>
+            <span className="chip">{nombreMercado}</span>
+            <span className="chip">{aplicados.origen === 'TODOS' ? 'Todos los orígenes' : textoOrigen}</span>
+            <span className="chip tabular">{aplicados.ejercicio}</span>
+          </div>
+          {hojaAbierta && (
+            <HojaFiltros alCerrar={() => setHojaAbierta(false)} error={errorFiltro}>
+              {formulario}
+            </HojaFiltros>
+          )}
+        </>
+      ) : (
+        formulario
+      )}
 
-      <section className="resumen" aria-busy={!resumen && !error}>
-        <Dato etiqueta="Oficiales de la Bolsa" valor={resumen?.oficiales} />
-        {esAnalista && <Dato etiqueta={`De ${perfil.corredora?.razonSocial ?? 'tu corredora'}`} valor={resumen?.propias} />}
-        {perfil.rol === 'auditor' && <Dato etiqueta="De corredoras" valor={resumen?.otras} />}
+      {errorFiltro && !hojaAbierta && <Aviso tono="error">{errorFiltro}</Aviso>}
+
+      <section className="tarjeta tabla-tarjeta" aria-busy={estado.tipo === 'cargando'}>
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
+          {anuncio}
+        </p>
+        {estado.tipo === 'cargando' && <Cargando />}
+        {estado.tipo === 'error' && (
+          <div className="vacio" role="alert">
+            <p>{estado.mensaje}</p>
+            <button type="button" className="boton boton-secundario vacio-accion" onClick={() => {
+                setEstado({ tipo: 'cargando' })
+                setRecarga((n) => n + 1)
+              }}
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+        {estado.tipo === 'listo' && estado.filas.length === 0 && (
+          <div className="vacio">
+            <p>No hay registros</p>
+          </div>
+        )}
+        {estado.tipo === 'listo' && estado.filas.length > 0 && (
+          <>
+            <p className="desliza-aviso" aria-hidden="true">
+              Desliza la grilla hacia los lados para ver los factores 8 a 37.
+            </p>
+            <div className="tabla-desplazable" tabIndex={0} role="region" aria-label="Grilla de calificaciones">
+              <table className={`tabla tabla-calificaciones${esAuditor ? ' con-corredora' : ''}`}>
+                <caption className="sr-only">
+                  {`${numero(estado.total)} ${estado.total === 1 ? 'calificación' : 'calificaciones'} · ${nombreMercado} · ${aplicados.ejercicio} · ${
+                    aplicados.origen === 'TODOS' ? 'todos los orígenes' : `origen ${textoOrigen}`
+                  }. Filas ${numero(desdeN)} a ${numero(hastaN)}.`}
+                </caption>
+                <thead>
+                  <tr>
+                    {esAuditor && <th scope="col">Corredora</th>}
+                    <th scope="col">Ejercicio</th>
+                    <th scope="col">Mercado</th>
+                    <th scope="col" className="col-fija">
+                      Instrumento
+                    </th>
+                    <th scope="col">Fecha de pago</th>
+                    <th scope="col">Descripción</th>
+                    <th scope="col" className="num">
+                      Secuencia
+                    </th>
+                    <th scope="col">ISFUT</th>
+                    <th scope="col">Origen</th>
+                    <th scope="col" className="num">
+                      Factor de actualización
+                    </th>
+                    {COLUMNAS_FACTOR.map((n) => (
+                      <th key={n} scope="col" className="num" title={catalogos.columnas[n]}>
+                        <abbr title={catalogos.columnas[n] ?? `Columna ${n}`}>F{n}</abbr>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {estado.filas.map((f) => (
+                    <Fila key={f.id} fila={f} esAuditor={esAuditor} corredoras={catalogos.corredoras} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <footer className="paginacion">
+              <p className="paginacion-texto">
+                Filas {numero(desdeN)}–{numero(hastaN)} de {numero(total)}
+              </p>
+              <div className="paginacion-botones">
+                <button type="button" className="boton boton-secundario" disabled={pagina <= 1} onClick={() => irA(pagina - 1)}>
+                  Anterior
+                </button>
+                <button type="button" className="boton boton-secundario" disabled={hastaN >= total} onClick={() => irA(pagina + 1)}>
+                  Siguiente
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
       </section>
-
-      <p className="contenido-nota">La grilla con filtros, ingreso y carga masiva llega en el Sprint 3 (HU-05 en adelante).</p>
     </>
   )
 }
 
-function Dato({ etiqueta, valor }: { etiqueta: string; valor: number | undefined }) {
+function FormularioFiltros({
+  borrador,
+  setBorrador,
+  mercados,
+  onBuscar,
+  onLimpiar,
+  enHoja,
+}: {
+  borrador: FiltrosCalificaciones
+  setBorrador: (f: FiltrosCalificaciones) => void
+  mercados: { valor: string; texto: string }[]
+  onBuscar: (e?: FormEvent<HTMLFormElement>) => void
+  onLimpiar: () => void
+  enHoja: boolean
+}) {
+  const id = useId()
+  // Sin catálogo todavía: el valor por defecto sigue siendo elegible.
+  const opcionesMercado = mercados.length > 0 ? mercados : [{ valor: borrador.mercado, texto: borrador.mercado }]
   return (
-    <div className="tarjeta dato">
-      <p className="dato-etiqueta">{etiqueta}</p>
-      <p className="dato-valor">{valor === undefined ? '—' : valor.toLocaleString('es-CL')}</p>
-    </div>
+    <form className={enHoja ? 'filtros filtros-hoja' : 'tarjeta filtros'} onSubmit={onBuscar} aria-label="Filtros de calificaciones">
+      <div className="campo">
+        <label htmlFor={`${id}-mercado`}>Mercado</label>
+        <select id={`${id}-mercado`} value={borrador.mercado} onChange={(e) => setBorrador({ ...borrador, mercado: e.target.value })}>
+          {opcionesMercado.map((m) => (
+            <option key={m.valor} value={m.valor}>
+              {m.texto}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="campo">
+        <label htmlFor={`${id}-origen`}>Origen</label>
+        <select
+          id={`${id}-origen`}
+          value={borrador.origen}
+          onChange={(e) => setBorrador({ ...borrador, origen: e.target.value as FiltroOrigen })}
+        >
+          {OPCIONES_ORIGEN.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.texto}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="campo">
+        <label htmlFor={`${id}-periodo`}>Período comercial</label>
+        <select
+          id={`${id}-periodo`}
+          value={borrador.ejercicio}
+          onChange={(e) => setBorrador({ ...borrador, ejercicio: Number(e.target.value) })}
+        >
+          {ejerciciosDisponibles().map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="filtros-acciones">
+        {enHoja ? (
+          <>
+            <button type="button" className="boton boton-secundario" onClick={onLimpiar}>
+              Limpiar
+            </button>
+            <button type="submit" className="boton boton-primario">
+              Buscar
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="submit" className="boton boton-primario">
+              Buscar
+            </button>
+            <button type="button" className="boton boton-secundario" onClick={onLimpiar}>
+              Limpiar
+            </button>
+          </>
+        )}
+      </div>
+    </form>
+  )
+}
+
+/** Hoja inferior de filtros en pantallas angostas (D22 C-9). <dialog> nativo: atrapa el foco y Esc la cierra. */
+function HojaFiltros({ alCerrar, error, children }: { alCerrar: () => void; error: string | null; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const tituloId = useId()
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    return () => d?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="hoja"
+      aria-labelledby={tituloId}
+      onCancel={(e) => {
+        e.preventDefault()
+        alCerrar()
+      }}
+      onClick={(e) => {
+        // Un toque en el fondo (fuera de la hoja) la cierra, como en el prototipo.
+        if (e.target === e.currentTarget) alCerrar()
+      }}
+    >
+      <div className="hoja-asa" aria-hidden="true" />
+      <div className="hoja-encabezado">
+        <h2 id={tituloId} className="dialogo-titulo">
+          Filtros
+        </h2>
+        <button type="button" className="boton-cerrar" onClick={alCerrar} aria-label="Cerrar filtros">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
+      {error && <Aviso tono="error">{error}</Aviso>}
+      {children}
+    </dialog>
+  )
+}
+
+function Fila({ fila, esAuditor, corredoras }: { fila: FilaCalificacion; esAuditor: boolean; corredoras: Record<number, string> }) {
+  const corredora = fila.corredorId == null ? 'Bolsa' : (corredoras[fila.corredorId] ?? `Corredora #${fila.corredorId}`)
+  return (
+    <tr>
+      {esAuditor && (
+        <td className="col-persona">
+          <span className="recorte" title={corredora}>
+            {corredora}
+          </span>
+        </td>
+      )}
+      <td className="tabular">{fila.ejercicio}</td>
+      <td>{fila.mercado}</td>
+      <th scope="row" className="col-fija nowrap">
+        {fila.instrumento}
+      </th>
+      <td className="nowrap tabular">{fila.fechaPago}</td>
+      <td className="col-descripcion">
+        <span className="recorte" title={fila.descripcion}>
+          {fila.descripcion}
+        </span>
+      </td>
+      <td className="num tabular">{fila.secuencia}</td>
+      <td>{fila.isfut ? 'Sí' : 'No'}</td>
+      <td>
+        <span className={`etiqueta origen-${fila.origen.toLowerCase()}`}>{ETIQUETA_ORIGEN[fila.origen] ?? fila.origen}</span>
+      </td>
+      <td className="num tabular nowrap">{celdaFactorActualizacion(fila.factorActualizacion)}</td>
+      {fila.factores.map((v, i) => {
+        const fuera = factorFueraDeRango(v)
+        return (
+          <td
+            key={COLUMNAS_FACTOR[i]}
+            className={`num tabular nowrap${fuera ? ' celda-fuera-de-rango' : ''}`}
+            title={fuera ? 'Fuera del rango permitido (0 a 1)' : undefined}
+          >
+            {celdaFactor(v)}
+            {fuera && <span className="sr-only"> (fuera del rango permitido)</span>}
+          </td>
+        )
+      })}
+    </tr>
   )
 }

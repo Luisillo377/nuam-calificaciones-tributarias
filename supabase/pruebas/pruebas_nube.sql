@@ -163,6 +163,27 @@ BEGIN
   r := r || CASE WHEN n = 0 THEN 'OK    Z1 toda función SECURITY DEFINER de public fija search_path vacío'
                  ELSE format('FALLA Z1 %s funciones SECURITY DEFINER sin search_path vacío: %s', n, v_txt) END;
 
+  -- ---------- V1 · Toda vista de public: authenticated solo SELECT, anon y PUBLIC nada (Z-8) --
+  SELECT count(*), string_agg(v.relname || ' (' || v.problema || ')', ', ' ORDER BY v.relname) INTO n, v_txt
+    FROM (
+      SELECT c.relname,
+             concat_ws(' ',
+               CASE WHEN NOT has_table_privilege('authenticated', c.oid, 'SELECT') THEN 'authenticated sin SELECT' END,
+               CASE WHEN has_table_privilege('authenticated', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                    THEN 'authenticated con más que SELECT' END,
+               CASE WHEN has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                    THEN 'anon con privilegios' END,
+               CASE WHEN EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a WHERE a.grantee = 0)
+                    THEN 'PUBLIC con privilegios' END) AS problema
+        FROM pg_class c
+       WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('v', 'm')
+    ) v
+   WHERE v.problema <> '';
+  SELECT count(*) INTO v_n2 FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('v', 'm');
+  r := r || CASE WHEN n = 0 AND v_n2 > 0
+                 THEN format('OK    V1 las %s vistas de public: authenticated solo SELECT; anon y PUBLIC sin privilegios', v_n2)
+                 ELSE format('FALLA V1 vistas con privilegios de más: %s', v_txt) END;
+
   -- ---------- S1 · María (analista, Corredora X) ---------------------
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;

@@ -352,6 +352,17 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 
 **Qué la cambiaría:** que el cliente defina los códigos de CFI y Fondos Mutuos (Anexo A, n.° 8). Esos mercados aparecerán en el filtro cuando existan en el catálogo, sin tocar el código.
 
+**Adenda del 22-nov: C-7 cambia de *Postgres Changes* a *Broadcast* privado.** En la revisión de la migración `20261122150000_consulta_calificaciones.sql`, antes del `db push`, el Tech Lead verificó en la documentación de Supabase (Realtime, «Receiving old records») que **la RLS no se aplica a los eventos `DELETE`**. Esos eventos se envían a todos los suscriptores de la tabla con la llave primaria, incluido quien se suscribe solo con la clave publicable, sin iniciar sesión. Con `calificaciones` en `supabase_realtime`, Andrés (Corredora Y), o cualquiera sin cuenta, recibiría el `id` y el momento de cada eliminación de la Corredora X. Es una fuga pequeña, pero contradice C-7 y el aislamiento de HU-02, así que no se acepta (cero deuda).
+
+| # | Decisión |
+|---|---|
+| C-7a | **`calificaciones` no entra a `supabase_realtime`.** Se quita el `ALTER PUBLICATION` de la migración antes de aplicarla. |
+| C-7b | **Un trigger** `AFTER INSERT OR UPDATE OR DELETE` en `calificaciones` llama a `realtime.send()` con un mensaje **privado** (`private => true`). El contenido es mínimo: `{ "op": TG_OP, "id": … }`, sin datos del negocio. El tema depende de la fila: `calificaciones:oficial` si `corredor_id` es nulo, y `calificaciones:corredor:<corredor_id>` si no. La función del trigger es `SECURITY DEFINER` con `SET search_path = ''`, `REVOKE` a `PUBLIC`, `anon` y `authenticated`, y nombres calificados. Si el envío falla, no debe abortar la transacción del negocio. |
+| C-7c | **RLS en `realtime.messages`**, solo `SELECT` para `authenticated`: `calificaciones:oficial` para cualquier usuario activo (`mi_rol()` no nulo); `calificaciones:corredor:<n>` solo si `n = mi_corredor()` o si es auditor. Nadie puede publicar desde el cliente: no hay política de `INSERT`. `anon` no tiene política. Es una política nueva en el esquema `realtime`; la matriz RLS de las tablas del negocio no cambia y se documenta en la auditoría. |
+| C-7d | **El cliente** se une con `supabase.channel(tema, { config: { private: true } })`, llama antes a `realtime.setAuth()` y, ante cualquier mensaje, vuelve a pedir la página actual como dice C-7. El analista se une a `oficial` y a su corredora; el administrador, solo a `oficial`; el auditor, a `oficial` y a cada corredora del catálogo. |
+
+**Qué la cambiaría:** que Supabase aplique la RLS a los `DELETE` de *Postgres Changes*.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

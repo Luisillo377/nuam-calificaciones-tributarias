@@ -44,10 +44,14 @@
 
 ### T0 · Migración `supabase/migrations/<timestamp>_consulta_calificaciones.sql` (D22 C-3 y C-7)
 1. Agrega `fecha_pago_orden date` **al final** de `v_calificaciones_vigentes` con `CREATE OR REPLACE VIEW`. La vista debe seguir siendo `security_invoker = true`; verifícalo después de aplicar. No cambies `v_grilla_calificaciones`.
-2. Agrega `public.calificaciones` a la publicación `supabase_realtime`.
-3. No agregues políticas, funciones ni permisos.
+2. ~~Agrega `public.calificaciones` a la publicación `supabase_realtime`.~~ **Reemplazado el 22-nov por la adenda de D22 (C-7a a C-7d):** la RLS no se aplica a los `DELETE` de *Postgres Changes*. `calificaciones` **no** entra a la publicación. En su lugar va un trigger con `realtime.send()` a temas privados por corredora, más la RLS de `SELECT` en `realtime.messages`. Puede ir en la misma migración o en otra; ensáyala de nuevo en una transacción revertida antes de pedir el `db push`.
+3. Fuera de lo que indica C-7b y C-7c, no agregues políticas, funciones ni permisos.
 
-**Criterio:** `pg_views` muestra la columna nueva, `reloptions` conserva `security_invoker=true` y `pg_publication_tables` incluye `calificaciones`. Los advisors de seguridad no muestran hallazgos nuevos.
+**Criterio:**
+- `pg_views` muestra la columna nueva y `reloptions` conserva `security_invoker=true`.
+- `calificaciones` **no** está en `pg_publication_tables`.
+- La función del trigger no es ejecutable por `PUBLIC`, `anon` ni `authenticated`.
+- Los advisors de seguridad no muestran hallazgos nuevos.
 
 ### T1 · Filtros (NUAM-48) · `app/src/calificaciones/` y la página
 - Módulo `app/src/calificaciones/consulta.ts`. Recibe `{ mercado, origen, ejercicio, pagina }` y devuelve `{ filas, total }` o un error tipado.
@@ -85,11 +89,11 @@
 | G1 | BD | **Escenario 2.** Como María (Corredora X), `v_calificaciones_vigentes` devuelve el ajuste local de ADP y no la oficial. Como Andrés (Corredora Y), ve la oficial de ADP y ningún ajuste de X. Como Jorge (auditor), ve las dos. Como Paula (administradora, aal2), ve solo las oficiales. | `supabase/pruebas/pruebas_nube.sql` |
 | G2 | BD | Filtros combinados de mercado, origen y ejercicio sobre la vista dan el conteo esperado. Origen `ARCHIVO` sin datos da 0 filas, sin error. | ídem |
 | G3 | BD | `fecha_pago_orden` es `date`, coincide con `calificaciones.fecha_pago` y el orden de D22 C-3 es estable con datos de igual fecha. | ídem |
-| G4 | BD | La vista conserva `security_invoker=true` y `calificaciones` está en `supabase_realtime`. | ídem |
+| G4 | BD | La vista conserva `security_invoker=true`. `calificaciones` **no** está en `supabase_realtime`. El trigger envía al tema correcto: oficial o corredora. La política de `realtime.messages` deja leer a María `calificaciones:oficial` y `calificaciones:corredor:<X>`, pero no `…:<Y>`; deja leer a Jorge todos los temas y a Paula solo `oficial`. Nadie tiene `INSERT`. (Adenda de D22.) | ídem |
 | R4 | BD (rendimiento) | Dentro de una **transacción revertida**, inserta 10.000 calificaciones con sus factores (puedes reutilizar `docs/02_diseno/sql/08_pruebas_rendimiento.sql`) y mide como analista la consulta de la primera página con `count` exacto. Criterio: **menos de 1 s**. Deja el `EXPLAIN ANALYZE` en la auditoría. | ídem o script aparte en `supabase/pruebas/` |
 | G5 | API real | La consulta que usa la app (`consulta.ts`), con el token de Andrés, no devuelve filas de X con ningún filtro. Con el de María, devuelve su ajuste en lugar de la oficial. Sin credenciales, la prueba se omite y no rompe la CI. | `app/src/api/consulta.apitest.ts` |
 | G6 | API real | Una entrada maliciosa **dentro del largo permitido** en un filtro (p. ej. `AC' OR '1'='1`) da 0 filas o un error 4xx controlado, nunca un 500 ni filas de otra corredora (A03, D20 G-2). | ídem |
-| G7 | API real | **Realtime con RLS.** Andrés y María se suscriben. María cambia la **descripción de su propio ajuste** y la restaura. María recibe los eventos y Andrés **no recibe ninguno**. Esto deja 2 registros en la bitácora por ejecución; anótalo en la auditoría. | ídem |
+| G7 | API real | **Realtime privado** (adenda de D22).<br>(a) María cambia la **descripción de su propio ajuste** y la restaura. María recibe los mensajes y Andrés **no recibe ninguno**.<br>(b) Andrés intenta unirse a `calificaciones:corredor:<X>` y queda rechazado o no recibe nada.<br>(c) Un cliente **sin sesión** (solo la clave publicable) no puede unirse a ningún tema privado.<br>(d) María crea un ajuste con `ajustar_calificacion_oficial` y lo **elimina**; Andrés no recibe el `DELETE`.<br>Anota en la auditoría los registros de bitácora que deja cada ejecución. | ídem |
 | G8 | Unitaria | `formato.ts`: 8 decimales con coma, cero, nulo, valores con 9 decimales (se muestran con 8, sin recalcular) y negativos rechazados o señalados según el rango de la base. | `app/src/lib/formato.test.ts` |
 | G9 | Unitaria | `consulta.ts`: los filtros por defecto (año actual − 1), Limpiar, la validación de la entrada, el cálculo de `range()` por página y el mapeo de origen a etiqueta. | `app/src/calificaciones/consulta.test.ts` |
 | M1 | Manual (usuario) | **Escenario 1.** María busca Acciones, Todos y 2025: ve ADP y ADPCL (sus ajustes), AGG y AIG (oficiales), con F8 a F37 y el origen. Desliza hasta F37. | evidencia en la auditoría |

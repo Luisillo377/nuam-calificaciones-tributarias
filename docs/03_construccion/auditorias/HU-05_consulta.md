@@ -6,21 +6,22 @@
 | Jira | **NUAM-25** (subtareas NUAM-48 T1 Filtros y NUAM-49 T2 Grilla y paginación) |
 | Épica / Sprint | E2 · Sprint 3, con inicio adelantado al 22-nov (D22 C-1) · 5 pts · Must · T12 |
 | Requisitos | **RF-03** Consultar calificaciones · **RNF-07** (nombres oficiales y formato chileno) · escenarios 1 a 3 de la HU · plan de pruebas §4, fila HU-05 · prueba de rendimiento **R4** del informe EV2 |
-| Encargo / decisiones | `docs/03_construccion/encargos/HU-05_consulta.md` · **D22** y su **adenda del 22-nov (C-7a a C-7d)** · D6, D14, D15, D20 G-10, D21 |
+| Encargo / decisiones | `docs/03_construccion/encargos/HU-05_consulta.md` · **D22**, su **adenda del 22-nov (C-7a a C-7d)** y la **adenda del 22-nov (noche), Z-1 a Z-7** · D6, D14, D15, D20 G-10, D21 |
 | Diseño de referencia | Prototipo EV2, pantallas 05 a 07 (consulta) y Figura 14 (responsive) · `docs/02_diseno/prototipo/10_pantalla_calificaciones.png` y `14_responsive.png` |
 | Fecha | 22-nov-2026 |
-| Estado | **Construida y aplicada en Supabase el 22-nov** (migración `20261122150000`, con el OK del usuario). Verificada en la base real (`db:test` **140/140**), contra la API real (`test:api` **28/28**) y en la app (`npm test` **171/171**). **Abierta:** R4 no cumple el criterio (Z-1, la decide el Tech Lead) y faltan **M1 a M3** del usuario (anexo). Revisión de pares de la E2: al cierre de la épica (D15). |
-| Deuda técnica | **Ninguna aceptada.** R4 queda **abierta como defecto**, no como riesgo: espera la decisión de Z-1. |
+| Estado | **Construida y aplicada en Supabase el 22-nov** en dos migraciones, cada una con el OK del usuario: `20261122150000` (consulta y aviso) y `20261122230000` (pivote por fila, Z-1). Verificada en la base real (`db:test` **141/141**), contra la API real (`test:api` **28/28**) y en la app (`npm test` **174/174**). **R4 cumple: 45–113 ms** (antes 1,2 s). **Falta:** M1 a M3 del usuario (anexo). Revisión de pares de la E2: al cierre de la épica (D15). |
+| Deuda técnica | **Ninguna.** Z-8 (permisos de `v_calificaciones_vigentes`, anterior a esta HU) queda reportada para que la decida el Tech Lead (§5). |
 
 ## 1. Alcance
 
 | Tarea | Estado | Dónde |
 |---|---|---|
 | T0.1 `fecha_pago_orden` | ✅ aplicada | `supabase/migrations/20261122150000_consulta_calificaciones.sql`: `CREATE OR REPLACE VIEW v_calificaciones_vigentes` con `fecha_pago_orden date` **al final**; sigue con `security_invoker = true`. `v_grilla_calificaciones` no cambia |
+| Z-1 · Pivote por fila | ✅ aplicada | `supabase/migrations/20261122230000_grilla_pivote_por_fila.sql`: `CREATE OR REPLACE VIEW v_grilla_calificaciones` con `LEFT JOIN LATERAL` sobre `factores` en vez de `GROUP BY c.id`. Mismas columnas, orden y tipos, y `security_invoker = true`. `v_calificaciones_vigentes` no se toca y hereda la mejora. Permisos y opciones de las dos vistas, idénticos antes y después |
 | T0.2 Aviso de cambios (adenda D22) | ✅ aplicada | Misma migración. **Sin `ALTER PUBLICATION`** (C-7a). Trigger `tr_calificaciones_aviso` (`AFTER INSERT OR UPDATE OR DELETE`, por fila) → `tg_calificaciones_aviso()` (`SECURITY DEFINER`, `search_path = ''`, nombres calificados, `REVOKE` a `PUBLIC`, `anon` y `authenticated`) → `realtime.send({op, id}, 'cambio', tema, private => true)`. Si el envío falla, solo `RAISE WARNING` (C-7b). Política `calif_aviso_select` en `realtime.messages`: solo `SELECT` para `authenticated`, sin `INSERT` y sin política para `anon` (C-7c) |
-| T1 Filtros (NUAM-48) | ✅ nuevo | `app/src/calificaciones/consulta.ts` (consulta, validación, `range()`, catálogos, temas y suscripción; recibe el cliente como parámetro) y `app/src/calificaciones/fuente.ts` (lo liga al cliente de la app). Mercado desde `mercados`, Origen Todos/Sistema/Manual/Archivo y Período del año actual a 2000; por defecto **AC, Todos y año actual − 1**. Buscar → página 1; Limpiar → valores por defecto y busca |
+| T1 Filtros (NUAM-48) | ✅ nuevo | `app/src/calificaciones/consulta.ts` (consulta, validación, `range()`, catálogos, temas y suscripción; recibe el cliente como parámetro) y `app/src/calificaciones/fuente.ts` (lo liga al cliente de la app). Mercado desde `mercados`, Origen Todos/Sistema/Manual/Archivo y Período del año actual a 2000; por defecto **AC, Todos y año actual − 1**. Si `AC` no está en el catálogo, el mercado por defecto es el primero del catálogo (`mercadoPorDefecto`, Z-4). Buscar → página 1; Limpiar → valores por defecto y busca |
 | T2 Grilla y paginación (NUAM-49) | ✅ nuevo | `app/src/paginas/CalificacionesPage.tsx` reemplaza el inicio provisorio y conserva el encabezado por rol. `<table>` semántica con `<caption>`, `th scope`, Instrumento como `th scope="row"` **fijo** al desplazar, F8 a F37 con `abbr`/`title` del nombre oficial y Corredora («Bolsa» si es oficial) solo para el auditor. «Filas 1–50 de N» con Anterior y Siguiente, que se deshabilitan en los extremos. Estados de cargando, «No hay registros» y error con «Reintentar». `aria-live="polite"` anuncia «Grilla actualizada». En pantallas angostas, resumen de filtros y hoja inferior (`<dialog>` nativo) |
-| Formato (RNF-07) | ✅ nuevo | `app/src/lib/formato.ts`: 8 decimales con coma desde el **texto exacto** (`::text`, RNF-02), truncado y no redondeado, «—» para el nulo, separador de miles en el factor de actualización y señal de factor fuera del rango 0 a 1. La bitácora reutiliza el mismo formateador (`diferencias.ts` lo reexporta) |
+| Formato (RNF-07) | ✅ nuevo | `app/src/lib/formato.ts`: 8 decimales con coma desde el **texto exacto** (`::text`, RNF-02), **redondeado** (`halfExpand`, Z-3), «—» para el nulo, separador de miles en el factor de actualización y señal de factor fuera del rango 0 a 1. La bitácora reutiliza el mismo formateador (`diferencias.ts` lo reexporta) |
 | `resumen.ts` borrado | ✅ | `app/src/calificaciones/resumen.ts` y su prueba (3 pruebas) quedaron sin uso. El aislamiento de HU-01 que cubrían lo prueban ahora **G1** (base) y **G5/G6** (API real) |
 | break-ui | ✅ | `app/src/dev/calificacionesFixtures.ts` y la pantalla `calificaciones` en `/_dev/peores-casos` (Demo, Worst case como auditor, One, Admin, Empty y Error) |
 | Pruebas | ✅ | `supabase/pruebas/pruebas_nube.sql` (G1 a G4), `supabase/pruebas/rendimiento_r4.sql` (R4, `npm run db:r4`), `app/src/api/consulta.apitest.ts` (G5 a G7), `app/src/lib/formato.test.ts` (G8) y `app/src/calificaciones/consulta.test.ts` (G9) |
@@ -34,10 +35,11 @@
 | **Esc. 2** Cada analista ve su versión local y no la de otra corredora (D14) | `v_calificaciones_vigentes` + RLS `calif_select` (sin cambios) | **G1** (base: María, Andrés, Jorge y Paula) · **G5** (Andrés: ninguna fila de X en 12 combinaciones de filtros) · **M2** | ✅ G1 · ✅ G5 · ⏳ M2 |
 | **Esc. 3** Sin resultados: «No hay registros»; Limpiar vuelve a los valores por defecto y busca | Estado vacío; `limpiar()` usa `filtrosPorDefecto()` | **G2** (Archivo da 0 filas sin error) · **G5** (Archivo por la API) · **G9** (valores por defecto y Limpiar) · break-ui a 375 px · **M3** | ✅ · ⏳ M3 |
 | D22 C-3 Orden estable | Ejercicio desc, mercado, instrumento, `fecha_pago_orden`, secuencia e `id` | **G3** (misma fecha: la oficial antes que su ajuste; el orden se mantiene aunque las filas lleguen desordenadas) · **G9** (las 6 llamadas a `order`) | ✅ |
-| D22 C-4 Filtros por defecto y validación de la entrada | `filtrosPorDefecto`, `ejerciciosDisponibles`, `validarFiltros` (mercado `^[A-Z]{2}$`, origen del enum y ejercicio entero de 2000 al año actual) | **G9** | ✅ |
+| D22 C-4 Filtros por defecto y validación de la entrada | `filtrosPorDefecto`, `mercadoPorDefecto` (Z-4), `ejerciciosDisponibles`, `validarFiltros` (mercado `^[A-Z]{2}$`, origen del enum y ejercicio entero de 2000 al año actual) | **G9**, también con un catálogo sin `AC` | ✅ |
 | D22 C-5 Paginación en el servidor | `range()` de 50 filas con `count: 'exact'`; si la página ya no existe (`PGRST103`), muestra la última | **G9** (rangos y retroceso a la última página) · break-ui (10.004 filas) | ✅ |
-| **R4** Primera página en menos de 1 s con 10.000 filas | — | `npm run db:r4` | ❌ **1.195–1.243 ms** (Z-1) |
+| **R4** Primera página en menos de 1 s con 10.000 filas | `v_grilla_calificaciones` con pivote por fila (Z-1) | `npm run db:r4` · **G3b** (mismas filas y factores que el `GROUP BY` anterior) | ✅ **45,0–113,4 ms** (antes 1.195–1.243 ms) |
 | D22 C-6 / RNF-07 Columnas, nombre oficial y formato chileno | Encabezado `F8` con `abbr`/`title` desde `columnas_sii`; `celdaFactor` y `celdaFactorActualizacion` | **G8** · break-ui | ✅ |
+| Z-3 La bitácora (HU-03) se ve igual que antes de HU-05 | `diferencias.ts` reexporta el formateador de `lib/formato.ts`, que redondea como antes | **G8**: el formateador nuevo y una copia literal del de `b81de11` dan el mismo texto para 20 valores (factores y montos) · ruta de desarrollo de la bitácora: «0,60000000», «0,40000000», «0,00000000» | ✅ |
 | D22 C-6 Corredora solo para el auditor | Columna «Corredora» con la razón social, o «Bolsa» si es oficial | break-ui (Worst case como auditor) · **M2** | ✅ · ⏳ M2 |
 | D22 C-6 Instrumento fijo y uso con teclado | `position: sticky` en la columna; región desplazable con `tabIndex=0` y foco visible | break-ui (Instrumento en `left: 0` después de desplazar hasta F37) | ✅ |
 | **Adenda D22 C-7a** Sin fuga de DELETE | `calificaciones` fuera de `supabase_realtime` | **G4** (base) · verificación después de aplicar | ✅ |
@@ -55,50 +57,55 @@
 | Control | Comando | Resultado |
 |---|---|---|
 | Ensayo revertido de la migración (versión corregida por la adenda) | migración + `pruebas_nube.sql` en una consulta que termina en `RAISE EXCEPTION` | ✅ **140/140** (121 previas + 19 nuevas: G1 a G4) |
+| Ensayo revertido de Z-1 | `20261122230000` + `pruebas_nube.sql` · `20261122230000` + `rendimiento_r4.sql` | ✅ **141/141** (con G3b) · R4 44,7–60,2 ms |
+| Despliegue de Z-1 (22-nov, con el OK del usuario) | `db push --remote --dry-run` (solo `20261122230000`) → `db push --remote --yes` | ✅ aplicada · `reloptions` y `relacl` de las dos vistas idénticos antes y después |
 | Despliegue (22-nov, con el OK del usuario) | `db push --remote --dry-run` (solo `20261122150000`) → `db push --remote --yes` | ✅ aplicada |
 | Verificación después de aplicar | consulta de solo lectura | ✅ `security_invoker=true` · última columna `fecha_pago_orden:date` · `calificaciones` fuera de `supabase_realtime` (0) · `tg_calificaciones_aviso`: `SECURITY DEFINER`, `search_path=""`, sin `EXECUTE` para `PUBLIC`, `anon` ni `authenticated` · `tr_calificaciones_aviso` activo · `calif_aviso_select`: `SELECT`, `{authenticated}`, única política de `realtime.messages` |
-| Advisors (antes y después) | `db advisors --remote --type all --level info` | ✅ **23 antes y 23 después, ninguno nuevo ni resuelto** (los conocidos: el INFO de `sesiones_actividad`, el 0029 de las funciones `SECURITY DEFINER` ya aceptadas, la protección de contraseñas filtradas y los INFO de rendimiento de índices) |
-| Base real | `npm run db:test` | ✅ **140/140** |
+| Advisors (antes y después de cada migración) | `db advisors --remote --type all --level info` | ✅ **23 antes, 23 tras `20261122150000` y 23 tras `20261122230000`; ninguno nuevo ni resuelto** (los conocidos: el INFO de `sesiones_actividad`, el 0029 de las funciones `SECURITY DEFINER` ya aceptadas, la protección de contraseñas filtradas y los INFO de rendimiento de índices) |
+| Base real | `npm run db:test` | ✅ **141/141** (tras las dos migraciones) |
 | Tipos | `npm run db:types` | ✅ +1 línea (`fecha_pago_orden: string \| null`) |
-| Pruebas de la app | `npm test` | ✅ **171/171** (140 previas − 3 de `resumen.ts` + 34 nuevas: G8 11 y G9 23) |
+| Pruebas de la app | `npm test` | ✅ **174/174** (140 previas − 3 de `resumen.ts` + 37 nuevas: G8 13, incluidas 2 de regresión de la bitácora, y G9 24) |
 | Lint · tipos · build | `npm run lint` · `npm run typecheck` · `npm run build` | ✅ sin advertencias |
-| Pruebas de API | `npm run test:api` | ✅ **28/28** (19 previas + 9 nuevas: G5 3, G6 2 y G7 4) · sesiones 0 antes y después |
-| Rendimiento R4 | `npm run db:r4` | ❌ **FALLA** (§3.1) |
+| Pruebas de API | `npm run test:api` (repetido tras Z-1) | ✅ **28/28** (19 previas + 9 nuevas: G5 3, G6 2 y G7 4) · sesiones 0 antes y después · en la bitácora, los 4 registros de Z-5 |
+| Rendimiento R4 | `npm run db:r4` | ✅ **45,0–113,4 ms** tras Z-1 (§3.1; antes 1,2 s) |
 | break-ui | `/_dev/peores-casos?pantalla=calificaciones` a 375 px y en escritorio, tema oscuro | ✅ tras corregir B-1 a B-3 (§4) · sin errores en consola |
 
 ### 3.1 R4 · medición y `EXPLAIN ANALYZE`
 
-`supabase/pruebas/rendimiento_r4.sql` (`npm run db:r4`) corre todo entre `BEGIN` y `ROLLBACK`. Crea una corredora y una analista de prueba con sesión vigente, carga 10.000 calificaciones (un tercio por archivo, 50 instrumentos y 300 fechas) con sus 300.000 factores, y mide **como la analista** (rol `authenticated`, RLS activa) la sentencia que arma PostgREST para la primera página: `select=*`, `count=exact`, `mercado=eq.AC`, `ejercicio=eq.2025`, el orden de C-3 y `range(0, 49)`. Son 5 ejecuciones.
+`supabase/pruebas/rendimiento_r4.sql` (`npm run db:r4`) corre todo entre `BEGIN` y `ROLLBACK`. Crea una corredora y una analista de prueba con sesión vigente y carga 10.000 calificaciones con sus 300.000 factores: un tercio por archivo, 50 instrumentos y 300 fechas. Después mide **como la analista** (rol `authenticated`, RLS activa) la sentencia que arma PostgREST para la primera página: `select=*`, `count=exact`, `mercado=eq.AC`, `ejercicio=eq.2025`, el orden de C-3 y `range(0, 49)`. Son 5 ejecuciones.
 
-| Medición (22-nov, base real con la migración aplicada) | Resultado |
-|---|---|
-| Filas visibles para la analista | 10.004 (sus 10.000 más las 4 oficiales reales) |
-| Tiempos de las 5 ejecuciones | 1.243,0 / 1.199,0 / 1.195,2 / 1.199,9 / 1.200,5 ms |
-| `EXPLAIN ANALYZE` | Execution Time **1.343,1 ms**; planificación 2,1 ms |
-| Criterio | < 1.000 ms → **FALLA** |
-| Dato para HU-11 (pedido por el Tech Lead) | Insertar las 10.000 calificaciones y 300.000 factores **con el trigger de aviso activo** (más la bitácora) tomó **28.333,6 ms** y dejó **10.000 avisos** en `calificaciones:corredor:<X>`, uno por fila |
+| Medición (22-nov, base real) | Antes de Z-1 (`GROUP BY`) | Después de Z-1 (pivote por fila) |
+|---|---|---|
+| Filas visibles para la analista | 10.004 | 10.004 |
+| Tiempos de las 5 ejecuciones | 1.243,0 / 1.199,0 / 1.195,2 / 1.199,9 / 1.200,5 ms | **113,4 / 45,0 / 49,9 / 56,6 / 51,3 ms** (la primera, en frío) |
+| `EXPLAIN ANALYZE` (Execution Time) | 1.343,1 ms | **52,0 ms** |
+| Conteo exacto | 606 ms: pivotaba las 10.004 filas | **22,8 ms**: no toca `factores`, porque el `LATERAL` sin columnas usadas se descarta |
+| Página de 50 | 735 ms: pivotaba y ordenaba las 10.004 filas | **28,0 ms**: `Incremental Sort` sobre `uq_calificacion_llave` y pivote de solo **205** filas |
+| Criterio < 1.000 ms | ❌ | ✅ |
 
-**Dónde se va el tiempo** (plan completo en [HU-05_R4_explain_vista_actual.txt](evidencias/HU-05_R4_explain_vista_actual.txt)):
+Dato para HU-11, pedido por el Tech Lead: insertar las 10.000 calificaciones y los 300.000 factores con el trigger de aviso activo, más la bitácora, tomó **28.333,6 ms** en la primera medición y **27.996,5 ms** en la última. Dejó **10.000 avisos** en `calificaciones:corredor:<X>`, uno por fila. Z-7 lo lleva al encargo de HU-11.
+
+**Plan nuevo** (completo en [HU-05_R4_explain_grilla_por_fila.txt](evidencias/HU-05_R4_explain_grilla_por_fila.txt)):
 
 ```
-Aggregate (actual time=1342.063..1342.088)
-  InitPlan 31  -- el count exacto
-    -> Aggregate (actual time=606.169..606.181)
-       -> GroupAggregate (actual time=1.837..592.858 rows=10004)        ← pivota los 30 factores de las 10.004 filas
-          -> Index Only Scan using factores_pkey (rows=30 loops=10004)
-             -> Index Scan using calificaciones_pkey (loops=300120)       ← RLS de factores (EXISTS) por cada factor
-  -> Limit (actual time=735.065..735.086 rows=50)  -- la página
-     -> Sort (actual time=735.063..735.077 rows=50)
-        -> GroupAggregate (actual time=1.841..710.416 rows=10004)        ← vuelve a pivotar las 10.004 para quedarse con 50
-           -> Index Scan using factores_pkey (rows=30 loops=10004)
-              -> Index Scan using calificaciones_pkey (loops=300120)
-Planning Time: 2.089 ms
-Execution Time: 1343.079 ms
+Aggregate (actual time=51.675..51.695)
+  InitPlan  -- el count exacto
+    -> Aggregate (actual time=22.789..22.796)
+       -> Nested Loop (rows=10004)                              ← solo calificaciones, sin factores
+          -> Seq Scan on calificaciones (rows=10004)
+          -> Index Scan using calificaciones_pkey (loops=10004)
+  -> Limit (actual time=15.804..28.005 rows=50)   -- la página
+     -> Incremental Sort (actual time=15.802..27.992 rows=50)
+        -> Nested Loop Left Join (rows=205)
+           -> … Index Scan using uq_calificacion_llave (ejercicio, mercado)
+           -> Aggregate (loops=205)                              ← pivota solo lo que se muestra
+              -> Index Scan using factores_pkey on factores (rows=30 loops=205)
+Execution Time: 52.020 ms
 ```
 
-`v_calificaciones_vigentes` se apoya en `v_grilla_calificaciones`, que pivota con `GROUP BY c.id` sobre `factores`. Postgres arma la fila completa de las 10.004 calificaciones antes de filtrar, ordenar y cortar, y lo hace **dos veces**: una para el conteo, que no necesita factores, y otra para la página, que usa 50. Cada uno de los 300.120 factores pasa además por la política `fact_select`, que consulta `calificaciones`.
+Antes de Z-1 (plan en [HU-05_R4_explain_vista_actual.txt](evidencias/HU-05_R4_explain_vista_actual.txt)), `v_grilla_calificaciones` pivotaba con `GROUP BY c.id`. Postgres armaba la fila completa de las 10.004 calificaciones antes de filtrar, ordenar y cortar, y lo hacía dos veces (para el conteo y para la página). Además, cada uno de los 300.120 factores pasaba por la política `fact_select`.
 
-**Alternativa medida, sin aplicar** (Z-1; plan en [HU-05_R4_explain_alternativa_lateral.txt](evidencias/HU-05_R4_explain_alternativa_lateral.txt)): una vista con las mismas columnas en el mismo orden, `security_invoker` y la misma RLS, pero que pivota los factores **por fila con `LEFT JOIN LATERAL`** en vez de `GROUP BY`. Con los mismos datos y la misma consulta tardó **39,8 / 21,1 / 20,9 / 20,7 / 20,9 ms** (Execution Time 24,3 ms): el filtro, el orden y el corte se aplican a `calificaciones` y solo se pivotan las 50 filas de la página, y el conteo ya no toca `factores`.
+La alternativa que redefinía solo `v_calificaciones_vigentes` ([HU-05_R4_explain_alternativa_lateral.txt](evidencias/HU-05_R4_explain_alternativa_lateral.txt), 21 ms) **no hizo falta**: bastó corregir `v_grilla_calificaciones` en su origen, como pidió el Tech Lead.
 
 ## 4. Hallazgos
 
@@ -108,6 +115,8 @@ Execution Time: 1343.079 ms
 | H-2 | Media (pruebas, revisión propia) | `realtime.messages` no tenía particiones: Realtime las crea solo mientras el servicio del proyecto está activo. Sin la partición del día, `realtime.send()` no guarda nada (el trigger solo advierte) y el primer ensayo abortó en G4. | Bastó una conexión a un canal **público** de diagnóstico, sin datos del negocio, para que Realtime creara las particiones del 21 al 25-nov. G4 revisa primero la partición del día y, si falta, dice «abre la app (activa Realtime) y repite» en vez de abortar. README actualizado. No afecta a los usuarios: sin nadie conectado no hay a quién avisar. |
 | H-3 | Media (RNF-02, revisión propia) | La API entrega los `numeric` como número JSON, y `Number()` o `parseFloat` sobre un factor contradice RNF-02 (lo que ya evitaba la bitácora, D17). | La consulta pide cada factor y el factor de actualización con `::text` y `lib/formato.ts` formatea desde el texto exacto con `Intl.NumberFormat`. |
 | H-4 | Baja (diseño, revisión propia) | El formateador de 8 decimales existía solo en `bitacora/diferencias.ts`. | Pasa a `lib/formato.ts`, como pide el encargo, y la bitácora lo reutiliza: no hay dos formatos. Sus pruebas (`diferencias.test.ts`) siguen pasando sin cambios. |
+| H-5 | **Alta** (rendimiento, R4) | La grilla tardaba 1,2 s con 10.000 filas (§3.1). | **Z-1**: pivote por fila en `v_grilla_calificaciones`, migración `20261122230000`. **G3b** prueba que da las mismas filas y factores que el `GROUP BY` anterior. R4 baja a 45–113 ms. |
+| H-6 | Baja (pruebas, revisión propia) | En G3b, las variables `f8` a `f11` del bloque de pruebas chocaban con la columna `f10` de la vista («column reference is ambiguous»). | Las columnas de la vista se califican con un alias (`g.f10`). |
 | B-1 | Media (break-ui) | Una descripción de 200 caracteres o una razón social de 120 hacían que una fila ocupara 5 líneas (unos 120 px). | Se recortan a 2 líneas (`line-clamp`) y el texto completo queda en `title`. Las filas bajan a 47–67 px. |
 | B-2 | Media (break-ui, accesibilidad) | Al cerrar la hoja de filtros (Esc, X o Buscar), el foco quedaba en `body`. | El foco vuelve al botón «Filtros». Verificado con Esc a 375 px. |
 | B-3 | Baja (break-ui, RNF-07) | El factor de actualización (`NUMERIC(18,8)` sin rango) se mostraba sin separador de miles: «1234567890,12345678». | `celdaFactorActualizacion` usa punto de miles: «1.234.567.890,12345678». Prueba G8. |
@@ -115,17 +124,26 @@ Execution Time: 1343.079 ms
 
 Lo que break-ui no rompió: nulos («—» en todas las columnas), secuencia máxima de `integer` (2.147.483.647), instrumento de 20 caracteres, 10.004 filas con paginación (Anterior se deshabilita en la página 1 y «Filas 51–100 de 10.004» en la siguiente), «No hay registros», error de red con «Reintentar», tema oscuro y 375 px sin desborde horizontal de la página.
 
-## 5. Contradicciones reportadas (las decide el Tech Lead)
+## 5. Contradicciones reportadas y su resolución
 
-| # | Contradicción | Qué hice | Qué se necesita |
+| # | Contradicción | Decisión del Tech Lead (adenda del 22-nov, noche, de D22) | Cómo quedó |
 |---|---|---|---|
-| **Z-1** | **R4 no cumple** (1,2 s contra < 1 s). D22 C-5 dice que se reporte con la medición y que no se cambie el conteo. T0 dice «no cambies `v_grilla_calificaciones`», y la causa está en el `GROUP BY` que `v_calificaciones_vigentes` hereda de esa vista. | Medí y reporto. No cambié el conteo ni la vista. Medí una alternativa dentro de una transacción revertida (§3.1). | Decidir entre (a) **redefinir `v_calificaciones_vigentes`** (sin tocar `v_grilla_calificaciones`) con el pivote `LATERAL`, que da las mismas columnas en el mismo orden, `security_invoker` y la misma RLS, a unos 21 ms; requiere una migración nueva y una prueba que compare las filas de las dos definiciones; (b) aceptar R4 fuera del criterio; (c) otra. **Mi recomendación es (a).** Mientras tanto, R4 queda abierto como defecto y la HU no se cierra. |
-| Z-2 | El encargo y el CLAUDE.md piden usar la skill `pick-ui-library` antes de crear un componente; **esa skill no existe** en este entorno. | Seguí lo que D22 y el encargo ya deciden: `<table>` semántica y `<dialog>` nativo para la hoja, **sin dependencias nuevas**. | Confirmar o indicar dónde está la skill. |
-| Z-3 | G8 pide que «9 decimales se muestren con 8, sin recalcular»; no dice si se trunca o se redondea. | **Trunco** (`roundingMode: 'trunc'`): redondear cambia el último dígito, y eso es recalcular. La base guarda 8 decimales, así que no se ve en datos reales. | Confirmar. |
-| Z-4 | C-4 pide «sin códigos escritos en el código» y también «por defecto `AC`». | Las opciones salen de `mercados`. El único código escrito es la constante `MERCADO_POR_DEFECTO = 'AC'`. | Informativa. |
-| Z-5 | El encargo original de G7 decía «2 registros en la bitácora por ejecución»; la versión de la adenda agrega (d). | Cada ejecución de `test:api` deja **4 registros de María**: 2 UPDATE del ajuste de ADP (id 170: cambia la descripción y la restaura) y 1 INSERT y 1 DELETE de un ajuste temporal de AIG. Verificado el 22-nov: exactamente esos 4, y las 6 calificaciones reales quedan iguales. | Informativa. |
-| Z-6 | C-7d: el auditor se suscribe a `oficial` y a cada corredora **del catálogo al abrir la pantalla**. | Si se crea una corredora con la pantalla abierta, sus avisos llegan al recargar. | Informativa. |
-| Z-7 | Con la carga masiva (HU-11), el trigger avisa **una vez por fila**: 10.000 mensajes en `realtime.messages` por cada carga de 10.000 (§3.1). La grilla los agrupa (500 ms), pero ocupan la tabla. | Dato pedido para HU-11; no cambié el diseño. | Decidir en HU-11 si conviene un aviso por sentencia. |
+| Z-1 | R4 no cumplía (1,2 s) y la causa era el `GROUP BY` de `v_grilla_calificaciones`. | **Migración nueva con pivote por fila.** Primero se redefine `v_grilla_calificaciones` con las mismas columnas, orden, tipos y `security_invoker`. Solo si R4 no baja de 1 s, se redefine `v_calificaciones_vigentes`. | `20261122230000_grilla_pivote_por_fila.sql`, aplicada con el OK del usuario. R4 da **45–113 ms** en la nube; no hizo falta la alternativa. G3b prueba la equivalencia y G1 a G4 siguen en verde (141/141). Advisors: 23, ninguno nuevo. |
+| Z-2 | La skill `pick-ui-library` no existe en el entorno. | **Se acepta**: tabla semántica y `<dialog>` nativo, sin dependencias nuevas. | Sin cambios. |
+| Z-3 | Con 9 decimales, ¿truncar o redondear? | **Redondear** (`halfExpand`). Así lo hacía la bitácora antes de HU-05 y así lo dicen D1 y el plan de pruebas. | `lib/formato.ts` usa `halfExpand`. G8 ajustada (`0,123456785` → `0,12345679` y `0,999999995` → `1,00000000`). Una prueba de regresión confirma que la bitácora formatea igual que en `b81de11`. |
+| Z-4 | «Sin códigos escritos en el código» frente a «por defecto `AC`». | **`AC` por defecto**; si `AC` no está en el catálogo, el primer mercado. | `mercadoPorDefecto`: la página corrige el filtro inicial cuando llega el catálogo, y Limpiar usa el catálogo. Prueba G9. |
+| Z-5 | G7 deja 4 registros de bitácora por ejecución, no 2. | **Se acepta** y se documenta. | 2 UPDATE del ajuste de ADP (id 170), más el INSERT y el DELETE de un ajuste temporal de AIG. Verificado en cada ejecución del 22-nov. |
+| Z-6 | El auditor se suscribe a las corredoras que existen al abrir la pantalla. | **Se acepta** como limitación conocida del manual. | Sin cambios. |
+| Z-7 | La carga masiva genera un aviso por fila (10.000 en 28,3 s). | **Entra obligatoriamente al encargo de HU-11**: un aviso por sentencia y tema (`FOR EACH STATEMENT` con tablas de transición). No es deuda de HU-05. | Dato medido en §3.1. |
+| Partición de `realtime.messages` | G4 dependía de la partición del día. | **Se acepta** que G4 avise en claro y la nota del README. | Sin cambios. |
+
+**Observación nueva (Z-8), anterior a esta HU; la decide el Tech Lead.**
+
+- **Qué pasa:** al comparar los permisos antes y después de Z-1 se ve que `v_calificaciones_vigentes` da a `authenticated` **todos los privilegios** (`arwdDxtm`), mientras que `v_grilla_calificaciones` le da solo `SELECT` (`r`).
+- **Causa:** la migración de HU-02 (`20261114020624`). En Supabase, los privilegios por omisión del esquema `public` dan todo a `authenticated` al crear la vista. Esa migración quitó los permisos a `PUBLIC` y `anon` (`REVOKE ALL … FROM PUBLIC, anon`) y dio `SELECT` a `authenticated`, pero no le quitó a `authenticated` lo que ya tenía.
+- **Riesgo práctico: bajo.** La vista no es actualizable (tiene un `JOIN` y una subconsulta), así que `INSERT`, `UPDATE` y `DELETE` fallan, y la RLS de las tablas sigue mandando. Aun así, no cumple el mínimo privilegio.
+- **Propuesta:** una migración con `REVOKE ALL ON v_calificaciones_vigentes FROM authenticated; GRANT SELECT ON v_calificaciones_vigentes TO authenticated;` y una prueba en `pruebas_nube.sql` que compare los permisos de las dos vistas.
+- No la apliqué porque cambia permisos fuera de lo que pidió el encargo.
 
 ### 5.1 Desviaciones del prototipo
 
@@ -143,25 +161,27 @@ Lo que break-ui no rompió: nulos («—» en todas las columnas), secuencia má
 
 ### 5.2 Deuda técnica
 
-**Ninguna aceptada.** H-1 a H-4 y B-1 a B-3 están corregidos. **R4 (Z-1) queda abierta como defecto** hasta la decisión del Tech Lead; no se rebaja a riesgo.
+**Ninguna.** H-1 a H-6 y B-1 a B-3 están corregidos, y Z-1 a Z-7 están decididas y aplicadas. Z-8 es anterior a esta HU y queda reportada para que la decida el Tech Lead.
 
 ## 6. Pendientes
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | Decidir **Z-1** (R4) y, si es (a), aplicar la migración nueva con el OK del usuario y repetir R4. | Tech Lead → programador | **Sí** |
+| ~~P-1~~ | ~~Decidir Z-1 (R4)~~ → **hecho**: migración `20261122230000` aplicada y R4 en 45–113 ms. | — | — |
 | P-2 | **M1 a M3** con inicio de sesión real (anexo). | Usuario | **Sí** |
-| P-3 | Confirmar Z-2 y Z-3. | Tech Lead | No |
-| P-4 | Revisión de pares de la E2, al cierre de la épica (D15). | Equipo (revisor que asigne el Tech Lead) | Al cierre de E2 |
+| ~~P-3~~ | ~~Confirmar Z-2 y Z-3~~ → **decididas** en la adenda del 22-nov (noche). | — | — |
+| P-4 | Decidir **Z-8** (permisos de `v_calificaciones_vigentes`, anteriores a HU-05). | Tech Lead | No |
+| P-5 | Revisión de pares de la E2, al cierre de la épica (D15). | Equipo (el revisor lo asigna el Tech Lead) | Al cierre de E2 |
+| P-6 | `git push` de todos los commits de HU-05, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
 
 ## 7. Definition of Done
 
 | Criterio | Estado |
 |---|---|
 | Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base (G1–G3) · ✅ API (G5) · ⏳ pantalla (M1–M3) |
-| G1 a G9, R4 y M1 a M3 en verde, sin regresiones | ✅ G1–G9 · ❌ R4 (Z-1) · ⏳ M1–M3 · db:test 140/140, test 171/171, test:api 28/28 |
+| G1 a G9, R4 y M1 a M3 en verde, sin regresiones | ✅ G1–G9 (y G3b) · ✅ R4 · ⏳ M1–M3 · db:test 141/141, test 174/174, test:api 28/28 |
 | La matriz RLS no cambia y Realtime respeta la RLS | ✅ las tablas del negocio no cambian; política nueva solo en `realtime.messages` (C-7c) · ✅ G4 y G7 |
-| Rendimiento: primera página < 1 s con 10.000 filas | ❌ 1,2 s (Z-1) |
+| Rendimiento: primera página < 1 s con 10.000 filas | ✅ 45–113 ms (Z-1) |
 | Accesibilidad con teclado y break-ui sin hallazgos abiertos | ✅ |
 | Documentación: auditoría, tipos regenerados y README | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 (al cierre de la épica) |

@@ -139,13 +139,13 @@ npm run lint && npm run typecheck && npm test && npm run build
 | Comando | Qué hace | ¿Cambia la nube? |
 |---|---|---|
 | `npm run db:migrations` | Lista las migraciones locales y las aplicadas en la nube | No |
-| `npm run db:test` | Corre 140 pruebas de cálculo, integridad, RLS, bitácora, cuentas, consulta de calificaciones, aviso Realtime, inyección SQL y configuración de funciones en la nube | No (se revierten solas) |
+| `npm run db:test` | Corre 141 pruebas de cálculo, integridad, RLS, bitácora, cuentas, consulta de calificaciones, aviso Realtime, inyección SQL y configuración de funciones en la nube | No (se revierten solas) |
 | `npm run db:r4` | Mide la prueba de rendimiento R4 (primera página de la grilla con 10.000 calificaciones) y entrega el `EXPLAIN ANALYZE` | No (todo va entre `BEGIN` y `ROLLBACK`) |
 | `npm run db:types` | Regenera `app/src/lib/database.types.ts` desde el esquema real | No |
 | `npm run db:push` | Aplica las migraciones nuevas | **Sí** (pide confirmación) |
 | `npm run db:seed` | Aplica migraciones + datos de prueba (`seed.sql`) | **Sí** (pide confirmación) |
 
-**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 140 de 140 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba. Las pruebas G4 del aviso Realtime necesitan la partición del día en `realtime.messages`, que crea el servicio Realtime mientras está activo: si G4 dice «no tiene partición para hoy», abre la app (eso activa Realtime) y repite.
+**Sobre `npm run db:test`:** termina con un error que dice `REPORTE 141 de 141 pruebas OK (todo revertido)`. **Ese error es intencional**: es lo que obliga a Postgres a deshacer todos los datos de prueba. Si alguna prueba falla, el mensaje dice `FALLA` y el nombre de la prueba. Las pruebas G4 del aviso Realtime necesitan la partición del día en `realtime.messages`, que crea el servicio Realtime mientras está activo: si G4 dice «no tiene partición para hoy», abre la app (eso activa Realtime) y repite.
 
 ---
 
@@ -209,7 +209,7 @@ La clave publicable es pública por diseño (va en el navegador); los datos los 
 | `app/src/lib/database.types.ts` | Tipos generados con `npm run db:types` (no editar a mano) |
 | `supabase/migrations/` | Esquema, lógica de cálculo, bitácora y RLS, en orden de aplicación |
 | `supabase/seed.sql` | Datos ficticios: corredoras X e Y, roles de los 4 usuarios y 4 calificaciones oficiales |
-| `supabase/pruebas/pruebas_nube.sql` | Las 140 pruebas de `npm run db:test` |
+| `supabase/pruebas/pruebas_nube.sql` | Las 141 pruebas de `npm run db:test` |
 | `supabase/pruebas/rendimiento_r4.sql` | La medición R4 de `npm run db:r4` |
 | `supabase/functions/admin-crear-usuario/` | Edge Function que registra cuentas (HU-04); usa la clave secreta solo en el servidor |
 | `supabase/functions/_shared/cuentas.ts` | Reglas de una cuenta (RUT, correo, rol↔corredora): las usan la Edge Function y la app |

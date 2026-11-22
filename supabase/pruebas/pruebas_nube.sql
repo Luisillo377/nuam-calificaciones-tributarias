@@ -737,6 +737,39 @@ BEGIN
                  THEN 'OK    G3 orden estable con igual fecha: instrumento, secuencia y luego id (la oficial antes que su ajuste)'
                  ELSE format('FALLA G3 orden %s · desordenado %s', v_txt, v_txt2) END;
 
+  -- ---------- G3b · El pivote por fila (Z-1) da lo mismo que el GROUP BY anterior ----
+  -- Como Jorge (ve todas las filas): v_grilla_calificaciones contra el pivote
+  -- original con GROUP BY, en las dos direcciones, fila por fila y factor por factor.
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  WITH anterior AS (
+    SELECT c.id, c.ejercicio, c.mercado, c.instrumento, to_char(c.fecha_pago, 'DD-MM-YYYY') AS fecha_pago,
+           c.descripcion, c.secuencia_evento, c.origen, c.isfut, c.factor_actualizacion, c.corredor_id,
+           array_agg(f.factor ORDER BY f.columna) FILTER (WHERE f.columna IS NOT NULL) AS factores,
+           array_agg(f.columna ORDER BY f.columna) FILTER (WHERE f.columna IS NOT NULL) AS columnas
+      FROM calificaciones c LEFT JOIN factores f ON f.calificacion_id = c.id
+     GROUP BY c.id),
+  anterior_pivote AS (
+    SELECT a.id, a.ejercicio, a.mercado, a.instrumento, a.fecha_pago, a.descripcion, a.secuencia_evento, a.origen,
+           a.isfut, a.factor_actualizacion, a.corredor_id,
+           ARRAY(SELECT a.factores[array_position(a.columnas, k::smallint)] FROM generate_series(8, 37) k) AS fs
+      FROM anterior a),
+  nueva AS (
+    SELECT g.id, g.ejercicio, g.mercado, g.instrumento, g.fecha_pago, g.descripcion, g.secuencia_evento, g.origen, g.isfut,
+           g.factor_actualizacion, g.corredor_id,
+           ARRAY[g.f08, g.f09, g.f10, g.f11, g.f12, g.f13, g.f14, g.f15, g.f16, g.f17, g.f18, g.f19, g.f20, g.f21, g.f22, g.f23, g.f24, g.f25, g.f26, g.f27, g.f28, g.f29, g.f30, g.f31, g.f32, g.f33, g.f34, g.f35, g.f36, g.f37] AS fs
+      FROM v_grilla_calificaciones g)
+  SELECT (SELECT count(*) FROM (SELECT * FROM anterior_pivote EXCEPT SELECT * FROM nueva) d1)
+       + (SELECT count(*) FROM (SELECT * FROM nueva EXCEPT SELECT * FROM anterior_pivote) d2),
+         (SELECT count(*) FROM nueva)
+    INTO n, v_n2;
+  RESET ROLE;
+  SELECT count(*) INTO v_num FROM pg_class
+   WHERE oid = 'public.v_grilla_calificaciones'::regclass AND reloptions @> ARRAY['security_invoker=true'];
+  r := r || CASE WHEN n = 0 AND v_n2 > 0 AND v_num = 1
+                 THEN format('OK    G3b v_grilla_calificaciones (pivote por fila) da las mismas %s filas y factores que el GROUP BY anterior, con security_invoker', v_n2)
+                 ELSE format('FALLA G3b %s diferencias en %s filas; security_invoker %s', n, v_n2, v_num) END;
+
   -- ---------- G4 · security_invoker y aviso por Broadcast privado (adenda D22) ----
   SELECT count(*) INTO n FROM pg_class
    WHERE oid = 'public.v_calificaciones_vigentes'::regclass AND reloptions @> ARRAY['security_invoker=true'];

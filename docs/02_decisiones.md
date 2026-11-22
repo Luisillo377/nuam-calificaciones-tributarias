@@ -327,6 +327,31 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 
 **Riesgo aceptado por el usuario.** El rol Developer permite técnicamente escribir datos y ver la `service_role`. Las reglas A-3 y A-4 son un acuerdo de equipo: la plataforma no las impone en el plan gratuito. Si se pasa al plan Team, Matías se cambia a *Read-Only*. Esto es un límite de la plataforma, no deuda técnica.
 
+### D22: diseño de la consulta de calificaciones y adelanto de la HU-05 · Decidida por el Tech Lead (22-nov-2026; RF-03, RNF-07, HU-05, D6, D14)
+
+**Contexto.** En Jira, HU-01 a HU-04 están en *Hecho* y del S2 solo queda el informe EV2 (NUAM-15), que el usuario entrega y defiende el 27-nov. El equipo tiene capacidad libre. La HU-05 es la primera historia del S3 (T12, 30-nov a 2-dic) y la grilla que construye la reutilizan HU-06 a HU-09.
+
+**Verificado en la base (22-nov).**
+- `v_calificaciones_vigentes` ya da la prioridad de la versión local (D14).
+- `fecha_pago` sale como texto `DD-MM-YYYY`, así que no sirve para ordenar.
+- `calificaciones` no está en la publicación `supabase_realtime`.
+- El catálogo `mercados` tiene solo `AC`.
+- `ejercicio` admite de 2000 a 2100.
+
+| # | Tema | Decisión |
+|---|---|---|
+| C-1 | Sprint | La HU-05 **sigue siendo del Sprint 3** (E2). Se adelanta su inicio al 22-nov por capacidad libre. En Jira queda en el S3 y pasa a *En progreso* con un comentario que lo explica. Una HU a la vez: ninguna otra HU de la E2 parte hasta que la HU-05 esté en *Hecho*. La defensa del 27-nov tiene prioridad sobre la HU-05. |
+| C-2 | Fuente de la grilla | **`v_calificaciones_vigentes`** (escenario 2: el analista ve su versión local y no la oficial). No se crea otra vista. La matriz RLS no cambia. |
+| C-3 | Orden | Una migración agrega **al final** de `v_calificaciones_vigentes` la columna `fecha_pago_orden date` (la `fecha_pago` real). Se usa `CREATE OR REPLACE`, que solo permite agregar columnas al final. La vista sigue `security_invoker`. Orden fijo: ejercicio descendente, mercado, instrumento, `fecha_pago_orden`, secuencia y `id`; el `id` va al final para que la paginación sea estable. |
+| C-4 | Filtros | **Mercado:** las opciones salen de la tabla `mercados`, sin códigos escritos en el código; por defecto `AC`. **Origen:** Todos, Sistema, Manual o Archivo (HU-09 y hallazgo del prototipo); por defecto Todos. **Período:** el ejercicio comercial, del año actual a 2000; por defecto el **año actual − 1**, que es el que se declara en la DJ 1949 de la temporada. Los filtros se aplican al pulsar **Buscar**. **Limpiar** vuelve a esos valores por defecto y busca de nuevo (escenario 3). |
+| C-5 | Paginación | En el servidor, con `range()`, 50 filas por página y `count: 'exact'`. Criterio del informe (R4): la primera página en menos de 1 s con 10.000 filas. Si no se cumple, se reporta con la medición; no se cambia el conteo por cuenta propia. |
+| C-6 | Columnas | Ejercicio, mercado, instrumento, fecha de pago, descripción, secuencia, ISFUT, origen, factor de actualización y F8 a F37. Los factores llevan 8 decimales con coma (RNF-07), en un formateador `app/src/lib/formato.ts` con pruebas. El encabezado muestra el número de la columna y su nombre oficial de `columnas_sii` (D6). El auditor ve además la **corredora** («Bolsa» si es oficial). La columna Instrumento queda fija al desplazarse en horizontal. |
+| C-7 | Realtime | Se agrega `calificaciones` a `supabase_realtime`. La grilla se suscribe a `postgres_changes` y, ante un cambio, vuelve a pedir la página actual (con 500 ms de espera para agrupar cambios), sin perder los filtros ni la página, y lo anuncia con `aria-live`. Realtime aplica la RLS del que se suscribe: un analista no recibe cambios de otra corredora, y eso se prueba. |
+| C-8 | Alcance | La HU-05 incluye la columna y el filtro de origen porque el escenario 1 los exige. **No incluye** el detalle del origen (HU-09) ni las acciones de ingresar, modificar, eliminar o copiar (HU-06 a HU-10): no se muestran botones deshabilitados. El inicio provisorio de HU-01 (`resumen.ts`) se reemplaza; si queda sin uso, se borra junto con su prueba, verificando que el aislamiento de HU-01 sigue probado por las pruebas de la grilla. |
+| C-9 | Celular | Se respeta la Figura 14 del informe en lo que corresponde a esta HU: en pantallas angostas, los filtros van en una hoja que sube desde abajo y la grilla se desplaza en horizontal con el instrumento fijo. La vista de detalle por fila del prototipo queda para HU-08 y se anota como desviación. |
+
+**Qué la cambiaría:** que el cliente defina los códigos de CFI y Fondos Mutuos (Anexo A, n.° 8). Esos mercados aparecerán en el filtro cuando existan en el catálogo, sin tocar el código.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

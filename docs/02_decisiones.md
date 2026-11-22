@@ -385,6 +385,12 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 - Se usa en los encabezados F8 a F37 y en los textos recortados (descripción y corredora), que hoy también dependen de `title`. Se quitan los `title` duplicados.
 - Pruebas: una unitaria del componente (abre, cierra y vuelve a abrir con puntero, teclado y toque) y repetir el paso 3 de M1 en escritorio y en la emulación de celular.
 
+**Z-10 (23-nov): evidencia de M1 a M3, a pedido del usuario.** El usuario hizo M1 a M3 sin tomar capturas: M2 y M3 pasaron, y en M1 encontró el defecto Z-9. Pidió que el programador inicie sesión y tome las capturas. **Se acepta con estas condiciones**, compatibles con D20 G-7:
+- Las capturas se toman con un script o con el navegador integrado, que lee las credenciales **solo desde `app/.env.test.local`**, como `test:api`. Las contraseñas no se muestran, no se escriben en el chat, no van en los registros ni en un commit, y no salen del archivo.
+- Inicio de sesión real por la pantalla de login. Nada de tokens copiados ni `service_role`. Una cuenta a la vez, con cierre de sesión al terminar, y al final se verifica que no queden sesiones.
+- Las capturas se toman **después** de corregir Z-9 y de aplicar Z-8, sobre la versión final.
+- La auditoría registra que M2 y M3 los verificó el usuario el 23-nov sin capturas, y que las capturas las tomó el programador por pedido del usuario. El paso 3 de M1 lo vuelve a comprobar el usuario.
+
 **Partición de `realtime.messages`:** se acepta que G4 avise en claro si falta la partición del día. Realtime la crea mientras está activo; está documentado en el README.
 
 ## Historial

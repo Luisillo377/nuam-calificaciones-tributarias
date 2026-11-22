@@ -6,11 +6,11 @@
 | Jira | **NUAM-25** (subtareas NUAM-48 T1 Filtros y NUAM-49 T2 Grilla y paginación) |
 | Épica / Sprint | E2 · Sprint 3, con inicio adelantado al 22-nov (D22 C-1) · 5 pts · Must · T12 |
 | Requisitos | **RF-03** Consultar calificaciones · **RNF-07** (nombres oficiales y formato chileno) · escenarios 1 a 3 de la HU · plan de pruebas §4, fila HU-05 · prueba de rendimiento **R4** del informe EV2 |
-| Encargo / decisiones | `docs/03_construccion/encargos/HU-05_consulta.md` · **D22**, su **adenda del 22-nov (C-7a a C-7d)** y la **adenda del 22-nov (noche), Z-1 a Z-7** · D6, D14, D15, D20 G-10, D21 |
+| Encargo / decisiones | `docs/03_construccion/encargos/HU-05_consulta.md` · **D22**, su **adenda del 22-nov (C-7a a C-7d)**, la **adenda del 22-nov (noche), Z-1 a Z-7**, y **Z-8, Z-9 y Z-10 (23-nov)** · D6, D14, D15, D20 G-7, D20 G-10, D21 |
 | Diseño de referencia | Prototipo EV2, pantallas 05 a 07 (consulta) y Figura 14 (responsive) · `docs/02_diseno/prototipo/10_pantalla_calificaciones.png` y `14_responsive.png` |
 | Fecha | 22-nov-2026 |
-| Estado | **Construida y aplicada en Supabase el 22-nov** en dos migraciones, cada una con el OK del usuario: `20261122150000` (consulta y aviso) y `20261122230000` (pivote por fila, Z-1). Verificada en la base real (`db:test` **141/141**), contra la API real (`test:api` **28/28**) y en la app (`npm test` **174/174**). **R4 cumple: 45–113 ms** (antes 1,2 s). **Falta:** M1 a M3 del usuario (anexo). Revisión de pares de la E2: al cierre de la épica (D15). |
-| Deuda técnica | **Ninguna.** Z-8 (permisos de `v_calificaciones_vigentes`, anterior a esta HU) queda reportada para que la decida el Tech Lead (§5). |
+| Estado | **Construida, aplicada en Supabase y verificada.** Tres migraciones, cada una con el OK del usuario: `20261122150000` (consulta y aviso, 22-nov), `20261122230000` (pivote por fila, Z-1, 22-nov) y `20261123120000` (solo `SELECT` en las vistas, Z-8, 23-nov). Resultados finales: `db:test` **142/142**, `test:api` **28/28**, `npm test` **183/183**, lint, typecheck y build sin errores, advisors 23 sin nuevos y **R4 en 45–113 ms**. **M1 a M3 en verde**: M2 y M3 los verificó el usuario el 23-nov; el paso 3 de M1 falló (Z-9), se corrigió y el usuario lo volvió a comprobar en escritorio y celular. Las 7 capturas se tomaron con el inicio de sesión del usuario (Z-10, §3.2). Cerrada técnicamente (D15); la revisión de pares de la E2 queda para el cierre de la épica. |
+| Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
 
@@ -18,29 +18,32 @@
 |---|---|---|
 | T0.1 `fecha_pago_orden` | ✅ aplicada | `supabase/migrations/20261122150000_consulta_calificaciones.sql`: `CREATE OR REPLACE VIEW v_calificaciones_vigentes` con `fecha_pago_orden date` **al final**; sigue con `security_invoker = true`. `v_grilla_calificaciones` no cambia |
 | Z-1 · Pivote por fila | ✅ aplicada | `supabase/migrations/20261122230000_grilla_pivote_por_fila.sql`: `CREATE OR REPLACE VIEW v_grilla_calificaciones` con `LEFT JOIN LATERAL` sobre `factores` en vez de `GROUP BY c.id`. Mismas columnas, orden y tipos, y `security_invoker = true`. `v_calificaciones_vigentes` no se toca y hereda la mejora. Permisos y opciones de las dos vistas, idénticos antes y después |
+| Z-8 · Solo `SELECT` en las vistas | ✅ aplicada | `supabase/migrations/20261123120000_vistas_solo_select.sql`: `REVOKE ALL` a `PUBLIC`, `anon` y `authenticated`, y `GRANT SELECT` a `authenticated`, en `v_calificaciones_vigentes` (HU-02) y `v_bitacora` (HU-03). Prueba **V1** en `pruebas_nube.sql` para **todas** las vistas de `public` |
 | T0.2 Aviso de cambios (adenda D22) | ✅ aplicada | Misma migración. **Sin `ALTER PUBLICATION`** (C-7a). Trigger `tr_calificaciones_aviso` (`AFTER INSERT OR UPDATE OR DELETE`, por fila) → `tg_calificaciones_aviso()` (`SECURITY DEFINER`, `search_path = ''`, nombres calificados, `REVOKE` a `PUBLIC`, `anon` y `authenticated`) → `realtime.send({op, id}, 'cambio', tema, private => true)`. Si el envío falla, solo `RAISE WARNING` (C-7b). Política `calif_aviso_select` en `realtime.messages`: solo `SELECT` para `authenticated`, sin `INSERT` y sin política para `anon` (C-7c) |
 | T1 Filtros (NUAM-48) | ✅ nuevo | `app/src/calificaciones/consulta.ts` (consulta, validación, `range()`, catálogos, temas y suscripción; recibe el cliente como parámetro) y `app/src/calificaciones/fuente.ts` (lo liga al cliente de la app). Mercado desde `mercados`, Origen Todos/Sistema/Manual/Archivo y Período del año actual a 2000; por defecto **AC, Todos y año actual − 1**. Si `AC` no está en el catálogo, el mercado por defecto es el primero del catálogo (`mercadoPorDefecto`, Z-4). Buscar → página 1; Limpiar → valores por defecto y busca |
-| T2 Grilla y paginación (NUAM-49) | ✅ nuevo | `app/src/paginas/CalificacionesPage.tsx` reemplaza el inicio provisorio y conserva el encabezado por rol. `<table>` semántica con `<caption>`, `th scope`, Instrumento como `th scope="row"` **fijo** al desplazar, F8 a F37 con `abbr`/`title` del nombre oficial y Corredora («Bolsa» si es oficial) solo para el auditor. «Filas 1–50 de N» con Anterior y Siguiente, que se deshabilitan en los extremos. Estados de cargando, «No hay registros» y error con «Reintentar». `aria-live="polite"` anuncia «Grilla actualizada». En pantallas angostas, resumen de filtros y hoja inferior (`<dialog>` nativo) |
+| T2 Grilla y paginación (NUAM-49) | ✅ nuevo | `app/src/paginas/CalificacionesPage.tsx` reemplaza el inicio provisorio y conserva el encabezado por rol. `<table>` semántica con `<caption>`, `th scope`, Instrumento como `th scope="row"` **fijo** al desplazar, F8 a F37 con el nombre oficial en la ayuda emergente `<Ayuda>` (Z-9) y Corredora («Bolsa» si es oficial) solo para el auditor. «Filas 1–50 de N» con Anterior y Siguiente, que se deshabilitan en los extremos. Estados de cargando, «No hay registros» y error con «Reintentar». `aria-live="polite"` anuncia «Grilla actualizada». En pantallas angostas, resumen de filtros y hoja inferior (`<dialog>` nativo) |
+| Z-9 · Ayuda emergente | ✅ nuevo | `app/src/componentes/Ayuda.tsx` y `ayudaEstado.ts`, sin dependencias nuevas. Se abre con el puntero, con el foco del teclado (o Enter/Espacio) y con un toque; se cierra con Esc, al salir, al tocar fuera o al desplazar. Usa `role="tooltip"` y `aria-describedby`, se dibuja en `body` con posición fija y dentro de la pantalla, y se puede abrir cuantas veces se quiera. Va en F8 a F37, en la descripción y la corredora **cuando de verdad están recortadas**, y en los factores fuera de rango. La grilla ya no tiene ningún `title` |
 | Formato (RNF-07) | ✅ nuevo | `app/src/lib/formato.ts`: 8 decimales con coma desde el **texto exacto** (`::text`, RNF-02), **redondeado** (`halfExpand`, Z-3), «—» para el nulo, separador de miles en el factor de actualización y señal de factor fuera del rango 0 a 1. La bitácora reutiliza el mismo formateador (`diferencias.ts` lo reexporta) |
 | `resumen.ts` borrado | ✅ | `app/src/calificaciones/resumen.ts` y su prueba (3 pruebas) quedaron sin uso. El aislamiento de HU-01 que cubrían lo prueban ahora **G1** (base) y **G5/G6** (API real) |
 | break-ui | ✅ | `app/src/dev/calificacionesFixtures.ts` y la pantalla `calificaciones` en `/_dev/peores-casos` (Demo, Worst case como auditor, One, Admin, Empty y Error) |
 | Pruebas | ✅ | `supabase/pruebas/pruebas_nube.sql` (G1 a G4), `supabase/pruebas/rendimiento_r4.sql` (R4, `npm run db:r4`), `app/src/api/consulta.apitest.ts` (G5 a G7), `app/src/lib/formato.test.ts` (G8) y `app/src/calificaciones/consulta.test.ts` (G9) |
-| Documentación | ✅ | README: `db:test` con 140 pruebas, `db:r4` nuevo y nota sobre la partición de Realtime · `database.types.ts` regenerado (+1 línea: `fecha_pago_orden`) |
+| Documentación | ✅ | README: `db:test` con 142 pruebas, `db:r4` nuevo y nota sobre la partición de Realtime · `database.types.ts` regenerado (+1 línea: `fecha_pago_orden`) |
 
 ## 2. Trazabilidad
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **RF-03 / Esc. 1** El analista filtra por mercado, origen y período y ve sus calificaciones con F8 a F37 y el origen | `consultarCalificaciones` sobre `v_calificaciones_vigentes` con `.eq()` por filtro; la página muestra las 30 columnas | **G5** (API real: María ve ADP y ADPCL como ajustes Manual y AGG y AIG como oficiales Sistema, con 30 factores) · **G9** · **M1** | ✅ G5 · ✅ G9 · ⏳ M1 |
-| **Esc. 2** Cada analista ve su versión local y no la de otra corredora (D14) | `v_calificaciones_vigentes` + RLS `calif_select` (sin cambios) | **G1** (base: María, Andrés, Jorge y Paula) · **G5** (Andrés: ninguna fila de X en 12 combinaciones de filtros) · **M2** | ✅ G1 · ✅ G5 · ⏳ M2 |
-| **Esc. 3** Sin resultados: «No hay registros»; Limpiar vuelve a los valores por defecto y busca | Estado vacío; `limpiar()` usa `filtrosPorDefecto()` | **G2** (Archivo da 0 filas sin error) · **G5** (Archivo por la API) · **G9** (valores por defecto y Limpiar) · break-ui a 375 px · **M3** | ✅ · ⏳ M3 |
+| **RF-03 / Esc. 1** El analista filtra por mercado, origen y período y ve sus calificaciones con F8 a F37 y el origen | `consultarCalificaciones` sobre `v_calificaciones_vigentes` con `.eq()` por filtro; la página muestra las 30 columnas | **G5** (API real: María ve ADP y ADPCL como ajustes Manual y AGG y AIG como oficiales Sistema, con 30 factores) · **G9** · **M1** | ✅ G5 · ✅ G9 · ✅ M1 |
+| **Esc. 2** Cada analista ve su versión local y no la de otra corredora (D14) | `v_calificaciones_vigentes` + RLS `calif_select` (sin cambios) | **G1** (base: María, Andrés, Jorge y Paula) · **G5** (Andrés: ninguna fila de X en 12 combinaciones de filtros) · **M2** | ✅ G1 · ✅ G5 · ✅ M2 |
+| **Esc. 3** Sin resultados: «No hay registros»; Limpiar vuelve a los valores por defecto y busca | Estado vacío; `limpiar()` usa `filtrosPorDefecto()` | **G2** (Archivo da 0 filas sin error) · **G5** (Archivo por la API) · **G9** (valores por defecto y Limpiar) · break-ui a 375 px · **M3** | ✅ · ✅ M3 |
 | D22 C-3 Orden estable | Ejercicio desc, mercado, instrumento, `fecha_pago_orden`, secuencia e `id` | **G3** (misma fecha: la oficial antes que su ajuste; el orden se mantiene aunque las filas lleguen desordenadas) · **G9** (las 6 llamadas a `order`) | ✅ |
 | D22 C-4 Filtros por defecto y validación de la entrada | `filtrosPorDefecto`, `mercadoPorDefecto` (Z-4), `ejerciciosDisponibles`, `validarFiltros` (mercado `^[A-Z]{2}$`, origen del enum y ejercicio entero de 2000 al año actual) | **G9**, también con un catálogo sin `AC` | ✅ |
 | D22 C-5 Paginación en el servidor | `range()` de 50 filas con `count: 'exact'`; si la página ya no existe (`PGRST103`), muestra la última | **G9** (rangos y retroceso a la última página) · break-ui (10.004 filas) | ✅ |
 | **R4** Primera página en menos de 1 s con 10.000 filas | `v_grilla_calificaciones` con pivote por fila (Z-1) | `npm run db:r4` · **G3b** (mismas filas y factores que el `GROUP BY` anterior) | ✅ **45,0–113,4 ms** (antes 1.195–1.243 ms) |
-| D22 C-6 / RNF-07 Columnas, nombre oficial y formato chileno | Encabezado `F8` con `abbr`/`title` desde `columnas_sii`; `celdaFactor` y `celdaFactorActualizacion` | **G8** · break-ui | ✅ |
+| D22 C-6 / RNF-07 Columnas, nombre oficial y formato chileno | Encabezado `F8` con el nombre de `columnas_sii` en `<Ayuda>` (Z-9); `celdaFactor` y `celdaFactorActualizacion` | **G8** · **Ayuda.test.tsx** · break-ui · **M1 paso 3** (usuario, escritorio y celular) | ✅ |
+| Z-8 / A01 Mínimo privilegio en las vistas | `REVOKE ALL` + `GRANT SELECT` | **V1**: todas las vistas de `public`; sin la migración falla en `v_bitacora` y `v_calificaciones_vigentes` | ✅ |
 | Z-3 La bitácora (HU-03) se ve igual que antes de HU-05 | `diferencias.ts` reexporta el formateador de `lib/formato.ts`, que redondea como antes | **G8**: el formateador nuevo y una copia literal del de `b81de11` dan el mismo texto para 20 valores (factores y montos) · ruta de desarrollo de la bitácora: «0,60000000», «0,40000000», «0,00000000» | ✅ |
-| D22 C-6 Corredora solo para el auditor | Columna «Corredora» con la razón social, o «Bolsa» si es oficial | break-ui (Worst case como auditor) · **M2** | ✅ · ⏳ M2 |
+| D22 C-6 Corredora solo para el auditor | Columna «Corredora» con la razón social, o «Bolsa» si es oficial | break-ui (Worst case como auditor) · **M2** | ✅ · ✅ M2 |
 | D22 C-6 Instrumento fijo y uso con teclado | `position: sticky` en la columna; región desplazable con `tabIndex=0` y foco visible | break-ui (Instrumento en `left: 0` después de desplazar hasta F37) | ✅ |
 | **Adenda D22 C-7a** Sin fuga de DELETE | `calificaciones` fuera de `supabase_realtime` | **G4** (base) · verificación después de aplicar | ✅ |
 | **C-7b** Trigger con aviso mínimo al tema de la fila | `tg_calificaciones_aviso` | **G4**: 3 avisos a `oficial` y 1 a `corredor:<X>`, privados, solo `{op, id}`; el DELETE de un ajuste de X avisa solo a `corredor:<X>`; la función no la ejecutan `PUBLIC`, `anon` ni `authenticated` | ✅ |
@@ -50,7 +53,7 @@
 | A03 / D20 G-2 Entrada maliciosa | Validación en `consulta.ts` + PostgREST parametrizado | **G6**: `consulta.ts` rechaza sin llamar a la base; directo a la API, 5 cargas (`'-`, `AC' OR '1'='1`, `AC),corredor_id.eq.(9`, en origen y en ejercicio) dan 0 filas o 4xx, nunca 500 ni filas de X | ✅ |
 | D20 G-10 Las páginas no importan `lib/supabase` | `CalificacionesPage` usa `calificaciones/fuente.ts` | Regla de oxlint (lint 0) | ✅ |
 | D22 C-8 Alcance | Sin botones de ingresar, modificar, eliminar, copiar ni carga; sin detalle del origen (HU-09) | Revisión de la pantalla | ✅ |
-| D22 C-9 Celular | Hoja inferior de filtros y grilla con Instrumento fijo | break-ui a 375 px · **M3** | ✅ · ⏳ M3 |
+| D22 C-9 Celular | Hoja inferior de filtros y grilla con Instrumento fijo | break-ui a 375 px · **M3** | ✅ · ✅ M3 |
 
 ## 3. Calidad
 
@@ -61,14 +64,17 @@
 | Despliegue de Z-1 (22-nov, con el OK del usuario) | `db push --remote --dry-run` (solo `20261122230000`) → `db push --remote --yes` | ✅ aplicada · `reloptions` y `relacl` de las dos vistas idénticos antes y después |
 | Despliegue (22-nov, con el OK del usuario) | `db push --remote --dry-run` (solo `20261122150000`) → `db push --remote --yes` | ✅ aplicada |
 | Verificación después de aplicar | consulta de solo lectura | ✅ `security_invoker=true` · última columna `fecha_pago_orden:date` · `calificaciones` fuera de `supabase_realtime` (0) · `tg_calificaciones_aviso`: `SECURITY DEFINER`, `search_path=""`, sin `EXECUTE` para `PUBLIC`, `anon` ni `authenticated` · `tr_calificaciones_aviso` activo · `calif_aviso_select`: `SELECT`, `{authenticated}`, única política de `realtime.messages` |
-| Advisors (antes y después de cada migración) | `db advisors --remote --type all --level info` | ✅ **23 antes, 23 tras `20261122150000` y 23 tras `20261122230000`; ninguno nuevo ni resuelto** (los conocidos: el INFO de `sesiones_actividad`, el 0029 de las funciones `SECURITY DEFINER` ya aceptadas, la protección de contraseñas filtradas y los INFO de rendimiento de índices) |
-| Base real | `npm run db:test` | ✅ **141/141** (tras las dos migraciones) |
+| Ensayo revertido de Z-8 | `20261123120000` + `pruebas_nube.sql` · y sin la migración | ✅ **142/142** · sin la migración, V1 falla y nombra `v_bitacora` y `v_calificaciones_vigentes` (la prueba detecta el problema) |
+| Despliegue de Z-8 (23-nov, con el OK del usuario) | `db push --remote --dry-run` (solo `20261123120000`) → `db push --remote --yes` | ✅ aplicada · `v_bitacora`, `v_calificaciones_vigentes` y `v_grilla_calificaciones`: `authenticated=r` y sin `anon` |
+| Advisors (antes y después de cada migración) | `db advisors --remote --type all --level info` | ✅ **23 antes, y 23 tras cada una de las tres migraciones; ninguno nuevo ni resuelto** (los conocidos: el INFO de `sesiones_actividad`, el 0029 de las funciones `SECURITY DEFINER` ya aceptadas, la protección de contraseñas filtradas y los INFO de rendimiento de índices) |
+| Base real | `npm run db:test` | ✅ **142/142** (tras las tres migraciones) |
 | Tipos | `npm run db:types` | ✅ +1 línea (`fecha_pago_orden: string \| null`) |
-| Pruebas de la app | `npm test` | ✅ **174/174** (140 previas − 3 de `resumen.ts` + 37 nuevas: G8 13, incluidas 2 de regresión de la bitácora, y G9 24) |
+| Pruebas de la app | `npm test` | ✅ **183/183** (140 previas − 3 de `resumen.ts` + 46 nuevas: G8 13, incluidas 2 de regresión de la bitácora, G9 24 y `<Ayuda>` 9) |
 | Lint · tipos · build | `npm run lint` · `npm run typecheck` · `npm run build` | ✅ sin advertencias |
-| Pruebas de API | `npm run test:api` (repetido tras Z-1) | ✅ **28/28** (19 previas + 9 nuevas: G5 3, G6 2 y G7 4) · sesiones 0 antes y después · en la bitácora, los 4 registros de Z-5 |
+| Pruebas de API | `npm run test:api` (repetido tras Z-1 y, el 23-nov, tras Z-8 y las capturas) | ✅ **28/28** (19 previas + 9 nuevas: G5 3, G6 2 y G7 4) · sesiones 0 antes y después · en la bitácora, los 4 registros de Z-5 |
 | Rendimiento R4 | `npm run db:r4` | ✅ **45,0–113,4 ms** tras Z-1 (§3.1; antes 1,2 s) |
 | break-ui | `/_dev/peores-casos?pantalla=calificaciones` a 375 px y en escritorio, tema oscuro | ✅ tras corregir B-1 a B-3 (§4) · sin errores en consola |
+| break-ui de `<Ayuda>` (23-nov) | Navegador integrado, peor caso como auditor | ✅ mouse sobre F8: se abre 3 de 3 veces y se cierra al salir · teclado: Tab y Shift+Tab abren, Esc cierra y Enter vuelve a abrir · toque simulado (`pointerType: 'touch'`): abre, cierra, vuelve a abrir y un toque fuera la cierra · a 375 px, F37 queda a 12 px del borde y la descripción de 200 caracteres cabe completa · solo la descripción recortada (1 de 50) tiene ayuda |
 
 ### 3.1 R4 · medición y `EXPLAIN ANALYZE`
 
@@ -107,6 +113,26 @@ Antes de Z-1 (plan en [HU-05_R4_explain_vista_actual.txt](evidencias/HU-05_R4_ex
 
 La alternativa que redefinía solo `v_calificaciones_vigentes` ([HU-05_R4_explain_alternativa_lateral.txt](evidencias/HU-05_R4_explain_alternativa_lateral.txt), 21 ms) **no hizo falta**: bastó corregir `v_grilla_calificaciones` en su origen, como pidió el Tech Lead.
 
+### 3.2 M1 a M3 con inicio de sesión real (22 y 23-nov)
+
+**Quién hizo qué (Z-10).**
+- **Verificación:** el usuario hizo M1 a M3 el 23-nov, sin capturas. M2 y M3 pasaron. En M1, el paso 3 falló: el nombre oficial de F8 se vio una vez y no volvió (Z-9).
+- **Corrección:** con Z-9 corregido y Z-8 aplicado, el usuario volvió a comprobar el paso 3 de M1 en escritorio y en la emulación de celular, y **funciona**.
+- **Capturas:** las tomó el programador, a pedido del usuario. El usuario inició sesión en el navegador integrado con cada cuenta, una a la vez, y cerró sesión al terminar. El programador solo navegó, aplicó los filtros y capturó; no leyó ni manejó credenciales.
+- **Contenido:** las capturas no muestran correos, contraseñas ni tokens; solo los nombres de las personas de prueba.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| **M1.1** María (Corredora X), Acciones · Todos · 2025 | 4 filas: **ADP** y **ADPCL** con origen **Manual** (sus ajustes), **AGG** y **AIG** con origen **Sistema**. «Filas 1–4 de 4» | [HU-05_M1_1_maria_busqueda.jpg](evidencias/HU-05_M1_1_maria_busqueda.jpg) |
+| **M1.2** Deslizar hasta F37 | Instrumento queda fijo; la ayuda de F37 muestra «Devolución de capital Art. 17 N°7 LIR» | [HU-05_M1_2_maria_f37_instrumento_fijo.jpg](evidencias/HU-05_M1_2_maria_f37_instrumento_fijo.jpg) |
+| **M1.3** Nombre oficial de F8 | ❌ el 23-nov (Z-9) → ✅ tras la corrección: el usuario confirmó que se abre todas las veces, en escritorio y en celular | Confirmación del usuario |
+| **M2.3** Andrés (Corredora Y), lo mismo | Las 4 oficiales, todas con origen **Sistema**; ningún ajuste de X | [HU-05_M2_3_andres_solo_oficiales.jpg](evidencias/HU-05_M2_3_andres_solo_oficiales.jpg) |
+| **M2.4** Jorge (auditor), lo mismo | **6 filas** con la columna **Corredora**: 4 «Bolsa» y 2 «Corredora X» (ADP y ADPCL Manual). «Filas 1–6 de 6» | [HU-05_M2_4_jorge_con_corredora.jpg](evidencias/HU-05_M2_4_jorge_con_corredora.jpg) |
+| **M3.5** María, origen Archivo | «No hay registros» | [HU-05_M3_5_maria_archivo_sin_registros.jpg](evidencias/HU-05_M3_5_maria_archivo_sin_registros.jpg) |
+| **M3.6** Limpiar | Vuelven Acciones, Todos y 2025, con las 4 filas | [HU-05_M3_6_maria_limpiar.jpg](evidencias/HU-05_M3_6_maria_limpiar.jpg) |
+| **M3.7** Celular (375 px), hoja de filtros | Hoja inferior con Archivo elegido → Buscar → «No hay registros»; Limpiar → las 4 filas | [HU-05_M3_7_maria_celular_hoja_filtros.png](evidencias/HU-05_M3_7_maria_celular_hoja_filtros.png) |
+| Cierre | Cada cuenta cerró sesión. SQL: `auth.sessions` **0** y `sesiones_actividad` **0**. Después, `test:api` 28/28 y otra vez 0 sesiones | — |
+
 ## 4. Hallazgos
 
 | # | Severidad | Hallazgo | Resolución |
@@ -117,10 +143,12 @@ La alternativa que redefinía solo `v_calificaciones_vigentes` ([HU-05_R4_explai
 | H-4 | Baja (diseño, revisión propia) | El formateador de 8 decimales existía solo en `bitacora/diferencias.ts`. | Pasa a `lib/formato.ts`, como pide el encargo, y la bitácora lo reutiliza: no hay dos formatos. Sus pruebas (`diferencias.test.ts`) siguen pasando sin cambios. |
 | H-5 | **Alta** (rendimiento, R4) | La grilla tardaba 1,2 s con 10.000 filas (§3.1). | **Z-1**: pivote por fila en `v_grilla_calificaciones`, migración `20261122230000`. **G3b** prueba que da las mismas filas y factores que el `GROUP BY` anterior. R4 baja a 45–113 ms. |
 | H-6 | Baja (pruebas, revisión propia) | En G3b, las variables `f8` a `f11` del bloque de pruebas chocaban con la columna `f10` de la vista («column reference is ambiguous»). | Las columnas de la vista se califican con un alias (`g.f10`). |
-| B-1 | Media (break-ui) | Una descripción de 200 caracteres o una razón social de 120 hacían que una fila ocupara 5 líneas (unos 120 px). | Se recortan a 2 líneas (`line-clamp`) y el texto completo queda en `title`. Las filas bajan a 47–67 px. |
+| H-7 | **Alta** (accesibilidad, RNF-07, **encontrado por el usuario en M1**) | El nombre oficial de F8 se vio una vez y no volvió a aparecer. Dependía solo del `title` nativo (duplicado en el `<th>` y el `<abbr>`), que el navegador muestra cuando quiere y no funciona con teclado ni toque. | **Z-9**: componente `<Ayuda>`; sin `title` en la grilla. Prueba unitaria y break-ui. El usuario volvió a comprobar el paso 3 de M1 en escritorio y celular el 23-nov: funciona. |
+| H-8 | Media (seguridad, A01) | `v_calificaciones_vigentes` (HU-02) y `v_bitacora` (HU-03) daban a `authenticated` todos los privilegios por los valores por defecto del esquema `public`. El programador reportó la primera; el Tech Lead encontró la segunda. | **Z-8**: migración `20261123120000` y prueba V1 para todas las vistas. |
+| B-1 | Media (break-ui) | Una descripción de 200 caracteres o una razón social de 120 hacían que una fila ocupara 5 líneas (unos 120 px). | Se recortan a 2 líneas (`line-clamp`) y el texto completo queda en la ayuda emergente (`title` hasta Z-9). Las filas bajan a 47–67 px. |
 | B-2 | Media (break-ui, accesibilidad) | Al cerrar la hoja de filtros (Esc, X o Buscar), el foco quedaba en `body`. | El foco vuelve al botón «Filtros». Verificado con Esc a 375 px. |
 | B-3 | Baja (break-ui, RNF-07) | El factor de actualización (`NUMERIC(18,8)` sin rango) se mostraba sin separador de miles: «1234567890,12345678». | `celdaFactorActualizacion` usa punto de miles: «1.234.567.890,12345678». Prueba G8. |
-| B-4 | — (break-ui, se mantiene) | Factores fuera de 0 a 1 (−0,25 y 1,25 en los datos de prueba; la base no los admite): se muestran en rojo, con `title` y texto para lector de pantalla «fuera del rango permitido». | Comportamiento pedido por G8 («señalados»). |
+| B-4 | — (break-ui, se mantiene) | Factores fuera de 0 a 1 (−0,25 y 1,25 en los datos de prueba; la base no los admite): se muestran en rojo, con la ayuda «Fuera del rango permitido (0 a 1)» (antes de Z-9, `title` y texto para lector de pantalla). | Comportamiento pedido por G8 («señalados»). |
 
 Lo que break-ui no rompió: nulos («—» en todas las columnas), secuencia máxima de `integer` (2.147.483.647), instrumento de 20 caracteres, 10.004 filas con paginación (Anterior se deshabilita en la página 1 y «Filas 51–100 de 10.004» en la siguiente), «No hay registros», error de red con «Reintentar», tema oscuro y 375 px sin desborde horizontal de la página.
 
@@ -137,13 +165,9 @@ Lo que break-ui no rompió: nulos («—» en todas las columnas), secuencia má
 | Z-7 | La carga masiva genera un aviso por fila (10.000 en 28,3 s). | **Entra obligatoriamente al encargo de HU-11**: un aviso por sentencia y tema (`FOR EACH STATEMENT` con tablas de transición). No es deuda de HU-05. | Dato medido en §3.1. |
 | Partición de `realtime.messages` | G4 dependía de la partición del día. | **Se acepta** que G4 avise en claro y la nota del README. | Sin cambios. |
 
-**Observación nueva (Z-8), anterior a esta HU; la decide el Tech Lead.**
-
-- **Qué pasa:** al comparar los permisos antes y después de Z-1 se ve que `v_calificaciones_vigentes` da a `authenticated` **todos los privilegios** (`arwdDxtm`), mientras que `v_grilla_calificaciones` le da solo `SELECT` (`r`).
-- **Causa:** la migración de HU-02 (`20261114020624`). En Supabase, los privilegios por omisión del esquema `public` dan todo a `authenticated` al crear la vista. Esa migración quitó los permisos a `PUBLIC` y `anon` (`REVOKE ALL … FROM PUBLIC, anon`) y dio `SELECT` a `authenticated`, pero no le quitó a `authenticated` lo que ya tenía.
-- **Riesgo práctico: bajo.** La vista no es actualizable (tiene un `JOIN` y una subconsulta), así que `INSERT`, `UPDATE` y `DELETE` fallan, y la RLS de las tablas sigue mandando. Aun así, no cumple el mínimo privilegio.
-- **Propuesta:** una migración con `REVOKE ALL ON v_calificaciones_vigentes FROM authenticated; GRANT SELECT ON v_calificaciones_vigentes TO authenticated;` y una prueba en `pruebas_nube.sql` que compare los permisos de las dos vistas.
-- No la apliqué porque cambia permisos fuera de lo que pidió el encargo.
+| Z-8 | `v_calificaciones_vigentes` y `v_bitacora` daban a `authenticated` todos los privilegios. | **Se corrige en HU-05** (A01, cero deuda): `REVOKE ALL` a `PUBLIC`, `anon` y `authenticated` y `GRANT SELECT` a `authenticated` en las dos vistas, más una prueba de **todas** las vistas de `public`. No se cambian los privilegios por defecto del esquema (los administra Supabase); la prueba es la barrera. | Migración `20261123120000`, aplicada el 23-nov con el OK del usuario. V1 en verde (142/142); sin la migración, V1 falla en las dos vistas. Advisors: 23. |
+| Z-9 | El nombre oficial de F8 aparecía una vez y no volvía (defecto del usuario en M1). | **Se corrige en HU-05**: componente propio `<Ayuda>` sin dependencias, con puntero, teclado y toque, `role="tooltip"` y `aria-describedby`, que se puede abrir cuantas veces se quiera; también en los textos recortados; sin `title` duplicados. | `Ayuda.tsx` (9 pruebas unitarias) y break-ui. **No hay entorno DOM en Vitest** y agregar uno sería una dependencia nueva: la lógica de abrir y cerrar es una función pura que se prueba evento por evento, y el comportamiento real se verificó en el navegador. El usuario volvió a comprobar el paso 3 de M1. |
+| Z-10 | El usuario hizo M1 a M3 sin capturas y pidió que el programador iniciara sesión y las tomara. | **Se acepta con condiciones** (compatibles con D20 G-7): credenciales solo desde `app/.env.test.local`, login real, una cuenta a la vez, capturas después de Z-8 y Z-9, y verificación final de sesiones. | **Cambio respecto de lo decidido:** el programador no escribe contraseñas en un formulario que las envía a un servicio de identidad en la nube (Supabase Auth), ni aunque vengan del archivo de prueba, porque es una regla de seguridad del asistente. Por eso **el usuario inició sesión en el navegador integrado** con cada cuenta, una a la vez, y el programador solo navegó, aplicó los filtros y tomó las capturas. El programador no leyó ni manejó credenciales. Las 7 capturas están en §3.2 y al final quedaron 0 sesiones. |
 
 ### 5.1 Desviaciones del prototipo
 
@@ -167,26 +191,26 @@ Lo que break-ui no rompió: nulos («—» en todas las columnas), secuencia má
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| ~~P-1~~ | ~~Decidir Z-1 (R4)~~ → **hecho**: migración `20261122230000` aplicada y R4 en 45–113 ms. | — | — |
-| P-2 | **M1 a M3** con inicio de sesión real (anexo). | Usuario | **Sí** |
+| ~~P-1~~ | ~~Decidir Z-1 (R4)~~ → **hecho**: migración `20261122230000` y R4 en 45–113 ms. | — | — |
+| ~~P-2~~ | ~~M1 a M3~~ → **hecho** el 23-nov (§3.2). | — | — |
 | ~~P-3~~ | ~~Confirmar Z-2 y Z-3~~ → **decididas** en la adenda del 22-nov (noche). | — | — |
-| P-4 | Decidir **Z-8** (permisos de `v_calificaciones_vigentes`, anteriores a HU-05). | Tech Lead | No |
+| ~~P-4~~ | ~~Decidir Z-8~~ → **hecho**: migración `20261123120000`. | — | — |
 | P-5 | Revisión de pares de la E2, al cierre de la épica (D15). | Equipo (el revisor lo asigna el Tech Lead) | Al cierre de E2 |
-| P-6 | `git push` de todos los commits de HU-05, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
+| P-6 | `git push` de todos los commits de HU-05. | Tech Lead, con el OK del usuario | — |
 
 ## 7. Definition of Done
 
 | Criterio | Estado |
 |---|---|
-| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base (G1–G3) · ✅ API (G5) · ⏳ pantalla (M1–M3) |
-| G1 a G9, R4 y M1 a M3 en verde, sin regresiones | ✅ G1–G9 (y G3b) · ✅ R4 · ⏳ M1–M3 · db:test 141/141, test 174/174, test:api 28/28 |
-| La matriz RLS no cambia y Realtime respeta la RLS | ✅ las tablas del negocio no cambian; política nueva solo en `realtime.messages` (C-7c) · ✅ G4 y G7 |
+| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base (G1–G3) · ✅ API (G5) · ✅ pantalla (M1–M3, §3.2) |
+| G1 a G9, R4 y M1 a M3 en verde, sin regresiones | ✅ G1–G9 (más G3b y V1) · ✅ R4 · ✅ M1–M3 · db:test 142/142, test 183/183, test:api 28/28 |
+| La matriz RLS no cambia y Realtime respeta la RLS | ✅ las tablas del negocio no cambian; política nueva solo en `realtime.messages` (C-7c) · ✅ G4 y G7 · las vistas quedan con solo `SELECT` (Z-8) |
 | Rendimiento: primera página < 1 s con 10.000 filas | ✅ 45–113 ms (Z-1) |
-| Accesibilidad con teclado y break-ui sin hallazgos abiertos | ✅ |
+| Accesibilidad con teclado y break-ui sin hallazgos abiertos | ✅ (incluido Z-9: ayuda con puntero, teclado y toque) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 (al cierre de la épica) |
 
-## Anexo · Pasos de M1 a M3 (los hace el usuario, con inicio de sesión real)
+## Anexo · Pasos de M1 a M3 (con inicio de sesión real del usuario; resultados en §3.2)
 
 Antes: el servidor de desarrollo corre en `http://localhost:5173` en el navegador integrado. Cada persona entra **en su turno** y cierra sesión al terminar (sesión única, D12). Los datos de la nube son los de hoy: oficiales ADP, ADPCL, AGG y AIG, y los ajustes de la Corredora X sobre ADP y ADPCL.
 

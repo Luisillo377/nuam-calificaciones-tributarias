@@ -8,6 +8,7 @@ import {
   consultarCalificaciones,
   ejerciciosDisponibles,
   filtrosPorDefecto,
+  mercadoPorDefecto,
   rangoDePagina,
   suscribirAvisos,
   temaCorredora,
@@ -32,6 +33,16 @@ describe('G9 · filtros por defecto y Limpiar (D22 C-4)', () => {
     const limpios = filtrosPorDefecto(HOY)
     expect(limpios).not.toEqual(tocados)
     expect(limpios).toEqual({ mercado: 'AC', origen: 'TODOS', ejercicio: 2025 })
+  })
+
+  it('Z-4: AC si está en el catálogo; si no, el primer mercado del catálogo', () => {
+    const conAc = [{ valor: 'CF', texto: 'CFI' }, { valor: 'AC', texto: 'Acciones' }]
+    const sinAc = [{ valor: 'CF', texto: 'CFI' }, { valor: 'FM', texto: 'Fondos Mutuos' }]
+    expect(mercadoPorDefecto(conAc)).toBe('AC')
+    expect(mercadoPorDefecto(sinAc)).toBe('CF')
+    expect(mercadoPorDefecto([])).toBe('AC')
+    expect(filtrosPorDefecto(HOY, sinAc)).toEqual({ mercado: 'CF', origen: 'TODOS', ejercicio: 2025 })
+    expect(filtrosPorDefecto(HOY, conAc)).toEqual({ mercado: 'AC', origen: 'TODOS', ejercicio: 2025 })
   })
 
   it('período: del año actual a 2000, del más reciente al más antiguo', () => {

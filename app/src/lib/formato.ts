@@ -7,25 +7,26 @@
  * flotante (ES2023). Nunca se usa parseFloat ni Number() sobre un factor.
  *
  * Un valor con más de 8 decimales (no puede venir de la base, que guarda 8)
- * se muestra TRUNCADO a 8: el formato no redondea ni recalcula nada.
+ * se REDONDEA a 8 (halfExpand, el modo por omisión de Intl), como D1 y el plan
+ * de pruebas, y como hacía la bitácora antes de HU-05 (D22, adenda noche, Z-3).
  */
 
 const FORMATO_DECIMAL8 = new Intl.NumberFormat('es-CL', {
   minimumFractionDigits: 8,
   maximumFractionDigits: 8,
-  roundingMode: 'trunc',
+  roundingMode: 'halfExpand',
   useGrouping: false,
 })
 const FORMATO_DECIMAL8_MILES = new Intl.NumberFormat('es-CL', {
   minimumFractionDigits: 8,
   maximumFractionDigits: 8,
-  roundingMode: 'trunc',
+  roundingMode: 'halfExpand',
   useGrouping: 'always',
 })
 const FORMATO_MONTO = new Intl.NumberFormat('es-CL', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 8,
-  roundingMode: 'trunc',
+  roundingMode: 'halfExpand',
   useGrouping: 'always',
 })
 

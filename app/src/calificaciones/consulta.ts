@@ -46,9 +46,22 @@ export const OPCIONES_ORIGEN: ReadonlyArray<{ valor: FiltroOrigen; texto: string
 /** Mercado: dos letras mayúsculas, como el código del catálogo (char(2)). */
 const FORMATO_MERCADO = /^[A-Z]{2}$/
 
+/**
+ * Mercado por defecto (D22 C-4 y adenda noche, Z-4): `AC` si está en el
+ * catálogo; si no, el primer mercado del catálogo, para que el filtro nunca
+ * quede en un valor que no existe. Sin catálogo todavía, `AC`.
+ */
+export function mercadoPorDefecto(mercados: ReadonlyArray<{ valor: string }> = []): string {
+  if (mercados.length === 0 || mercados.some((m) => m.valor === MERCADO_POR_DEFECTO)) return MERCADO_POR_DEFECTO
+  return mercados[0].valor
+}
+
 /** D22 C-4: Acciones, Todos y el año actual − 1 (el ejercicio que se declara en la DJ 1949 de la temporada). */
-export function filtrosPorDefecto(hoy: Date = new Date()): FiltrosCalificaciones {
-  return { mercado: MERCADO_POR_DEFECTO, origen: 'TODOS', ejercicio: hoy.getFullYear() - 1 }
+export function filtrosPorDefecto(
+  hoy: Date = new Date(),
+  mercados: ReadonlyArray<{ valor: string }> = [],
+): FiltrosCalificaciones {
+  return { mercado: mercadoPorDefecto(mercados), origen: 'TODOS', ejercicio: hoy.getFullYear() - 1 }
 }
 
 /** Período: del año actual a 2000, del más reciente al más antiguo. */

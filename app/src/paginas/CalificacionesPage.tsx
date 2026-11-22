@@ -7,6 +7,8 @@ import {
   POR_PAGINA,
   ejerciciosDisponibles,
   filtrosPorDefecto,
+  mercadoPorDefecto,
+  MERCADO_POR_DEFECTO,
   temasDeAviso,
   validarFiltros,
   type CatalogosGrilla,
@@ -81,7 +83,16 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
     let vigente = true
     fuente
       .catalogos()
-      .then((c) => vigente && setCatalogos(c))
+      .then((c) => {
+        if (!vigente) return
+        setCatalogos(c)
+        // Z-4: si `AC` no está en el catálogo, el filtro inicial pasa al primer mercado y se busca con él.
+        const mercado = mercadoPorDefecto(c.mercados)
+        if (mercado !== MERCADO_POR_DEFECTO) {
+          setBorrador((f) => (f.mercado === MERCADO_POR_DEFECTO ? { ...f, mercado } : f))
+          setAplicados((f) => (f.mercado === MERCADO_POR_DEFECTO ? { ...f, mercado } : f))
+        }
+      })
       .catch(() => {
         /* sin catálogo: el filtro de mercado ofrece el valor por defecto y los encabezados quedan sin nombre */
       })
@@ -142,14 +153,14 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
   )
 
   const limpiar = useCallback(() => {
-    const f = filtrosPorDefecto()
+    const f = filtrosPorDefecto(new Date(), catalogos.mercados)
     setBorrador(f)
     setErrorFiltro(null)
     setEstado({ tipo: 'cargando' })
     setAplicados(f)
     setPagina(1)
     setHojaAbierta(false)
-  }, [])
+  }, [catalogos.mercados])
 
   function irA(p: number) {
     setEstado({ tipo: 'cargando' })

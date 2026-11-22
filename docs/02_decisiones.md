@@ -380,6 +380,11 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 - Prueba nueva en `pruebas_nube.sql` que recorre **todas las vistas del esquema `public`**: `authenticated` debe tener solo `SELECT` y `anon` nada. Así, una vista futura con privilegios de más hace fallar `db:test`.
 - No se cambian los privilegios por defecto del esquema, porque Supabase los administra. La prueba es la barrera.
 
+**Z-9 (23-nov): defecto encontrado por el usuario en M1.** El nombre oficial de F8 se vio una vez y después no volvió a aparecer. Causa (revisada en `CalificacionesPage.tsx`): el nombre depende solo del atributo nativo `title`, que además está duplicado en el `<th>` y en el `<abbr>`. El navegador decide cuándo muestra ese globo: no lo vuelve a mostrar si el puntero no sale del todo, no funciona con el teclado ni en pantallas táctiles, y no lo leen bien los lectores de pantalla. Eso incumple RNF-07 y la accesibilidad del encargo. **Se corrige en la HU-05:**
+- Un **componente propio de ayuda emergente** (`<Ayuda>`), sin dependencias nuevas. Se abre al pasar el puntero, con el foco del teclado y con un toque en pantallas táctiles, y se cierra con `Esc` o al salir. Usa `role="tooltip"` y `aria-describedby`, y debe poder **mostrarse cuantas veces se quiera**.
+- Se usa en los encabezados F8 a F37 y en los textos recortados (descripción y corredora), que hoy también dependen de `title`. Se quitan los `title` duplicados.
+- Pruebas: una unitaria del componente (abre, cierra y vuelve a abrir con puntero, teclado y toque) y repetir el paso 3 de M1 en escritorio y en la emulación de celular.
+
 **Partición de `realtime.messages`:** se acepta que G4 avise en claro si falta la partición del día. Realtime la crea mientras está activo; está documentado en el README.
 
 ## Historial

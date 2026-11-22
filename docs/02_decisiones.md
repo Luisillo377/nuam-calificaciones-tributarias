@@ -375,6 +375,11 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 | Z-6 | **Se acepta**: el auditor se suscribe a las corredoras que existen al abrir la pantalla, y una corredora nueva aparece al volver a entrar. Va como limitación conocida en el manual. | Crear una corredora es una operación rara del administrador, y la grilla igual se actualiza al buscar. |
 | Z-7 | **Entra obligatoriamente al encargo de HU-11**: el aviso de una carga masiva debe ser **uno por sentencia y tema** (trigger `FOR EACH STATEMENT` con tablas de transición), no uno por fila. Dato medido: 10.000 filas en 28,3 s con 10.000 avisos. En la HU-05 no hay carga masiva, así que no es deuda de esta HU. | La HU-11 es la que inserta en bloque. Allí se diseña con su prueba de rendimiento (grabado en menos de 60 s). |
 
+**Z-8 (23-nov): privilegios de más en las vistas.** Verificado por el Tech Lead en la nube: `authenticated` tiene `SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` en **`v_calificaciones_vigentes` (HU-02)** y también en **`v_bitacora` (HU-03)**. El programador reportó solo la primera. `v_grilla_calificaciones` tiene solo `SELECT` y `anon` no tiene nada en ninguna. Viene de los privilegios por defecto del esquema `public` en Supabase. Hoy no hay explotación: las vistas son `security_invoker` y las tablas de debajo tienen RLS, `REVOKE` y triggers que impiden modificar la bitácora. Aun así, no cumple el mínimo privilegio (A01) y se corrige ahora, dentro de la HU-05 (cero deuda).
+- Migración nueva: `REVOKE ALL` sobre las dos vistas a `authenticated`, `anon` y `PUBLIC`, y `GRANT SELECT` solo a `authenticated`.
+- Prueba nueva en `pruebas_nube.sql` que recorre **todas las vistas del esquema `public`**: `authenticated` debe tener solo `SELECT` y `anon` nada. Así, una vista futura con privilegios de más hace fallar `db:test`.
+- No se cambian los privilegios por defecto del esquema, porque Supabase los administra. La prueba es la barrera.
+
 **Partición de `realtime.messages`:** se acepta que G4 avise en claro si falta la partición del día. Realtime la crea mientras está activo; está documentado en el README.
 
 ## Historial

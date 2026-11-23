@@ -418,6 +418,17 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 | M-6 | Números | Los montos se escriben en formato chileno (`192.770.580` o `1.234,5`) y se convierten a **texto decimal exacto** (`"192770580"`) **sin pasar por `Number`**, para no perder precisión (RNF-02). Los factores se muestran con `lib/formato.ts` (8 decimales con coma). |
 | M-7 | Catálogo | Un instrumento no inscrito creado por un analista queda en `instrumentos` con `inscrito = false` y visible para todos, como dice RF-04. La inscripción oficial es tarea del administrador y queda fuera de esta HU. |
 
+**Adenda del 23-nov: códigos nuevos en la migración `20261123180000_ingreso_por_montos.sql`.** El Tech Lead revisó la migración antes del `db push`.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Se acepta `FACTOR_FUERA_DE_RANGO:<columna>`.** Un monto de las columnas 20 a 37 mayor que la suma de las columnas 8 a 19 daría un factor mayor que 1, que la tabla rechaza (`factores_factor_check`, entre 0 y 1). Se rechaza antes de grabar, con un mensaje que indica la columna. | Sin este código, el cliente recibiría un `23514` técnico. La regla de 0 a 1 es la del informe (Tipos exactos, RNF-02). |
+| Z-2 | **Se acepta `SOLO_ANALISTA`** como prefijo del `42501` de D23 M-1. | Permite que el módulo de datos muestre un mensaje claro. El código SQL sigue siendo `42501`. |
+
+Verificado además:
+- Los largos coinciden con la tabla (descripción 200, instrumento 20, nombre del instrumento 120).
+- Un rechazo posterior al registro de un instrumento nuevo deshace todo, porque la RPC es una sola transacción. Los números consumidos de `seq_evento_no_inscrito` dejan huecos, pero no se repiten (RF-04 se cumple).
+
 **Fuera de alcance (no es deuda; son otras HU):** el ingreso directo de factores (HU-07), modificar y eliminar (HU-08), copiar (HU-10) y la publicación oficial (HU-14).
 
 ## Historial

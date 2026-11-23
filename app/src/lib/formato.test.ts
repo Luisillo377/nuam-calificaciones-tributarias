@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango, formatearFactor, formatearMonto } from './formato'
+import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango, formatearFactor, formatearMonto, montoChilenoATexto } from './formato'
 
 // G8 · HU-05 · formato chileno de factores (RNF-07) desde el texto exacto (RNF-02).
 
@@ -97,5 +97,52 @@ describe('formatearMonto (lo comparte la bitácora)', () => {
     expect(formatearMonto('192770580.00000000')).toBe('192.770.580')
     expect(formatearMonto('1234.5')).toBe('1.234,5')
     expect(formatearMonto(null)).toBeNull()
+  })
+})
+
+// I7 · HU-06 · montos chilenos a texto exacto, sin Number (D23 M-6)
+
+describe('I7 · montoChilenoATexto', () => {
+  const ok = (e: string, t: string | null) => expect(montoChilenoATexto(e)).toEqual({ ok: true, texto: t })
+  const mal = (e: string) => expect(montoChilenoATexto(e).ok).toBe(false)
+
+  it('miles con punto y decimales con coma (el ejemplo del HDU)', () => {
+    ok('192.770.580', '192770580')
+    ok('64.161.878', '64161878')
+    ok('111.812.860', '111812860')
+    ok('1.234,5', '1234.5')
+    ok('1234,5', '1234.5')
+    ok('0,25', '0.25')
+  })
+
+  it('cero, ceros a la izquierda, ceros decimales de más y espacios', () => {
+    ok('0', '0')
+    ok('0,00000000', '0')
+    ok('007', '7')
+    ok('  15  ', '15')
+    ok('1,50000000', '1.5')
+  })
+
+  it('vacío = sin monto', () => {
+    ok('', null)
+    ok('   ', null)
+    expect(montoChilenoATexto(null)).toEqual({ ok: true, texto: null })
+  })
+
+  it('el máximo de NUMERIC(18,8) sin perder un dígito (Number lo redondearía)', () => {
+    ok('9.999.999.999,99999999', '9999999999.99999999')
+    ok('1234567890,12345678', '1234567890.12345678')
+  })
+
+  it('rechaza letras, 9 decimales, negativos, más de 10 enteros y grupos de miles mal puestos', () => {
+    for (const e of ['abc', '12a', '1e5', '0,123456789', '-5', '−5', '12.345.678.901', '12345678901', '1.23', '1.2345', '1,2,3', ',5', '1.234.5', '1 234']) mal(e)
+    expect(montoChilenoATexto('0,123456789')).toEqual({ ok: false, error: 'El monto admite hasta 8 decimales.' })
+    expect(montoChilenoATexto('-5')).toEqual({ ok: false, error: 'Los montos no pueden ser negativos.' })
+  })
+
+  it('no usa Number ni parseFloat', async () => {
+    const fuente = (await import('./formato.ts?raw')).default
+    const cuerpo = fuente.slice(fuente.indexOf('export function montoChilenoATexto'))
+    expect(cuerpo).not.toMatch(/\bNumber\(|parseFloat|parseInt|\+t\b/)
   })
 })

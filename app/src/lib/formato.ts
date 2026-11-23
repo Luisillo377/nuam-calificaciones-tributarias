@@ -85,3 +85,30 @@ export function factorFueraDeRango(texto: string | null | undefined): boolean {
   if (enteroLimpio === '1') return /[1-9]/.test(fraccion)
   return true
 }
+
+/**
+ * HU-06 · D23 M-6: un monto escrito en formato chileno («192.770.580»,
+ * «1.234,5», «0,25») pasa a texto decimal exacto («192770580», «1234.5»,
+ * «0.25») SOLO con operaciones de texto: nunca por Number ni parseFloat,
+ * para no perder precisión (RNF-02).
+ *
+ * Reglas: dígitos, puntos de miles en grupos de 3 y una coma decimal.
+ * Sin signo (no hay montos negativos), hasta 10 dígitos enteros y 8
+ * decimales (NUMERIC(18,8)). Vacío = sin monto (la columna vale 0).
+ */
+export type MontoConvertido = { ok: true; texto: string | null } | { ok: false; error: string }
+
+const MONTO_CHILENO = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/
+
+export function montoChilenoATexto(entrada: string | null | undefined): MontoConvertido {
+  const t = (entrada ?? '').trim()
+  if (t === '') return { ok: true, texto: null }
+  if (/^[-−]/.test(t)) return { ok: false, error: 'Los montos no pueden ser negativos.' }
+  const m = MONTO_CHILENO.exec(t)
+  if (!m) return { ok: false, error: 'Escribe el monto con números, puntos de miles y coma decimal (p. ej. 1.234,5).' }
+  const entero = m[1].replace(/\./g, '').replace(/^0+(?=\d)/, '')
+  const decimales = (m[2] ?? '').replace(/0+$/, '')
+  if (entero.length > 10) return { ok: false, error: 'El monto admite hasta 10 dígitos enteros.' }
+  if ((m[2] ?? '').length > 8) return { ok: false, error: 'El monto admite hasta 8 decimales.' }
+  return { ok: true, texto: decimales ? `${entero}.${decimales}` : entero }
+}

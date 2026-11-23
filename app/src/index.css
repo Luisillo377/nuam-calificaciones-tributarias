@@ -1122,6 +1122,182 @@ body > #root > .cargando {
   }
 }
 
+/* ---------- Ingreso por montos (HU-06, prototipo 08 a 10 y 12, Figura 11) --- */
+.encabezado-con-accion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.encabezado-con-accion > div {
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.ingreso {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.ingreso-seccion {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  min-width: 0;
+}
+
+.ingreso-subtitulo {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ingreso-cabecera {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.ingreso-cabecera .campo:has(.campo-ancho) {
+  grid-column: span 2;
+}
+
+.campo-fijo {
+  color: var(--texto-suave);
+  background: var(--superficie-2) !important;
+  border-style: dashed !important;
+}
+
+.campo-casilla {
+  align-self: end;
+  min-height: 2.75rem;
+  align-content: center;
+}
+
+.ingreso-grupo {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.ingreso-grupo legend {
+  padding: 0;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.ingreso-montos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.875rem 1rem;
+}
+
+.ingreso-montos input {
+  text-align: right;
+}
+
+.etiqueta-monto .ayuda {
+  font-weight: 600;
+  color: var(--texto);
+  text-decoration: underline dotted var(--borde-fuerte);
+  text-underline-offset: 0.2em;
+}
+
+.ingreso-resultado-encabezado {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--borde);
+}
+
+.ingreso-estado {
+  font-size: 0.875rem;
+  color: #1e6b3a;
+}
+
+.ingreso-estado-viejo {
+  color: #9a4b00;
+}
+
+.tabla-factores {
+  max-width: 34rem;
+}
+
+.tabla-factores .num {
+  text-align: right;
+}
+
+.tabla-factores .fila-con-valor > * {
+  font-weight: 600;
+  color: var(--marca);
+}
+
+/* Acciones siempre a mano al final de un formulario largo */
+.ingreso-acciones {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 calc(-1 * clamp(1rem, 3vw, 2.5rem));
+  padding: 0.875rem clamp(1rem, 3vw, 2.5rem) calc(0.875rem + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--fondo) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(160%);
+  border-top: 1px solid var(--borde);
+}
+
+.ingreso-nota {
+  flex: 1 1 14rem;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.ingreso-acciones .ingreso-nota {
+  order: -1;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ingreso-estado {
+    color: #7fd69d;
+  }
+  .ingreso-estado-viejo {
+    color: #f2b46a;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ingreso-acciones {
+    background: var(--fondo);
+    backdrop-filter: none;
+  }
+}
+
+/* Celular: el formulario va en una columna (encargo T2) */
+@media (max-width: 40rem) {
+  .ingreso-cabecera,
+  .ingreso-montos {
+    grid-template-columns: 1fr;
+  }
+  .ingreso-cabecera .campo:has(.campo-ancho) {
+    grid-column: auto;
+  }
+  .ingreso-acciones .boton {
+    flex: 1 1 auto;
+  }
+  .ingreso-acciones .ingreso-nota {
+    flex-basis: 100%;
+  }
+}
+
 /* ---------- Cuentas (HU-04, prototipo 29) --------------------------- */
 a.boton {
   text-decoration: none;

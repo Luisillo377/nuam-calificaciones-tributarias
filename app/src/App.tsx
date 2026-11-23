@@ -10,6 +10,7 @@ import CalificacionesPage from './paginas/CalificacionesPage'
 import UsuariosPage from './paginas/UsuariosPage'
 import ActivarCuentaPage from './paginas/ActivarCuentaPage'
 import BitacoraPage from './paginas/BitacoraPage'
+import IngresoCalificacionPage from './paginas/IngresoCalificacionPage'
 import { Cargando } from './componentes/Cargando'
 
 // Solo en desarrollo (break-ui): no entra al build de producción.
@@ -45,6 +46,15 @@ function RutasConSesion() {
         <Route element={<RutaProtegida><AppLayout /></RutaProtegida>}>
           <Route index element={<Navigate to="/calificaciones" replace />} />
           <Route path="/calificaciones" element={<CalificacionesPage />} />
+          {/* HU-06 · D23 M-1 y M-5: solo el analista ingresa (la base lo exige otra vez) */}
+          <Route
+            path="/calificaciones/nueva"
+            element={
+              <SoloRoles roles={['analista']}>
+                <IngresoCalificacionPage />
+              </SoloRoles>
+            }
+          />
           <Route
             path="/bitacora"
             element={

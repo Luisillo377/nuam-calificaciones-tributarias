@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/contexto'
 import {
   COLUMNAS_FACTOR,
@@ -53,6 +54,14 @@ const numero = (n: number) => n.toLocaleString('es-CL')
 /** `fuente` solo se reemplaza en la ruta de desarrollo (break-ui); en la app es Supabase. */
 export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: { fuente?: FuenteCalificaciones }) {
   const { estado: auth } = useAuth()
+  const ubicacion = useLocation()
+  const navegar = useNavigate()
+  // HU-06: el aviso «Calificación grabada · secuencia N» llega en el estado de la navegación.
+  const [avisoGrabada] = useState<string | null>(() => (ubicacion.state as { aviso?: string } | null)?.aviso ?? null)
+  useEffect(() => {
+    // Se limpia el estado para que el aviso no vuelva al recargar o al volver atrás.
+    if (avisoGrabada) navegar(ubicacion.pathname, { replace: true, state: null })
+  }, [avisoGrabada, navegar, ubicacion.pathname])
   const perfil = auth.tipo === 'listo' ? auth.perfil : null
   const angosta = useAngosta()
 
@@ -189,7 +198,8 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
 
   return (
     <>
-      <header className="contenido-encabezado">
+      <header className="contenido-encabezado encabezado-con-accion">
+        <div>
         <h1 className="contenido-titulo">Calificaciones tributarias</h1>
         <p className="contenido-texto">
           {esAuditor
@@ -198,7 +208,16 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
               ? `Ves la versión oficial de la Bolsa y los ajustes de ${perfil.corredora?.razonSocial ?? 'tu corredora'}.`
               : 'Administras la versión oficial de la Bolsa.'}
         </p>
+        </div>
+        {/* HU-06 · D23 M-5: solo el analista ingresa; los demás roles no ven el botón */}
+        {perfil.rol === 'analista' && (
+          <Link to="/calificaciones/nueva" className="boton boton-primario">
+            Ingresar calificación
+          </Link>
+        )}
       </header>
+
+      {avisoGrabada && <Aviso tono="info">{avisoGrabada}</Aviso>}
 
       {angosta ? (
         <>

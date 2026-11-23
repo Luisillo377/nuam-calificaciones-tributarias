@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-06_ingreso_montos.md` · **D23** y su **adenda** (`FACTOR_FUERA_DE_RANGO` y `SOLO_ANALISTA`) · D6, D20 G-2, G-7 y G-10, D22 |
 | Diseño de referencia | Prototipo EV2, pantallas 08 a 10 y 12 · `docs/02_diseno/prototipo/11_ingreso_factores_calculados.png` |
 | Fecha | 23-nov-2026 |
-| Estado | **Construida y aplicada en Supabase el 23-nov** (migración `20261123180000`, con el OK del usuario). Verificada en la base real (`db:test` **148/148**), contra la API real (`test:api` **34/34**) y en la app (`npm test` **207/207**). Advisors 23, sin nuevos. gitleaks sin hallazgos. **Pendiente: M1 a M3 con el inicio de sesión del usuario** (anexo); el usuario no estaba disponible el 23-nov. |
+| Estado | **Construida y aplicada en Supabase el 23-nov** (migración `20261123180000`, con el OK del usuario). Verificada en la base real (`db:test` **148/148**), contra la API real (`test:api` **34/34**) y en la app (`npm test` **207/207**). Advisors 23, sin nuevos. gitleaks sin hallazgos. **M1 a M3 en verde el 23-nov** con el inicio de sesión del usuario (§3b, 6 capturas). **Lista para revisión del Tech Lead.** |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -32,14 +32,14 @@
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **RF-05 / Esc. 1** El ejemplo del HDU da F8 0,52277431, F9 0,17400052, F11 0,30322517 | `calcular_factores` en la base (RNF-02, RNF-09) | **P1** · **HU06-I1** (30 factores, Manual, Corredora X, creado por María y 1 INSERT en la bitácora) · **I6** (por la API, texto exacto) · **M1** | ✅ · ✅ · ✅ · ⏳ M1 |
-| **Esc. 2** Montos 8 a 19 en cero: se informa y no se graba | `MONTOS_EN_CERO` en las dos funciones; Grabar sin cálculo vigente | **HU06-I2** (sin filas nuevas) · **I6** · **I8** · break-ui · **M2** | ✅ · ⏳ M2 |
-| **RF-04 / Esc. 3** No inscrito: secuencia > 10.000 que no se repite | `seq_evento_no_inscrito` para todo no inscrito; se ignora la del cliente | **HU06-I3** (nuevo y ya registrado: distintas, > 10.000, no 5 ni 7) · **I6** · **M3** | ✅ · ⏳ M3 |
+| **RF-05 / Esc. 1** El ejemplo del HDU da F8 0,52277431, F9 0,17400052, F11 0,30322517 | `calcular_factores` en la base (RNF-02, RNF-09) | **P1** · **HU06-I1** (30 factores, Manual, Corredora X, creado por María y 1 INSERT en la bitácora) · **I6** (por la API, texto exacto) · **M1** | ✅ · ✅ · ✅ · ✅ M1 |
+| **Esc. 2** Montos 8 a 19 en cero: se informa y no se graba | `MONTOS_EN_CERO` en las dos funciones; Grabar sin cálculo vigente | **HU06-I2** (sin filas nuevas) · **I6** · **I8** · break-ui · **M2** | ✅ · ✅ M2 |
+| **RF-04 / Esc. 3** No inscrito: secuencia > 10.000 que no se repite | `seq_evento_no_inscrito` para todo no inscrito; se ignora la del cliente | **HU06-I3** (nuevo y ya registrado: distintas, > 10.000, no 5 ni 7) · **I6** · **M3** | ✅ · ✅ M3 |
 | D23 M-1 Solo el analista, para su corredora | `es_analista()` y `mi_corredor()`; ruta `SoloRoles ['analista']`; botón solo para el analista | **HU06-I4** (Jorge y Paula `42501`; `corredor_id`, `creado_por` y `origen` falsos se ignoran) · **HU06-I5** (`SOLO_ANALISTA`) | ✅ |
 | D23 M-3 Validación con códigos propios; nunca `22P02`, `23502` ni `23505` | Validación previa a cualquier escritura | **HU06-I5**: 30 entradas inválidas, cada una con su código; sin instrumentos creados | ✅ |
 | D23 M-2 El cálculo solo en la base | `calcular` y `grabar` por RPC; la página no calcula | Revisión de código e **I8** | ✅ |
 | D23 M-6 / RNF-02 Ningún monto pasa por `Number` | `montoChilenoATexto`; factores pedidos con `::text` | **I7** (incluye `9.999.999.999,99999999` exacto y una prueba que lee el código fuente) | ✅ |
-| D23 M-5 Grabar solo con un cálculo vigente | `firmaFormulario` y `puedeGrabar` | **I8** · break-ui · **M2** | ✅ · ⏳ M2 |
+| D23 M-5 Grabar solo con un cálculo vigente | `firmaFormulario` y `puedeGrabar` | **I8** · break-ui · **M2** | ✅ · ✅ M2 |
 | Escenario 2 del informe EV2: «indica el campo faltante» | `validarCabecera` y `traducirError` con destino de campo | **I8** · break-ui (7 campos marcados) · I6 (fecha inexistente → campo `fechaPago`) | ✅ |
 | D20 G-2 Inyección en la descripción se guarda tal cual | Parámetros, sin SQL armado | **I6** · **I1** adaptada (Z-1) | ✅ |
 | Aislamiento de HU-02 | RLS sin cambios | **I6**: Andrés no ve la fila de María | ✅ |
@@ -61,6 +61,23 @@
 | break-ui | `/_dev/peores-casos?pantalla=ingreso` en escritorio y 375 px, tema oscuro | ✅ tras corregir B-1 (§4) · sin errores en consola |
 
 **Lo que dejan las pruebas en la nube (I6):** el instrumento no inscrito `TAPIHU06` queda en el catálogo (se crea en la primera ejecución y se reutiliza después). La calificación de prueba se crea y se borra, así que cada ejecución de `test:api` deja **2 registros de bitácora de María** por I6 (INSERT y DELETE), además de los 4 de G7 (HU-05): en total 6. Verificado el 23-nov: las 6 calificaciones reales quedan iguales.
+
+## 3b. Pruebas manuales M1 a M3 (23-nov)
+
+El usuario inició y cerró las sesiones; el programador solo navegó y capturó (Z-10 de la HU-05). Navegador integrado, `http://localhost:5173`, contra la base en la nube. El formulario se abrió por su URL (`/calificaciones/nueva`); el botón «Ingresar calificación» de la grilla se ve en las capturas 4 a 6.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| **M1.1** María (Corredora X): cabecera Acciones · 2025 · **PRUEBAHU06** · 02-01-2025; montos 192.770.580 (8), 64.161.878 (9) y 111.812.860 (11); **Calcular** | La secuencia muestra «Se asigna al grabar» (no inscrito). F8 **0,52277431**, F9 **0,17400052**, F11 **0,30322517**, el resto en 0,00000000. «Listo para grabar» y Grabar habilitado | [HU-06_M1_1_maria_factores_hdu.jpg](evidencias/HU-06_M1_1_maria_factores_hdu.jpg) |
+| **M2.2** Montos 8 a 19 vacíos; **Calcular** | «Los montos de las columnas 8 a 19 suman cero: no es posible calcular los factores.» Grabar deshabilitado | [HU-06_M2_2_maria_montos_en_cero.jpg](evidencias/HU-06_M2_2_maria_montos_en_cero.jpg) |
+| **M2.3** Con el cálculo de M1, la columna 9 pasa a 64.161.879 | «Cambiaste un dato después de calcular: vuelve a pulsar Calcular.» Grabar deshabilitado | [HU-06_M2_3_maria_monto_cambiado.jpg](evidencias/HU-06_M2_3_maria_monto_cambiado.jpg) |
+| **M3.4** Vuelve a 64.161.878, **Calcular** y **Grabar** | La grilla muestra «Calificación grabada · secuencia **100000897**» (> 10.000) | [HU-06_M3_4_maria_grabada_secuencia.jpg](evidencias/HU-06_M3_4_maria_grabada_secuencia.jpg) |
+| **M3.5** Grilla, Acciones · Todos · 2025 | 5 filas; PRUEBAHU06 con secuencia 100000897 y origen **Manual** | [HU-06_M3_5_maria_fila_manual.jpg](evidencias/HU-06_M3_5_maria_fila_manual.jpg) |
+| **M3.6** Andrés (Corredora Y), lo mismo | «Filas 1–4 de 4»: ADP, ADPCL, AGG y AIG con origen Sistema; **no ve PRUEBAHU06** | [HU-06_M3_6_andres_no_ve_pruebahu06.jpg](evidencias/HU-06_M3_6_andres_no_ve_pruebahu06.jpg) |
+
+**Comprobación en la base (SQL de solo lectura):** la calificación `id 70876` quedó con origen `MANUAL`, `corredor_id` = el de María (Corredora X), `creado_por` María Pérez, **30 factores** (no cero solo 8 = 0.52277431, 9 = 0.17400052 y 11 = 0.30322517) y **1 registro** en la bitácora. PRUEBAHU06 quedó en `instrumentos` como no inscrito (mercado AC, nombre = la descripción). La fila queda como dato de demostración de la HU-06 hasta la HU-08.
+
+**Al cerrar:** `auth.sessions` = 0 y `sesiones_actividad` = 0. gitleaks 8.30.1: «no leaks found» en cada una de las 6 capturas (`gitleaks dir`) y en el repositorio (`gitleaks detect`).
 
 ## 4. Hallazgos
 
@@ -100,7 +117,7 @@ Lo que break-ui no rompió: instrumento de 20 caracteres, descripción de 200, e
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | **M1 a M3** con el inicio de sesión del usuario (anexo). El programador navega y captura; gitleaks antes del commit de las capturas. | Usuario + programador | **Sí** |
+| P-1 | ~~M1 a M3 con el inicio de sesión del usuario.~~ **Cerrado el 23-nov** (§3b). | Usuario + programador | — |
 | P-2 | Decidir Z-1, Z-3, Z-4, Z-5 y Z-7. | Tech Lead | No |
 | P-3 | Revisión de pares de la E2 (D15). | Equipo | Al cierre de E2 |
 | P-4 | `git push`, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
@@ -109,8 +126,8 @@ Lo que break-ui no rompió: instrumento de 20 caracteres, descripción de 200, e
 
 | Criterio | Estado |
 |---|---|
-| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ⏳ pantalla (M1 a M3) |
-| I1 a I8 y M1 a M3 en verde, sin regresiones | ✅ HU06-I1 a I5, I6, I7, I8 · ⏳ M1 a M3 · db:test 148/148, test 207/207, test:api 34/34 |
+| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3, §3b) |
+| I1 a I8 y M1 a M3 en verde, sin regresiones | ✅ HU06-I1 a I5, I6, I7, I8 · ✅ M1 a M3 · db:test 148/148, test 207/207, test:api 34/34 |
 | El cálculo solo en la base; ningún monto pasa por `Number` | ✅ |
 | La matriz RLS no cambia y la corredora no se puede falsear | ✅ (HU06-I4) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |

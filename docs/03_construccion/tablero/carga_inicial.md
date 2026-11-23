@@ -50,7 +50,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-02 Aislar la información de cada corredor | E1 | Must | 8 | T07 | S2 | Matías Soto | 23–24 nov | En revisión | 13-nov · `3814077` · auditoría HU-02 |
 | HU-03 Registrar los cambios en una bitácora | E1 | Must | 5 | T08 | S2 | Matías Soto | 25 nov | En progreso → En revisión tras B7 | `48780c4`, `f941721` · auditoría HU-03 |
 | HU-04 Administrar las cuentas de usuario | E1 | Should | 3 | T09 | S2 | Luis Muñoz | 25–26 nov | Por hacer | — |
-| HU-05 Consultar calificaciones con filtros | E2 | Must | 5 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio adelantado al 22-nov, D22) | En progreso | encargo `HU-05_consulta.md` |
+| HU-05 Consultar calificaciones con filtros | E2 | Must | 5 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio adelantado al 22-nov, D22) | En revisión | cerrada técnicamente el 23-nov · auditoría HU-05 · D22 Z-1 a Z-10 |
 | HU-06 Ingresar por montos y calcular factores | E2 | Must | 8 | T11 + T13 | S3 | M. Soto / L. Muñoz | 30 nov–4 dic | Por hacer | — |
 | HU-07 Ingresar o corregir factores con validación | E2 | Must | 5 | T14 | S3 | Matías Cerda | 2–4 dic | Por hacer | — |
 | HU-08 Modificar y eliminar una calificación | E2 | Must | 5 | T15 | S3 | Luis Muñoz | 7–8 dic | Por hacer | — |
@@ -94,7 +94,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-22 | HU-02 | S2 | En revisión (subtareas NUAM-40..42 Hecho) |
 | NUAM-23 | HU-03 | S2 | En progreso (NUAM-43, 44 Hecho; NUAM-45 T3 En progreso por B7) |
 | NUAM-24 | HU-04 | S2 | Por hacer (NUAM-46, 47) |
-| NUAM-25 | HU-05 | S3 | En progreso desde el 22-nov (inicio adelantado, D22 C-1; subtareas NUAM-48, 49) |
+| NUAM-25 | HU-05 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-48, 49 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-26..35 | HU-06 a HU-15 | S3 | Por hacer (subtareas NUAM-50..67) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
@@ -121,3 +121,5 @@ E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hec
 **Actualización (19-nov, tarde):** la **T04 pasa a *Hecho*** sin sesión con el docente, porque el usuario confirmó que no habrá esa reunión. La retroalimentación del prototipo es la revisión de Matías Soto (Tabla 12 del informe EV2). En el S2 queda solo la T10 (informe EV2 y defensa).
 
 **Actualización (22-nov):** en Jira, HU-01 a HU-04 y T01 a T05 están en *Hecho*; NUAM-15 (informe EV2) está en *En revisión* hasta la defensa del 27-nov. Como el S2 ya no tiene historias pendientes, la **HU-05 (Sprint 3) inicia antes**, el 22-nov (D22 C-1): NUAM-25 pasa a *En progreso* con un comentario. Una HU a la vez: ninguna otra HU de la E2 parte hasta que la HU-05 esté en *Hecho*.
+
+**Actualización (23-nov):** la **HU-05 queda cerrada técnicamente** y pasa a *En revisión*, como HU-01 a HU-04: la revisión de pares se hace al cierre de la E2 (D15). Las subtareas NUAM-48 y NUAM-49 están en *Hecho*. Resultados: db:test 142/142, test:api 28/28, npm test 183/183 y R4 en 45–113 ms. La HU-06 parte solo cuando el Tech Lead emita su encargo.

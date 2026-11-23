@@ -14,3 +14,8 @@
 # unitaria de definirContrasena con el cliente de Supabase simulado (vi.mock, sin red).
 # No corresponde a ninguna cuenta; el valor no aparece en ningún otro archivo del repositorio.
 a13ab3ba646f86c62bff3b60372ab4687b379690:app/src/cuentas/activacionApi.test.ts:generic-api-key:29
+
+# Falso positivo (23-nov-2026, NUAM-25, HU-05): la regla generic-api-key toma la línea
+# «Presorted Key: c_1.instrumento» de un plan EXPLAIN ANALYZE de PostgreSQL (evidencia R4).
+# No es un secreto: es el nombre de una columna del orden de la consulta.
+3838daf78f112ac030ef417bc5b558668f42a263:docs/03_construccion/auditorias/evidencias/HU-05_R4_explain_grilla_por_fila.txt:generic-api-key:89

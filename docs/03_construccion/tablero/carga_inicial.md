@@ -95,7 +95,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-23 | HU-03 | S2 | En progreso (NUAM-43, 44 Hecho; NUAM-45 T3 En progreso por B7) |
 | NUAM-24 | HU-04 | S2 | Por hacer (NUAM-46, 47) |
 | NUAM-25 | HU-05 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-48, 49 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-26 | HU-06 | S3 | En progreso desde el 23-nov (D23; subtareas NUAM-50, 51, 52) |
+| NUAM-26 | HU-06 | S3 | En progreso desde el 23-nov (D23). NUAM-50 y NUAM-52 en Hecho; NUAM-51 abierta por Z-7 y H-5 |
 | NUAM-27..35 | HU-07 a HU-15 | S3 | Por hacer (subtareas NUAM-53..67) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
@@ -126,3 +126,5 @@ E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hec
 **Actualización (23-nov):** la **HU-05 queda cerrada técnicamente** y pasa a *En revisión*, como HU-01 a HU-04: la revisión de pares se hace al cierre de la E2 (D15). Las subtareas NUAM-48 y NUAM-49 están en *Hecho*. Resultados: db:test 142/142, test:api 28/28, npm test 183/183 y R4 en 45–113 ms. La HU-06 parte solo cuando el Tech Lead emita su encargo.
 
 **Actualización (23-nov, tarde):** la **HU-06** (Sprint 3) parte hoy, porque la HU-05 está cerrada técnicamente (D23). NUAM-26 pasa a *En progreso*. Encargo: `HU-06_ingreso_montos.md`.
+
+**Actualización (23-nov, noche):** el Tech Lead auditó la HU-06 y repitió las pruebas: lint, tipos, `npm test` 207/207 y build. El programador informó `db:test` 148/148 y `test:api` 34/34. M1 a M3 están en verde, y en la nube quedaron verificadas las funciones y la calificación 70876. **NUAM-50 (T1) y NUAM-52 (T3) pasan a *Hecho*.** La **NUAM-51 (T2, formulario)** sigue abierta por dos correcciones antes del cierre (adenda de D23, noche): Z-7, la parada de tabulación de `<Ayuda>` en los montos, y H-5, el ancho de la tabla de factores. También falta la prueba M4, entrando por el botón. Cuando estén listas, la HU-06 pasa a *En revisión* y se pide el OK para el `git push`.

@@ -429,6 +429,20 @@ Verificado además:
 - Los largos coinciden con la tabla (descripción 200, instrumento 20, nombre del instrumento 120).
 - Un rechazo posterior al registro de un instrumento nuevo deshace todo, porque la RPC es una sola transacción. Los números consumidos de `seq_evento_no_inscrito` dejan huecos, pero no se repiten (RF-04 se cumple).
 
+**Adenda del 23-nov (noche): contradicciones Z-1 a Z-7 de la auditoría HU-06.** El Tech Lead revisó los commits `882beec` a `70f7d3f`. Repitió lint, tipos, `npm test` (207/207) y el build, y verificó en la nube las tres funciones (`SECURITY INVOKER`, `search_path=public`, `anon` sin `EXECUTE`), la calificación `70876` (Manual, Corredora X, secuencia 100000897, 30 factores con F8 0,52277431, F9 0,17400052 y F11 0,30322517) y 0 sesiones abiertas.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Se acepta.** El instrumento con inyección se rechaza (`CABECERA_INCOMPLETA:instrumento`) y la inyección se sigue probando en la descripción, que se guarda tal cual. D20 G-2 queda cubierta. | D23 M-3 es más estricta que D20 G-2: rechazar es más seguro que guardar. Lo que G-2 exige es que no se arme SQL con el texto, y eso se sigue probando. |
+| Z-2 | Informativa. Prefijo `HU06-` en `pruebas_nube.sql`. | Evita choques de nombres con las pruebas I1 a I3 de inyección. |
+| Z-3 | **Se acepta** `CABECERA_INCOMPLETA:<campo>` también para un campo **inválido**. El código significa «el campo `<campo>` de la cabecera falta o no es válido». No se crea `CABECERA_INVALIDA`. | El usuario ve el mensaje del campo, no el código. Renombrarlo exigiría otra migración sin ningún cambio para el usuario. |
+| Z-4 | **Se acepta** que `validar_montos` reciba números JSON además de texto. La app siempre manda texto (M-6). | `jsonb` guarda los números como `numeric` exacto y luego se aplica la misma expresión regular de 10 enteros y 8 decimales. La pérdida de precisión de M-6 está en JavaScript, no en la base. |
+| Z-5 | **Se acepta.** Grabar se vuelve a habilitar si el formulario vuelve exactamente a los valores calculados. | M-5 busca que nunca se grabe un cálculo que no corresponda al formulario. La firma del formulario lo asegura, que era la intención de la regla. |
+| Z-6 | Informativa. Sin librerías: componentes nativos. | Igual que la HU-05. |
+| Z-7 | **Se corrige antes del cierre.** En la sección de montos, `<Ayuda>` deja de ser una parada de tabulación (`tabIndex=-1` o una prop equivalente): el nombre oficial sigue al pasar el mouse o tocar, y el `input` lo anuncia con `aria-describedby` (nombre de la columna y, si hay, el error). La tabla de factores mantiene `<Ayuda>` enfocable. | 30 paradas extra duplican el recorrido con teclado de un formulario que se llena con teclado. Con `aria-describedby`, el lector de pantalla anuncia el nombre al entrar al campo, así que no se pierde información. |
+
+**Otro hallazgo del Tech Lead (H-5, se corrige antes del cierre):** en la captura M1 la tabla «Factores calculados» no ocupa todo el ancho de su tarjeta y deja una franja vacía a la derecha del encabezado. **Corrección:** la tabla ocupa el 100 % del ancho, o bien el sobrante queda dentro del contenedor con desplazamiento. Además, como M1 a M3 abrieron el formulario por la URL, se agrega **M4**: María entra por el botón «Ingresar calificación» de la grilla, repite los montos del HDU con otro instrumento y pulsa **Calcular**, sin Grabar. Se toman dos capturas: la tabla corregida y el recorrido con Tab por la sección de montos.
+
 **Fuera de alcance (no es deuda; son otras HU):** el ingreso directo de factores (HU-07), modificar y eliminar (HU-08), copiar (HU-10) y la publicación oficial (HU-14).
 
 ## Historial

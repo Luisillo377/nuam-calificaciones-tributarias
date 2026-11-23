@@ -16,6 +16,11 @@ import { siguienteAyuda, type EventoAyuda } from './ayudaEstado'
  *
  * `soloSiRecortado`: para textos con `line-clamp`. Si el texto cabe entero no
  * hay nada que explicar: no se vuelve foco del teclado ni muestra ayuda.
+ *
+ * `enfocable={false}` (Z-7, HU-06): el disparador deja de ser una parada de
+ * tabulación (`tabIndex=-1`); la ayuda sigue con el puntero y con un toque. Se
+ * usa cuando el campo vecino ya anuncia el texto: ese campo apunta al globo con
+ * `aria-describedby`, usando el id que se pasa en `idTexto`.
  */
 
 const MARGEN = 8
@@ -25,13 +30,18 @@ export function Ayuda({
   children,
   className,
   soloSiRecortado = false,
+  enfocable = true,
+  idTexto,
 }: {
   texto: string
   children: ReactNode
   className?: string
   soloSiRecortado?: boolean
+  enfocable?: boolean
+  idTexto?: string
 }) {
-  const id = useId()
+  const idPropio = useId()
+  const id = idTexto ?? idPropio
   const disparador = useRef<HTMLSpanElement>(null)
   const globo = useRef<HTMLSpanElement>(null)
   const [abierta, setAbierta] = useState(false)
@@ -99,7 +109,7 @@ export function Ayuda({
       <span
         ref={disparador}
         className={['ayuda', className].filter(Boolean).join(' ')}
-        tabIndex={0}
+        tabIndex={enfocable ? 0 : -1}
         aria-describedby={id}
         onPointerEnter={(e: PointerEvent) => enviar({ tipo: 'entrar', puntero: e.pointerType })}
         onPointerLeave={(e: PointerEvent) => enviar({ tipo: 'salir', puntero: e.pointerType })}

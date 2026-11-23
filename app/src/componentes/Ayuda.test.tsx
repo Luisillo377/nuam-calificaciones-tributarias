@@ -92,3 +92,28 @@ describe('Z-9 · <Ayuda> en el HTML', () => {
     expect(html).not.toContain('title=')
   })
 })
+
+describe('Z-7 (HU-06) · <Ayuda enfocable={false}>', () => {
+  const html = renderToString(
+    <Ayuda texto="Sin derecho a crédito" enfocable={false} idTexto="monto-11-nombre">
+      11
+    </Ayuda>,
+  )
+
+  it('deja de ser una parada de tabulación (tabindex=-1), pero sigue apuntando a su globo', () => {
+    expect(html).toContain('tabindex="-1"')
+    expect(html).not.toContain('tabindex="0"')
+    expect(html).toContain('aria-describedby="monto-11-nombre"')
+  })
+
+  it('el globo usa el id que se le pasa, para que el campo vecino lo anuncie', () => {
+    expect(html).toContain('role="tooltip" id="monto-11-nombre"')
+    expect(html).toContain('Sin derecho a crédito')
+  })
+
+  it('por defecto no cambia: sin la prop sigue enfocable y con su propio id', () => {
+    const porDefecto = renderToString(<Ayuda texto="Sin derecho a crédito">F11</Ayuda>)
+    expect(porDefecto).toContain('tabindex="0"')
+    expect(porDefecto).not.toContain('monto-11-nombre')
+  })
+})

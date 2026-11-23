@@ -1226,8 +1226,14 @@ body > #root > .cargando {
   color: #9a4b00;
 }
 
+/* H-5 (adenda de D23): ocupa todo el ancho de su tarjeta, sin franja vacía a la derecha.
+   Las columnas de números se reparten el espacio; la de la columna queda angosta. */
 .tabla-factores {
-  max-width: 34rem;
+  width: 100%;
+}
+
+.tabla-factores th:first-child {
+  width: 30%;
 }
 
 .tabla-factores .num {

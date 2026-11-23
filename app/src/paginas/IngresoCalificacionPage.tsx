@@ -19,6 +19,7 @@ import {
 import { FUENTE_INGRESO, type FuenteIngreso } from '../calificaciones/fuenteIngreso'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
+import { CampoMonto } from '../calificaciones/CampoMonto'
 import { Cargando } from '../componentes/Cargando'
 import { celdaFactor, formatearMonto } from '../lib/formato'
 
@@ -319,35 +320,20 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
                 {g.columnas.map((n) => {
                   const err = (tocados[`m${n}`] || intentoEnviar ? erroresMontos[n] : undefined) ?? (errorBase?.destino.tipo === 'monto' && errorBase.destino.columna === n ? errorBase.mensaje : undefined)
                   return (
-                    <div className="campo" key={n}>
-                      <label htmlFor={`${id}-m${n}`} className="etiqueta-monto">
-                        Columna{' '}
-                        <Ayuda texto={catalogos.columnas[n] ?? `Columna ${n} de la DJ 1949`}>
-                          <span className="tabular">{n}</span>
-                        </Ayuda>
-                      </label>
-                      <input
-                        id={`${id}-m${n}`}
-                        className="num tabular"
-                        inputMode="decimal"
-                        placeholder="0"
-                        autoComplete="off"
-                        value={montos[n] ?? ''}
-                        aria-invalid={err ? true : undefined}
-                        aria-describedby={err ? `${id}-m${n}-error` : undefined}
-                        onBlur={() => setTocados((t) => ({ ...t, [`m${n}`]: true }))}
-                        onChange={(e) => {
-                          setMontos((m) => ({ ...m, [n]: e.target.value }))
-                          setErrorGrabar(null)
-                          if (calculo.tipo === 'error') setCalculo({ tipo: 'nada' })
-                        }}
-                      />
-                      {err && (
-                        <p className="campo-error" id={`${id}-m${n}-error`}>
-                          {err}
-                        </p>
-                      )}
-                    </div>
+                    <CampoMonto
+                      key={n}
+                      idBase={id}
+                      columna={n}
+                      nombre={catalogos.columnas[n] ?? `Columna ${n} de la DJ 1949`}
+                      valor={montos[n] ?? ''}
+                      error={err}
+                      onSalir={() => setTocados((t) => ({ ...t, [`m${n}`]: true }))}
+                      onCambio={(v) => {
+                        setMontos((m) => ({ ...m, [n]: v }))
+                        setErrorGrabar(null)
+                        if (calculo.tipo === 'error') setCalculo({ tipo: 'nada' })
+                      }}
+                    />
                   )
                 })}
               </div>

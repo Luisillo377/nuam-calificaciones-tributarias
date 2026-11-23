@@ -393,6 +393,33 @@ CSP queda **planificada en T20** (la define el servidor de despliegue de Docker)
 
 **Partición de `realtime.messages`:** se acepta que G4 avise en claro si falta la partición del día. Realtime la crea mientras está activo; está documentado en el README.
 
+### D23: diseño del ingreso por montos · Decidida por el Tech Lead (23-nov-2026; RF-04, RF-05, RNF-02, RNF-09, HU-06)
+
+**Contexto.** La HU-05 está cerrada técnicamente (D22) y la HU-06 es la siguiente de la ruta crítica del Sprint 3 (T11 → T13). Sigue la regla de una HU a la vez. Escenarios del informe diagnóstico:
+1. Cálculo correcto con el ejemplo del HDU: F8 0,52277431, F9 0,17400052 y F11 0,30322517.
+2. Montos 8 a 19 en cero: se informa y no se habilita Grabar.
+3. Instrumento no inscrito: secuencia mayor a 10.000 que no se repite (RF-04).
+
+**Verificado en la base (23-nov).**
+- `calcular_factores(jsonb)` e `ingresar_por_montos(jsonb, jsonb)` ya existen. Son `SECURITY INVOKER`, con `search_path=public`, ejecutables por `authenticated` y no por `anon`.
+- `seq_evento_no_inscrito` parte en 100.000.809.
+- La RLS `calif_insert` exige analista de su corredora o administrador con aal2, y `instr_insert` deja al analista crear instrumentos no inscritos.
+- `ingresar_por_montos` no valida su entrada. Un campo vacío o mal escrito termina en errores técnicos de PostgreSQL (`22P02`, `23502`, `23505`).
+- Si el instrumento ya existe pero no está inscrito, la función usa la secuencia que manda el cliente en vez de asignarla.
+- La función no exige que el mercado tenga `calculo_automatico`, ni que quien llama sea analista.
+
+| # | Tema | Decisión |
+|---|---|---|
+| M-1 | Quién | Solo el **analista**, para su corredora. La función exige `es_analista()` y, si no, responde `42501`. La corredora sale del usuario de la sesión, nunca de la cabecera. La versión oficial la publica el administrador en HU-14. |
+| M-2 | Cálculo | Siempre en la base (RNF-02, RNF-09). **Calcular** llama a `calcular_factores` por RPC y muestra los 30 factores. **Grabar** llama a `ingresar_por_montos`, que vuelve a calcular dentro de la misma transacción. JavaScript no calcula factores, ni siquiera como vista previa. |
+| M-3 | Validación en la base | Una migración endurece las dos funciones con `CREATE OR REPLACE`, la misma firma y sin cambiar `SECURITY INVOKER`. Ambas usan una función auxiliar `validar_montos(jsonb)`. Cada rechazo lleva un código propio con prefijo (`CABECERA_INCOMPLETA:<campo>`, `MERCADO_SIN_CALCULO`, `MONTO_INVALIDO:<columna>`, `INSTRUMENTO_OTRO_MERCADO`, `CALIFICACION_DUPLICADA`), y el módulo de datos lo traduce a un mensaje humano. Reglas: <br>• Cabecera obligatoria: mercado, ejercicio (de 2000 al año actual), instrumento (`^[A-Z0-9]{1,20}$`, en mayúsculas), fecha de pago `DD-MM-YYYY` válida y descripción (largo de la tabla). <br>• ISFUT es opcional y por defecto `false`. El factor de actualización es opcional, ≥ 0 y con 8 decimales como máximo. <br>• El mercado debe existir y tener `calculo_automatico = true`. <br>• Los montos van solo en las claves 8 a 37, como texto decimal ≥ 0, con 8 decimales como máximo y dentro de `NUMERIC(18,8)`. Una clave ausente vale 0. |
+| M-4 | Secuencia (RF-04) | Si el instrumento **no está inscrito**, sea nuevo o registrado antes por un analista, la secuencia **siempre** la asigna `seq_evento_no_inscrito` (mayor a 10.000 y sin repetirse) y se ignora la que mande el cliente. Si está inscrito, la secuencia la ingresa el analista (entero > 0). Un instrumento existente de otro mercado se rechaza. Una llave de negocio repetida responde `CALIFICACION_DUPLICADA` en vez del `23505`. |
+| M-5 | Pantalla | Ruta `/calificaciones/nueva`, solo para el analista (`SoloRoles ['analista']`). La grilla de la HU-05 muestra el botón **«Ingresar calificación»** solo al analista. Formulario: cabecera, los montos de las columnas 8 a 37 con su nombre oficial (`<Ayuda>` de la HU-05), **Calcular** y la tabla de factores. **Grabar** se habilita solo después de un Calcular exitoso, y cualquier cambio en la cabecera o en los montos lo vuelve a deshabilitar. Si es un instrumento no inscrito, el campo secuencia dice «Se asigna al grabar» y no se edita. Al grabar, vuelve a la grilla con el aviso «Calificación grabada · secuencia N», y Realtime la actualiza. Prototipo: pantallas 08 a 10 y 12, y Figura 11. Sin pestaña de factores (HU-07). |
+| M-6 | Números | Los montos se escriben en formato chileno (`192.770.580` o `1.234,5`) y se convierten a **texto decimal exacto** (`"192770580"`) **sin pasar por `Number`**, para no perder precisión (RNF-02). Los factores se muestran con `lib/formato.ts` (8 decimales con coma). |
+| M-7 | Catálogo | Un instrumento no inscrito creado por un analista queda en `instrumentos` con `inscrito = false` y visible para todos, como dice RF-04. La inscripción oficial es tarea del administrador y queda fuera de esta HU. |
+
+**Fuera de alcance (no es deuda; son otras HU):** el ingreso directo de factores (HU-07), modificar y eliminar (HU-08), copiar (HU-10) y la publicación oficial (HU-14).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

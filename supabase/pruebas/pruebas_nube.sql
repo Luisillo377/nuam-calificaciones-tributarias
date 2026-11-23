@@ -42,7 +42,16 @@ EXCEPTION WHEN OTHERS THEN
   GET STACKED DIAGNOSTICS v_e = RETURNED_SQLSTATE, v_h = PG_EXCEPTION_HINT;
   RETURN v_e || '|' || coalesce(v_h, '');
 END $$;
-GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]), public.t_error(text) TO authenticated, anon;
+-- Ejecuta una sentencia y devuelve «SQLSTATE|CODIGO[:campo]» del mensaje (HU-06, D23 M-3), o «sin_error»
+CREATE FUNCTION public.t_codigo(p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN 'sin_error';
+EXCEPTION WHEN OTHERS THEN
+  RETURN SQLSTATE || '|' || coalesce(substring(SQLERRM from '^[A-Z_]+(?::[a-z_0-9]+)?'), SQLERRM);
+END $$;
+GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]), public.t_error(text), public.t_codigo(text) TO authenticated, anon;
 
 DO $prueba$
 DECLARE
@@ -71,6 +80,10 @@ DECLARE
   v_md5 text;
   ROSA   CONSTANT text := 'a1111111-0000-4000-8000-000000000006';
   NUEVO  CONSTANT text := 'a1111111-0000-4000-8000-000000000007';
+  v_id2  bigint;      -- HU-06
+  v_sec1 integer;
+  v_sec2 integer;
+  f8_b   bigint;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -208,6 +221,148 @@ BEGIN
     format($q$INSERT INTO storage.objects (bucket_id, name, owner) VALUES ('cargas-csv','%s/script.exe',auth.uid())$q$, cx)]);
   r := r || t_debe_fallar('S1 María llama una función interna por RPC', ARRAY[$q$SELECT fn_foto_calificacion(1)$q$]);
   RESET ROLE;
+
+  -- =================================================================
+  -- HU-06 · Ingreso por montos (D23) · HU06-I1 a HU06-I5
+  -- (prefijo HU06- para no confundirlas con I1 a I3 de inyección SQL, D20 G-2)
+  -- =================================================================
+  -- ---------- HU06-I1 · Escenario 1: el ejemplo del HDU como María --------
+  SELECT count(*) INTO v_n2 FROM bitacora WHERE accion = 'INSERT';
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id := ingresar_por_montos(
+    '{"ejercicio":"2025","mercado":"AC","instrumento":"tnoins1","fecha_pago":"02-01-2025","descripcion":"PRUEBA HU06 I1",
+      "isfut":false,"factor_actualizacion":"0","corredor_id":999}',
+    '{"8":"192770580","9":"64161878","10":"0","11":"111812860","25":"71298705","30":"15837333"}');
+  RESET ROLE;
+  SELECT count(*), max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 9),
+         max(factor) FILTER (WHERE columna = 10), max(factor) FILTER (WHERE columna = 11)
+    INTO n, f8, f9, f10, f11
+    FROM factores WHERE calificacion_id = v_id;
+  SELECT count(*) INTO v_num FROM calificaciones
+   WHERE id = v_id AND origen = 'MANUAL' AND corredor_id = cx AND creado_por = MARIA::uuid AND instrumento = 'TNOINS1';
+  SELECT count(*) INTO f8_b FROM bitacora WHERE accion = 'INSERT' AND calificacion_id = v_id;
+  r := r || CASE WHEN n = 30 AND f8 = 0.52277431 AND f9 = 0.17400052 AND f10 = 0 AND f11 = 0.30322517 AND v_num = 1 AND f8_b = 1
+                 THEN 'OK    HU06-I1 María ingresa el ejemplo del HDU: 30 factores, F8 0,52277431, F9 0,17400052, F11 0,30322517; Manual, Corredora X, creado por María y 1 INSERT en la bitácora'
+                 ELSE format('FALLA HU06-I1 factores %s · F8 %s F9 %s F10 %s F11 %s · fila %s · bitácora %s', n, f8, f9, f10, f11, v_num, f8_b) END;
+
+  -- ---------- HU06-I2 · Escenario 2: montos 8 a 19 en cero ---------------
+  SELECT count(*) INTO v_n2 FROM calificaciones;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt  := t_codigo($q$SELECT * FROM calcular_factores('{"8":"0","19":"0","25":"1000"}')$q$);
+  v_txt2 := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TCERO6","fecha_pago":"02-01-2025","descripcion":"CERO"}',
+                                                  '{"8":"0","11":"0","25":"1000"}')$q$);
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN v_txt = '22012|MONTOS_EN_CERO' AND v_txt2 = '22012|MONTOS_EN_CERO' AND n = v_n2
+                      AND NOT EXISTS (SELECT 1 FROM instrumentos WHERE nemo = 'TCERO6')
+                 THEN 'OK    HU06-I2 montos 8 a 19 en cero: MONTOS_EN_CERO en calcular_factores y en ingresar_por_montos, sin filas nuevas'
+                 ELSE format('FALLA HU06-I2 calcular %s · ingresar %s · filas %s→%s', v_txt, v_txt2, v_n2, n) END;
+
+  -- ---------- HU06-I3 · Escenario 3 (RF-04): secuencia > 10.000 y distinta ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id2 := ingresar_por_montos(   -- instrumento nuevo
+    '{"ejercicio":"2025","mercado":"AC","instrumento":"TNUEVO6","fecha_pago":"03-01-2025","descripcion":"PRUEBA HU06 I3 A","secuencia_evento":"5"}',
+    '{"8":"1"}');
+  v_ajuste := ingresar_por_montos(   -- instrumento ya registrado como no inscrito (TNOINS1, de HU06-I1)
+    '{"ejercicio":"2025","mercado":"AC","instrumento":"TNOINS1","fecha_pago":"04-01-2025","descripcion":"PRUEBA HU06 I3 B","secuencia_evento":"7"}',
+    '{"8":"1"}');
+  RESET ROLE;
+  SELECT secuencia_evento INTO v_sec1 FROM calificaciones WHERE id = v_id2;
+  SELECT secuencia_evento INTO v_sec2 FROM calificaciones WHERE id = v_ajuste;
+  r := r || CASE WHEN v_sec1 > 10000 AND v_sec2 > 10000 AND v_sec1 <> v_sec2 AND v_sec1 NOT IN (5, 7) AND v_sec2 NOT IN (5, 7)
+                      AND EXISTS (SELECT 1 FROM instrumentos WHERE nemo = 'TNUEVO6' AND NOT inscrito)
+                 THEN format('OK    HU06-I3 no inscritos (nuevo y ya registrado): secuencias %s y %s, > 10.000, distintas; se ignoran las del cliente (5 y 7)', v_sec1, v_sec2)
+                 ELSE format('FALLA HU06-I3 secuencias %s y %s', v_sec1, v_sec2) END;
+
+  -- ---------- HU06-I4 · Quién ingresa; la corredora no se falsea ---------
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TJORGE","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}')$q$);
+  RESET ROLE;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TPAULA","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}')$q$);
+  RESET ROLE;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id2 := ingresar_por_montos(
+    jsonb_build_object('ejercicio', '2025', 'mercado', 'AC', 'instrumento', 'TFALSO6', 'fecha_pago', '05-01-2025',
+                       'descripcion', 'PRUEBA HU06 I4', 'corredor_id', cy, 'creado_por', JORGE, 'origen', 'SISTEMA'),
+    '{"8":"1"}');
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones WHERE id = v_id2 AND corredor_id = cx AND creado_por = MARIA::uuid AND origen = 'MANUAL';
+  r := r || CASE WHEN v_txt LIKE '42501|SOLO_ANALISTA' AND v_txt2 LIKE '42501|SOLO_ANALISTA'
+                 THEN 'OK    HU06-I4 Jorge (auditor) y Paula (administradora, aal2) reciben 42501 al ingresar'
+                 ELSE format('FALLA HU06-I4 Jorge %s · Paula %s', v_txt, v_txt2) END;
+  r := r || CASE WHEN n = 1
+                 THEN 'OK    HU06-I4 la cabecera con corredor_id de Y, creado_por de Jorge y origen SISTEMA queda como Corredora X, María y Manual'
+                 ELSE 'FALLA HU06-I4 la cabecera falseó la corredora, el autor o el origen' END;
+
+  -- ---------- HU06-I5 · Cada entrada inválida con su código (D23 M-3) -----
+  INSERT INTO mercados (codigo, nombre, declaracion, calculo_automatico) VALUES ('ZZ', 'PRUEBA sin cálculo', 'DJ1949', false);
+  INSERT INTO instrumentos (nemo, mercado, nombre, inscrito) VALUES ('TOTROMERC', 'ZZ', 'PRUEBA otro mercado', true);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt := '';
+  FOR v_b IN
+    SELECT * FROM (VALUES
+      ('{"ejercicio":"2025","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:mercado'),
+      ('{"mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:ejercicio'),
+      ('{"ejercicio":"1999","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:ejercicio'),
+      ('{"ejercicio":"2100","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:ejercicio'),
+      ('{"ejercicio":"dos mil","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:ejercicio'),
+      ('{"ejercicio":"2025","mercado":"AC","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:instrumento'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"AB-C","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:instrumento'),
+      ($i${"ejercicio":"2025","mercado":"AC","instrumento":"X'; DROP TABLE F;--","fecha_pago":"02-01-2025","descripcion":"X"}$i$, '{"8":"1"}', '22023|CABECERA_INCOMPLETA:instrumento'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:fecha_pago'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"31-02-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:fecha_pago'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"2025-01-02","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:fecha_pago'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:descripcion'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X","isfut":"si"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:isfut'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X","factor_actualizacion":"-1"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:factor_actualizacion'),
+      ('{"ejercicio":"2025","mercado":"ZZ","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|MERCADO_SIN_CALCULO'),
+      ('{"ejercicio":"2025","mercado":"QQ","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|MERCADO_SIN_CALCULO'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"TOTROMERC","fecha_pago":"02-01-2025","descripcion":"X","secuencia_evento":"1"}', '{"8":"1"}', '22023|INSTRUMENTO_OTRO_MERCADO'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"TADP","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}', '22023|CABECERA_INCOMPLETA:secuencia_evento'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"7":"1","8":"1"}', '22023|MONTO_INVALIDO:7'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1","38":"1"}', '22023|MONTO_INVALIDO:38'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1","x":"1"}', '22023|MONTO_INVALIDO:x'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"0.123456789"}', '22023|MONTO_INVALIDO:8'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"12345678901"}', '22023|MONTO_INVALIDO:8'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1,5"}', '22023|MONTO_INVALIDO:8'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"-5"}', '22003|MONTO_NEGATIVO'),
+      ('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"100","25":"500"}', '22023|FACTOR_FUERA_DE_RANGO:25')
+    ) AS t(cab, montos, esperado)
+  LOOP
+    v_txt2 := t_codigo(format('SELECT ingresar_por_montos(%L::jsonb, %L::jsonb)', v_b.cab, v_b.montos));
+    IF v_txt2 IS DISTINCT FROM v_b.esperado THEN
+      v_txt := v_txt || format(' [%s → %s]', v_b.esperado, v_txt2);
+    END IF;
+  END LOOP;
+  -- Llave duplicada con un instrumento inscrito y la secuencia del analista
+  v_txt2 := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TADP","fecha_pago":"09-09-2025","descripcion":"DUP","secuencia_evento":"777"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> 'sin_error' THEN v_txt := v_txt || format(' [primera inscrita → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TADP","fecha_pago":"09-09-2025","descripcion":"DUP","secuencia_evento":"777"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> '22023|CALIFICACION_DUPLICADA' THEN v_txt := v_txt || format(' [duplicada → %s]', v_txt2); END IF;
+  -- calcular_factores con la misma validación de montos (y FACTOR_FUERA_DE_RANGO, adenda de D23)
+  v_txt2 := t_codigo($q$SELECT * FROM calcular_factores('{"8":"1","x":"2"}')$q$);
+  IF v_txt2 <> '22023|MONTO_INVALIDO:x' THEN v_txt := v_txt || format(' [calcular x → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT * FROM calcular_factores('{"8":"100","25":"500"}')$q$);
+  IF v_txt2 <> '22023|FACTOR_FUERA_DE_RANGO:25' THEN v_txt := v_txt || format(' [calcular factor > 1 → %s]', v_txt2); END IF;
+  RESET ROLE;
+  -- SOLO_ANALISTA (adenda de D23): el auditor con una cabecera válida
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"T5A","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [auditor → %s]', v_txt2); END IF;
+  RESET ROLE;
+  SELECT count(*) INTO n FROM instrumentos WHERE nemo IN ('T5A', $i$X'; DROP TABLE F;--$i$);
+  r := r || CASE WHEN v_txt = '' AND n = 0
+                 THEN 'OK    HU06-I5 30 entradas inválidas responden su código (cabecera, mercado, instrumento, montos, factor > 1 en las dos funciones, SOLO_ANALISTA y duplicada), nunca 22P02, 23502 ni 23505, y no crean instrumentos'
+                 ELSE format('FALLA HU06-I5%s · instrumentos creados %s', v_txt, n) END;
 
   -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----
   PERFORM t_como(ANDRES);
@@ -898,7 +1053,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   BEGIN
     v_id := ingresar_por_montos(
-      jsonb_build_object('ejercicio', 2025, 'mercado', 'AC', 'instrumento', $i$X'; DROP TABLE F;--$i$, 'fecha_pago', '02-01-2025',
+      jsonb_build_object('ejercicio', 2025, 'mercado', 'AC', 'instrumento', 'TINYEC', 'fecha_pago', '02-01-2025',
                          'descripcion', $i$'; DROP TABLE bitacora; -- ' OR '1'='1 "--$i$),
       '{"8":192770580,"9":64161878,"10":0,"11":111812860,"25":71298705,"30":15837333}');
     v_txt := 'sin_error';
@@ -923,12 +1078,11 @@ BEGIN
   END;
   RESET ROLE;
   r := r || CASE WHEN v_txt = 'sin_error'
-                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_id AND instrumento = $i$X'; DROP TABLE F;--$i$
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_id AND instrumento = 'TINYEC'
                                     AND descripcion = $i$'; DROP TABLE bitacora; -- ' OR '1'='1 "--$i$)
-                      AND EXISTS (SELECT 1 FROM instrumentos WHERE nemo = $i$X'; DROP TABLE F;--$i$)
                       AND to_regclass('public.bitacora') IS NOT NULL
                       AND f9 = v_n2 + 1
-                 THEN 'OK    I1 ingresar_por_montos guarda literalmente un instrumento y una descripción con inyección SQL; las tablas siguen y solo se agregó esa fila'
+                 THEN 'OK    I1 ingresar_por_montos guarda literalmente una descripción con inyección SQL; las tablas siguen y solo se agregó esa fila'
                  ELSE format('FALLA I1 %s', v_txt) END;
   r := r || CASE WHEN n = 0 AND f8 = 1
                  THEN $i$OK    I2 el filtro «' OR '1'='1» devuelve 0 filas y la descripción maliciosa encuentra solo su propia fila$i$

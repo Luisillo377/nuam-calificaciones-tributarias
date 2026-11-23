@@ -715,6 +715,7 @@ export type Database = {
       registrar_consentimiento: { Args: never; Returns: string }
       rut_valido: { Args: { p_rut: string }; Returns: boolean }
       sesion_vigente: { Args: never; Returns: boolean }
+      validar_montos: { Args: { p_montos: Json }; Returns: undefined }
     }
     Enums: {
       origen_calif: "SISTEMA" | "MANUAL" | "ARCHIVO"

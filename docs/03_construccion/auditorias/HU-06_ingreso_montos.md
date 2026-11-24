@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-06_ingreso_montos.md` · **D23** y su **adenda** (`FACTOR_FUERA_DE_RANGO` y `SOLO_ANALISTA`) · D6, D20 G-2, G-7 y G-10, D22 |
 | Diseño de referencia | Prototipo EV2, pantallas 08 a 10 y 12 · `docs/02_diseno/prototipo/11_ingreso_factores_calculados.png` |
 | Fecha | 23-nov-2026 |
-| Estado | **Construida y aplicada en Supabase el 23-nov** (migración `20261123180000`, con el OK del usuario). Verificada en la base real (`db:test` **148/148**), contra la API real (`test:api` **34/34**) y en la app (`npm test` **207/207**). Advisors 23, sin nuevos. gitleaks sin hallazgos. **M1 a M3 en verde el 23-nov** con el inicio de sesión del usuario (§3b, 6 capturas). **Lista para revisión del Tech Lead.** |
+| Estado | **Construida y aplicada en Supabase el 23-nov** (migración `20261123180000`, con el OK del usuario). Verificada en la base real (`db:test` **148/148**), contra la API real (`test:api` **34/34**) y en la app (`npm test` **214/214**). Advisors 23, sin nuevos. gitleaks sin hallazgos. **M1 a M3 en verde el 23-nov** con el inicio de sesión del usuario (§3b, 6 capturas). Tras la adenda de D23 (`2cf1217`) se corrigieron **Z-7** y **H-5** (`71065a5`) y **M4** quedó en verde entrando por el botón de la grilla (§3c, 2 capturas). **Lista para revisión del Tech Lead.** |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -23,9 +23,11 @@
 | T2 · Datos | ✅ nuevo | `app/src/calificaciones/ingreso.ts` (`calcular`, `grabar`, `consultarInstrumento`, `cargarCatalogosIngreso`, validación de la cabecera, firma del formulario y traducción de errores) y `fuenteIngreso.ts` (lo liga al cliente de la app) |
 | T2 · Montos chilenos | ✅ nuevo | `app/src/lib/formato.ts`: `montoChilenoATexto` («192.770.580» → «192770580», «1.234,5» → «1234.5») solo con texto: sin `Number` ni `parseFloat` |
 | T2 · Pantalla | ✅ nuevo | `app/src/paginas/IngresoCalificacionPage.tsx` en `/calificaciones/nueva` con `SoloRoles ['analista']`. Cabecera con validación en vivo y mensaje junto al campo; secuencia «Se asigna al grabar» para no inscritos (consulta a `instrumentos`); montos 8 a 37 agrupados como en la Figura 11, con el nombre oficial en `<Ayuda>`; **Calcular** muestra la tabla de los 30 factores con 8 decimales; **Grabar** habilitado solo con un cálculo vigente; al grabar vuelve a la grilla con «Calificación grabada · secuencia N». Barra de acciones fija abajo, una columna en celular |
+| T2 · Z-7 (adenda de D23) | ✅ nuevo | `Ayuda.tsx`: props `enfocable` (por defecto `true`; con `false` el disparador lleva `tabIndex=-1`) e `idTexto`. `app/src/calificaciones/CampoMonto.tsx`: cada monto con `<Ayuda enfocable={false}>` y el `input` con `aria-describedby` = id del nombre oficial y, si hay, el del error. La tabla de factores mantiene `<Ayuda>` enfocable |
+| T2 · H-5 | ✅ | `index.css`: `.tabla-factores` pasa de `max-width: 34rem` a `width: 100%` (primera columna al 30 %) |
 | T2 · Grilla | ✅ | `CalificacionesPage.tsx`: botón «Ingresar calificación» solo para el analista y el aviso de la grabación (se limpia del historial) |
 | break-ui | ✅ | `app/src/dev/ingresoFixtures.ts` y la pantalla `Ingreso` en `/_dev/peores-casos`. Respuestas fijas de la base: no calcula en JavaScript |
-| Pruebas | ✅ | `pruebas_nube.sql` (HU06-I1 a HU06-I5), `app/src/api/ingreso.apitest.ts` (I6), `app/src/lib/formato.test.ts` (I7) y `app/src/calificaciones/ingreso.test.ts` (I8) |
+| Pruebas | ✅ | `pruebas_nube.sql` (HU06-I1 a HU06-I5), `app/src/api/ingreso.apitest.ts` (I6), `app/src/lib/formato.test.ts` (I7), `app/src/calificaciones/ingreso.test.ts` y `CampoMonto.test.tsx` (I8) y `app/src/componentes/Ayuda.test.tsx` (Z-7) |
 | Documentación | ✅ | README: `db:test` con 148 pruebas · `database.types.ts` regenerado (+1 línea: `validar_montos`) |
 
 ## 2. Trazabilidad
@@ -44,6 +46,8 @@
 | D20 G-2 Inyección en la descripción se guarda tal cual | Parámetros, sin SQL armado | **I6** · **I1** adaptada (Z-1) | ✅ |
 | Aislamiento de HU-02 | RLS sin cambios | **I6**: Andrés no ve la fila de María | ✅ |
 | D20 G-10 Las páginas no importan `lib/supabase` | `fuenteIngreso.ts` | Regla de oxlint (lint 0) | ✅ |
+| Adenda D23 · Z-7 Tab va de un monto al siguiente y el nombre oficial se anuncia | `<Ayuda enfocable={false}>` + `aria-describedby` en `CampoMonto` | **Ayuda.test.tsx** (3: `tabindex=-1`, `idTexto`, por defecto sigue en 0) · **I8 · CampoMonto.test.tsx** (4: `aria-describedby` sin y con error, sin `tabindex=0`, la tabla de factores sigue enfocable) · **M4.2** | ✅ · ✅ M4 |
+| Adenda D23 · H-5 La tabla de factores ocupa el ancho de su tarjeta | `.tabla-factores { width: 100% }` | Ruta de desarrollo (escritorio 706/706 px, 375 px 341/341 px, sin desplazamiento horizontal) · **M4.1** (590/590 px) | ✅ · ✅ M4 |
 
 ## 3. Calidad
 
@@ -54,10 +58,10 @@
 | Advisors | `db advisors --remote --type all --level info` | ✅ **23**, ninguno nuevo |
 | Base real | `npm run db:test` | ✅ **148/148** |
 | Tipos | `npm run db:types` | ✅ +1 línea (`validar_montos`) |
-| Pruebas de la app | `npm test` | ✅ **207/207** (183 previas + 24 nuevas: I7 6 e I8 18) |
-| Lint · tipos · build | `npm run lint` · `npm run typecheck` · `npm run build` | ✅ sin advertencias |
-| Pruebas de API | `npm run test:api` | ✅ **34/34** (28 previas + 6 de I6) · sesiones 0 antes y después |
-| gitleaks (instalado el 23-nov con el OK del usuario) | `gitleaks detect --no-banner --redact` | ✅ 96 commits, «no leaks found» |
+| Pruebas de la app | `npm test` | ✅ **214/214** (183 previas + 24 de I7 e I8 + 7 de Z-7: Ayuda 3 y CampoMonto 4) · 19 archivos |
+| Lint · tipos · build | `npm run lint` · `npm run typecheck` · `npm run build` | ✅ sin advertencias (repetidos tras Z-7 y H-5) |
+| Pruebas de API | `npm run test:api` | ✅ **34/34** (28 previas + 6 de I6) · sesiones 0 antes y después · repetidas tras Z-7 y H-5 |
+| gitleaks (instalado el 23-nov con el OK del usuario) | `gitleaks detect --no-banner --redact` · `gitleaks dir` en las capturas de M4 | ✅ 100 commits, «no leaks found» · las 2 capturas de M4 sin hallazgos |
 | break-ui | `/_dev/peores-casos?pantalla=ingreso` en escritorio y 375 px, tema oscuro | ✅ tras corregir B-1 (§4) · sin errores en consola |
 
 **Lo que dejan las pruebas en la nube (I6):** el instrumento no inscrito `TAPIHU06` queda en el catálogo (se crea en la primera ejecución y se reutiliza después). La calificación de prueba se crea y se borra, así que cada ejecución de `test:api` deja **2 registros de bitácora de María** por I6 (INSERT y DELETE), además de los 4 de G7 (HU-05): en total 6. Verificado el 23-nov: las 6 calificaciones reales quedan iguales.
@@ -79,6 +83,17 @@ El usuario inició y cerró las sesiones; el programador solo navegó y capturó
 
 **Al cerrar:** `auth.sessions` = 0 y `sesiones_actividad` = 0. gitleaks 8.30.1: «no leaks found» en cada una de las 6 capturas (`gitleaks dir`) y en el repositorio (`gitleaks detect`).
 
+## 3c. Prueba manual M4 (23-nov, noche · adenda de D23)
+
+El usuario inició y cerró la sesión de María; el programador solo navegó y capturó. Esta vez el formulario se abrió **con el botón «Ingresar calificación» de la grilla** (M1 a M3 lo habían abierto por la URL). Se pulsó **Calcular** y **no se grabó**.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| **M4.1** Grilla → **Ingresar calificación** → `/calificaciones/nueva`. Cabecera Acciones · 2025 · **PRUEBAHU06B** · 02-01-2025; montos 192.770.580 (8), 64.161.878 (9) y 111.812.860 (11); **Calcular** | F8 **0,52277431**, F9 **0,17400052**, F11 **0,30322517**, el resto en 0,00000000. «Listo para grabar». **H-5:** la tabla «Factores calculados» mide lo mismo que su contenedor (590 px de 590), sin franja vacía a la derecha | [HU-06_M4_1_maria_tabla_ancho_completo.jpg](evidencias/HU-06_M4_1_maria_tabla_ancho_completo.jpg) |
+| **M4.2** Foco en la columna 8, tecla **Tab** | El foco pasa directo al `input` de la columna 9, sin detenerse en la `<Ayuda>`. El campo anuncia por `aria-describedby` «Con crédito por IDPC acumulados hasta el 31.12.2016» | [HU-06_M4_2_maria_tab_entre_montos.jpg](evidencias/HU-06_M4_2_maria_tab_entre_montos.jpg) |
+
+**Comprobación en la base (SQL de solo lectura) al cerrar:** `auth.sessions` = 0, `sesiones_actividad` = 0, `calificaciones` = 7 con `max(id)` = 70876 (igual que antes de M4: **no se creó ninguna calificación**), PRUEBAHU06B **no** quedó en `instrumentos` (Calcular no escribe) y la bitácora sigue en 31 registros. gitleaks 8.30.1: «no leaks found» en las 2 capturas (`gitleaks dir`; los jpg no tienen texto escaneable) y en el repositorio (`gitleaks detect`, 100 commits).
+
 ## 4. Hallazgos
 
 | # | Severidad | Hallazgo | Resolución |
@@ -87,6 +102,7 @@ El usuario inició y cerró las sesiones; el programador solo navegó y capturó
 | H-2 | Media (revisión propia) | El instrumento nuevo tomaba la descripción (hasta 200) como `nombre` (`varchar(120)`): una descripción larga daba `22001`. | `left(descripcion, 120)`. |
 | H-3 | Media (revisión propia) | Un crédito (columnas 20 a 37) mayor que la suma de 8 a 19 da un factor > 1 y la tabla lo rechazaba con `23514`. | `FACTOR_FUERA_DE_RANGO:<columna>` en `calcular_factores`; **aceptado en la adenda de D23**. HU06-I5 e I8. |
 | H-4 | Baja (pruebas) | La prueba de inyección I1 (D20 G-2) mandaba un instrumento con inyección, que ahora D23 rechaza. | Ver Z-1. |
+| H-5 | Baja (Tech Lead, captura M1) | La tabla «Factores calculados» tenía `max-width: 34rem` y dejaba una franja vacía a la derecha de su tarjeta. | `width: 100%` (`71065a5`). Verificado en escritorio, a 375 px y en **M4.1**. |
 | B-1 | Baja (break-ui) | Con «1,5,5» en el factor de actualización, el mensaje hablaba del «monto». | Mensaje propio del factor de actualización. |
 | B-2 | — (break-ui, dev) | En `/_dev/peores-casos`, el selector de casos fijo tapa la barra de acciones fija. | Solo existe en la ruta de desarrollo; en la app no hay selector. |
 
@@ -94,15 +110,15 @@ Lo que break-ui no rompió: instrumento de 20 caracteres, descripción de 200, e
 
 ## 5. Contradicciones reportadas
 
-| # | Contradicción | Qué hice | Qué se necesita |
+| # | Contradicción | Qué hice | Decisión del Tech Lead (adenda de D23, `2cf1217`) |
 |---|---|---|---|
-| Z-1 | D20 G-2 pedía que la inyección en el **instrumento** se guardara tal cual; D23 M-3 exige `^[A-Z0-9]{1,20}$` y la rechaza. | La prueba I1 usa un instrumento válido y sigue guardando la descripción con inyección tal cual. El instrumento inyectado está en HU06-I5 y da `CABECERA_INCOMPLETA:instrumento` sin crear nada. | Confirmar. |
+| Z-1 | D20 G-2 pedía que la inyección en el **instrumento** se guardara tal cual; D23 M-3 exige `^[A-Z0-9]{1,20}$` y la rechaza. | La prueba I1 usa un instrumento válido y sigue guardando la descripción con inyección tal cual. El instrumento inyectado está en HU06-I5 y da `CABECERA_INCOMPLETA:instrumento` sin crear nada. | **Aceptada.** Rechazar es más seguro; G-2 se sigue probando en la descripción. |
 | Z-2 | El encargo nombra las pruebas I1 a I5, pero `pruebas_nube.sql` ya tiene I1 a I3 (inyección). | Las nuevas van como **HU06-I1** a **HU06-I5**. | Informativa. |
-| Z-3 | D23 lista `CABECERA_INCOMPLETA:<campo>` para un campo faltante; no dice qué código lleva un campo **inválido** (año 1999, fecha 31-02-2025, instrumento con guion). | Uso el mismo código con el campo; la app muestra el mensaje del campo. | Confirmar o pedir un código `CABECERA_INVALIDA`. |
-| Z-4 | D23 dice «montos como texto decimal». | `validar_montos` acepta texto o número JSON (jsonb guarda los números exactos; P1 y S1 ya mandaban números). La app siempre manda texto. | Confirmar. |
-| Z-5 | D23 M-5: «cualquier cambio vuelve a deshabilitar Grabar». | Si el usuario vuelve exactamente a los valores calculados, Grabar se habilita de nuevo, porque el cálculo coincide con el formulario. | Confirmar. |
+| Z-3 | D23 lista `CABECERA_INCOMPLETA:<campo>` para un campo faltante; no dice qué código lleva un campo **inválido** (año 1999, fecha 31-02-2025, instrumento con guion). | Uso el mismo código con el campo; la app muestra el mensaje del campo. | **Aceptada.** `CABECERA_INCOMPLETA:<campo>` significa «falta o no es válido»; no se crea `CABECERA_INVALIDA`. |
+| Z-4 | D23 dice «montos como texto decimal». | `validar_montos` acepta texto o número JSON (jsonb guarda los números exactos; P1 y S1 ya mandaban números). La app siempre manda texto. | **Aceptada.** La pérdida de precisión está en JavaScript, no en `jsonb`. |
+| Z-5 | D23 M-5: «cualquier cambio vuelve a deshabilitar Grabar». | Si el usuario vuelve exactamente a los valores calculados, Grabar se habilita de nuevo, porque el cálculo coincide con el formulario. | **Aceptada.** La firma del formulario cumple la intención de M-5. |
 | Z-6 | La skill `pick-ui-library` no existe en el entorno (igual que en HU-05). | Componentes nativos (`<select>`, `<input>`, `<fieldset>`, `<table>`), sin dependencias. | Informativa. |
-| Z-7 | Cada monto lleva su nombre oficial en `<Ayuda>`, que se enfoca con el teclado: 30 paradas de tabulación extra en la sección de montos. | Lo dejé así porque el encargo pide `<Ayuda>` en cada columna. | Decidir si basta con el nombre en la tabla de factores. |
+| Z-7 | Cada monto lleva su nombre oficial en `<Ayuda>`, que se enfoca con el teclado: 30 paradas de tabulación extra en la sección de montos. | Lo dejé así porque el encargo pide `<Ayuda>` en cada columna. | **Se corrige antes del cierre.** Hecho en `71065a5`: `<Ayuda enfocable={false}>` en los montos y `aria-describedby` en el `input`; la tabla de factores sigue enfocable. Pruebas en `Ayuda.test.tsx` y `CampoMonto.test.tsx` (I8); verificado en **M4.2**. |
 
 ### 5.1 Desviaciones del prototipo
 
@@ -118,7 +134,7 @@ Lo que break-ui no rompió: instrumento de 20 caracteres, descripción de 200, e
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
 | P-1 | ~~M1 a M3 con el inicio de sesión del usuario.~~ **Cerrado el 23-nov** (§3b). | Usuario + programador | — |
-| P-2 | Decidir Z-1, Z-3, Z-4, Z-5 y Z-7. | Tech Lead | No |
+| P-2 | ~~Decidir Z-1, Z-3, Z-4, Z-5 y Z-7.~~ **Cerrado** (adenda de D23, `2cf1217`); Z-7 y H-5 corregidos en `71065a5` y M4 en verde (§3c). | Tech Lead | — |
 | P-3 | Revisión de pares de la E2 (D15). | Equipo | Al cierre de E2 |
 | P-4 | `git push`, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
 
@@ -126,8 +142,9 @@ Lo que break-ui no rompió: instrumento de 20 caracteres, descripción de 200, e
 
 | Criterio | Estado |
 |---|---|
-| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3, §3b) |
-| I1 a I8 y M1 a M3 en verde, sin regresiones | ✅ HU06-I1 a I5, I6, I7, I8 · ✅ M1 a M3 · db:test 148/148, test 207/207, test:api 34/34 |
+| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3, §3b; M4 por el botón, §3c) |
+| I1 a I8 y M1 a M4 en verde, sin regresiones | ✅ HU06-I1 a I5, I6, I7, I8 · ✅ M1 a M4 · db:test 148/148, test 214/214, test:api 34/34 |
+| Correcciones de la adenda de D23 (Z-7 y H-5) | ✅ `71065a5` |
 | El cálculo solo en la base; ningún monto pasa por `Number` | ✅ |
 | La matriz RLS no cambia y la corredora no se puede falsear | ✅ (HU06-I4) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |

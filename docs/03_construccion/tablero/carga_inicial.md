@@ -51,7 +51,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-03 Registrar los cambios en una bitácora | E1 | Must | 5 | T08 | S2 | Matías Soto | 25 nov | En progreso → En revisión tras B7 | `48780c4`, `f941721` · auditoría HU-03 |
 | HU-04 Administrar las cuentas de usuario | E1 | Should | 3 | T09 | S2 | Luis Muñoz | 25–26 nov | Por hacer | — |
 | HU-05 Consultar calificaciones con filtros | E2 | Must | 5 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio adelantado al 22-nov, D22) | En revisión | cerrada técnicamente el 23-nov · auditoría HU-05 · D22 Z-1 a Z-10 |
-| HU-06 Ingresar por montos y calcular factores | E2 | Must | 8 | T11 + T13 | S3 | M. Soto / L. Muñoz | 30 nov–4 dic (inicio el 23-nov, D23) | En progreso | encargo `HU-06_ingreso_montos.md` |
+| HU-06 Ingresar por montos y calcular factores | E2 | Must | 8 | T11 + T13 | S3 | M. Soto / L. Muñoz | 30 nov–4 dic (inicio el 23-nov, D23) | En revisión (cerrada técnicamente 23-nov) | encargo `HU-06_ingreso_montos.md` |
 | HU-07 Ingresar o corregir factores con validación | E2 | Must | 5 | T14 | S3 | Matías Cerda | 2–4 dic | Por hacer | — |
 | HU-08 Modificar y eliminar una calificación | E2 | Must | 5 | T15 | S3 | Luis Muñoz | 7–8 dic | Por hacer | — |
 | HU-09 Ver el origen de cada calificación | E2 | Should | 2 | T12 | S3 | Luis Muñoz | 30 nov–2 dic | Por hacer | — |
@@ -95,7 +95,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-23 | HU-03 | S2 | En progreso (NUAM-43, 44 Hecho; NUAM-45 T3 En progreso por B7) |
 | NUAM-24 | HU-04 | S2 | Por hacer (NUAM-46, 47) |
 | NUAM-25 | HU-05 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-48, 49 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-26 | HU-06 | S3 | En progreso desde el 23-nov (D23). NUAM-50 y NUAM-52 en Hecho; NUAM-51 abierta por Z-7 y H-5 |
+| NUAM-26 | HU-06 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-50, 51, 52 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-27..35 | HU-07 a HU-15 | S3 | Por hacer (subtareas NUAM-53..67) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
@@ -128,3 +128,5 @@ E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hec
 **Actualización (23-nov, tarde):** la **HU-06** (Sprint 3) parte hoy, porque la HU-05 está cerrada técnicamente (D23). NUAM-26 pasa a *En progreso*. Encargo: `HU-06_ingreso_montos.md`.
 
 **Actualización (23-nov, noche):** el Tech Lead auditó la HU-06 y repitió las pruebas: lint, tipos, `npm test` 207/207 y build. El programador informó `db:test` 148/148 y `test:api` 34/34. M1 a M3 están en verde, y en la nube quedaron verificadas las funciones y la calificación 70876. **NUAM-50 (T1) y NUAM-52 (T3) pasan a *Hecho*.** La **NUAM-51 (T2, formulario)** sigue abierta por dos correcciones antes del cierre (adenda de D23, noche): Z-7, la parada de tabulación de `<Ayuda>` en los montos, y H-5, el ancho de la tabla de factores. También falta la prueba M4, entrando por el botón. Cuando estén listas, la HU-06 pasa a *En revisión* y se pide el OK para el `git push`.
+
+**Actualización (23-nov, cierre):** la **HU-06 queda cerrada técnicamente** y pasa a *En revisión*, como la HU-05. Z-7 y H-5 se corrigieron en `71065a5`, y M4 está en verde: se entra por el botón, se calcula sin grabar y no queda nada en la base (`85176f9`). El Tech Lead repitió lint, tipos, `npm test` 214/214 y el build, y verificó en la nube 7 calificaciones, 31 registros de bitácora y 0 sesiones. El programador informó `test:api` 34/34. NUAM-50, 51 y 52 pasan a *Hecho*. La HU-07 parte solo cuando el Tech Lead emita su encargo.

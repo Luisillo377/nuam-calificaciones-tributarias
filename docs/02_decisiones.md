@@ -445,6 +445,37 @@ Verificado además:
 
 **Fuera de alcance (no es deuda; son otras HU):** el ingreso directo de factores (HU-07), modificar y eliminar (HU-08), copiar (HU-10) y la publicación oficial (HU-14).
 
+### D24: diseño del ingreso directo de factores · Decidida por el Tech Lead (25-nov-2026; RF-06, D1, RNF-02, HU-07)
+
+**Contexto.** La HU-06 está cerrada técnicamente y subida (`e079cf7`, CI en verde). La HU-07 es la siguiente del Sprint 3 (T14). Sigue la regla de una HU a la vez. Del informe diagnóstico:
+- *«Como analista tributario, quiero editar los factores calculados o ingresarlos directamente, para reflejar una calificación que ya tengo validada.»*
+- Escenarios:
+  1. Factores 8 al 16 que suman 1,00000000: se graban con origen «Manual».
+  2. Factores 8 al 16 que suman 1,05000000: se muestra un error y no se puede grabar.
+  3. Un factor con nueve decimales se redondea a ocho al salir del campo.
+- RF-06: *«validando que la suma de los factores 8 al 16 no supere uno»*.
+- Tareas del informe:
+  - T1: validación de la suma en la base (NUAM-53);
+  - T2: pestaña de factores con redondeo a ocho decimales (NUAM-54).
+
+**Verificado en la base (25-nov).**
+- La suma ya se valida en la base: el trigger diferido `ct_validar_suma_factores` (`AFTER INSERT OR UPDATE` en `factores`, columnas 8 a 16, solo las que tienen `en_suma_validacion`) responde `23514` con el mensaje `SUMA_FACTORES: …` si la suma supera 1. El rango 0 a 1 lo controla `factores_factor_check`. P3 ya prueba ambas cosas.
+- No existe una RPC para ingresar factores directamente; solo `ingresar_por_montos` (HU-06) y `ajustar_calificacion_oficial` (ajuste de una oficial).
+- En `factores`, `monto` acepta null.
+- Solo existen los esquemas de Supabase y `public`; la API expone `public` y `graphql_public`.
+
+| # | Tema | Decisión |
+|---|---|---|
+| F-1 | Alcance | La HU-07 agrega una **pestaña «Factores»** al formulario de la HU-06 (`/calificaciones/nueva`), con dos usos: (a) **ingresar** los factores 8 a 37 directamente y (b) **corregir** los factores calculados en la pestaña «Montos». Siempre crea una calificación **nueva**. Editar una calificación ya grabada es la HU-08, y la carga por archivo es la HU-11. |
+| F-2 | Una sola lógica de cabecera | La validación de la cabecera, la creación del instrumento no inscrito, la secuencia (D23 M-4) y la llave duplicada se sacan de `ingresar_por_montos` a una función compartida `privado.preparar_calificacion(p_cabecera jsonb, p_exige_calculo boolean)`. Vive en un esquema nuevo **`privado`**, que la API **no** expone, y es `SECURITY INVOKER` con `search_path=public`. Se dan `USAGE` del esquema y `EXECUTE` a `authenticated` (lo exige la cadena INVOKER) y se revoca a `PUBLIC` y `anon`. `ingresar_por_montos` la usa **sin cambiar su firma ni su comportamiento**: los códigos, mensajes y pruebas HU06-I1 a I5 deben seguir iguales. No se duplica código. |
+| F-3 | RPC nueva | `ingresar_por_factores(p_cabecera jsonb, p_factores jsonb) RETURNS bigint`, con `SECURITY INVOKER` y `search_path=public`. Se revoca a `PUBLIC` y `anon` y se da `EXECUTE` a `authenticated`. Solo el analista puede llamarla (`42501 SOLO_ANALISTA`), y la corredora sale de la sesión, igual que en D23 M-1. Graba la calificación con origen `MANUAL` y las 30 filas de `factores` con **`monto` en null**: los factores son el dato y no hay montos que los respalden. Devuelve el `id`. A diferencia de los montos, el mercado **no** necesita `calculo_automatico`, porque los factores se escriben directamente: `p_exige_calculo=false`. |
+| F-4 | Validación de factores | Una función `validar_factores(p_factores jsonb)` (IMMUTABLE, INVOKER) aplica estas reglas: <br>• Debe ser un objeto JSON con claves de la `8` a la `37`, sin ceros a la izquierda; una clave ausente vale 0. <br>• Cada valor es texto o número JSON (como D23 Z-4), entre 0 y 1, con 8 decimales como máximo (`^(0(\.[0-9]{1,8})?\|1(\.0{1,8})?)$`); si no, `FACTOR_INVALIDO:<columna>`. La base **no redondea**: el redondeo es de la pantalla (F-6), así que 9 decimales en la base son un error del cliente. <br>• Si todos son cero, `FACTORES_EN_CERO`. <br>• Si la suma de las columnas con `en_suma_validacion` (8 a 16) supera 1, `SUMA_FACTORES_EXCEDE:<suma con 8 decimales>`. Se valida **antes** de insertar, y el trigger `ct_validar_suma_factores` queda como última barrera. <br>Una suma menor que 1 se acepta, porque D1 y RF-06 solo prohíben superarla. |
+| F-5 | Pantalla | Pestañas **«Montos»** (la HU-06, sin cambios) y **«Factores»**, con roles ARIA de pestañas y uso completo con teclado. <br>• **Factores:** 30 campos F8 a F37, cada uno con su nombre oficial (`CampoMonto` generalizado o un `CampoFactor` con el mismo patrón Z-7 de D23). Una línea en vivo dice **«Suma de factores 8 a 16 = X»**, como la Figura 11; si X > 1, la línea está en error y Grabar se deshabilita (escenario 2). <br>• **Corregir:** después de un Calcular exitoso, la pestaña Montos ofrece **«Corregir factores»**, que copia los 30 factores calculados a la pestaña Factores y la abre. <br>• **Grabar** sigue a la pestaña activa: en Montos llama a `ingresar_por_montos` (D23 M-5 sin cambios) y en Factores a `ingresar_por_factores`. En Factores, Grabar se habilita cuando la cabecera es válida, todos los factores son válidos, no todos son cero y la suma no supera 1. <br>• Al entrar a Factores con montos escritos, un aviso dice que **los montos no se guardan** al grabar por factores. <br>• El selector de mercado muestra todos los mercados. Si el mercado elegido no tiene cálculo automático, la pestaña Montos lo explica y no deja calcular. <br>• Al grabar, vuelve a la grilla con «Calificación grabada · secuencia N», como en la HU-06. |
+| F-6 | Redondeo (escenario 3) | Al **salir** del campo, un factor con más de 8 decimales se redondea a 8 (`halfExpand`, como D22 Z-3 y el cast de `NUMERIC`), y el campo muestra el valor redondeado. Se hace **solo con texto**, sin `Number` ni `parseFloat` (RNF-02): una función en `lib/formato.ts` convierte un factor chileno («0,123456789») a texto decimal exacto de 8 decimales («0.12345679»). La suma de la línea en vivo también se calcula sin `Number`: el texto se escala a entero con `BigInt` (× 10⁸). |
+| F-7 | Pruebas manuales | Por la defensa de la EV2 (27-nov), las pruebas manuales que requieren el inicio de sesión del usuario van **después del 27-nov**. El programador puede avanzar con todo lo demás antes. |
+
+**Fuera de alcance (no es deuda; son otras HU):** editar una calificación grabada (HU-08), la carga de factores por CSV (HU-11, que reutilizará `validar_factores`) y la publicación oficial (HU-14).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

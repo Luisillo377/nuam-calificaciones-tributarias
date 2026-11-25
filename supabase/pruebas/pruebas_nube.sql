@@ -364,6 +364,162 @@ BEGIN
                  THEN 'OK    HU06-I5 30 entradas inválidas responden su código (cabecera, mercado, instrumento, montos, factor > 1 en las dos funciones, SOLO_ANALISTA y duplicada), nunca 22P02, 23502 ni 23505, y no crean instrumentos'
                  ELSE format('FALLA HU06-I5%s · instrumentos creados %s', v_txt, n) END;
 
+  -- =================================================================
+  -- HU-07 · Ingreso directo de factores (D24) · HU07-J1 a HU07-J5
+  -- =================================================================
+  -- ---------- HU07-J1 · Escenario 1: factores 8 a 16 que suman 1,00000000 ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id := ingresar_por_factores(
+    '{"ejercicio":"2025","mercado":"AC","instrumento":"tfact1","fecha_pago":"02-01-2025","descripcion":"PRUEBA HU07 J1","corredor_id":999}',
+    '{"8":"0.52277431","9":"0.17400052","11":"0.30322517"}');
+  RESET ROLE;
+  SELECT count(*), count(*) FILTER (WHERE monto IS NULL),
+         max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 9),
+         max(factor) FILTER (WHERE columna = 10), max(factor) FILTER (WHERE columna = 11)
+    INTO n, v_n2, f8, f9, f10, f11
+    FROM factores WHERE calificacion_id = v_id;
+  SELECT count(*) INTO v_num FROM calificaciones
+   WHERE id = v_id AND origen = 'MANUAL' AND corredor_id = cx AND creado_por = MARIA::uuid AND instrumento = 'TFACT1'
+     AND secuencia_evento > 10000;
+  SELECT count(*) INTO f8_b FROM bitacora WHERE accion = 'INSERT' AND calificacion_id = v_id;
+  r := r || CASE WHEN n = 30 AND v_n2 = 30 AND f8 = 0.52277431 AND f9 = 0.17400052 AND f10 = 0 AND f11 = 0.30322517
+                      AND v_num = 1 AND f8_b = 1
+                 THEN 'OK    HU07-J1 María graba factores que suman 1,00000000: Manual, Corredora X, creado por María, 30 filas con monto null y 1 INSERT en la bitácora'
+                 ELSE format('FALLA HU07-J1 filas %s · monto null %s · F8 %s F9 %s F10 %s F11 %s · fila %s · bitácora %s', n, v_n2, f8, f9, f10, f11, v_num, f8_b) END;
+
+  -- ---------- HU07-J2 · Escenario 2: suma 1,05000000 se rechaza; 0,90 se graba ---
+  SELECT count(*) INTO v_n2 FROM calificaciones;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TSUMA105","fecha_pago":"02-01-2025","descripcion":"J2"}',
+                                                  '{"8":"0.6","9":"0.2","11":"0.25"}')$q$);
+  BEGIN
+    PERFORM ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TSUMA105","fecha_pago":"02-01-2025","descripcion":"J2"}',
+                                  '{"8":"0.6","9":"0.2","11":"0.25"}');
+  EXCEPTION WHEN OTHERS THEN
+    v_txt2 := SQLERRM;
+  END;
+  v_id2 := ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TSUMA090","fecha_pago":"02-01-2025","descripcion":"J2 0,90"}',
+                                 '{"8":"0.5","16":"0.4","20":"1"}');
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN v_txt = '22023|SUMA_FACTORES_EXCEDE:1' AND v_txt2 LIKE 'SUMA_FACTORES_EXCEDE:1.05000000:%'
+                      AND n = v_n2 + 1 AND NOT EXISTS (SELECT 1 FROM instrumentos WHERE nemo = 'TSUMA105')
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_id2 AND instrumento = 'TSUMA090')
+                 THEN 'OK    HU07-J2 suma 1,05: SUMA_FACTORES_EXCEDE:1.05000000 sin filas ni instrumento; suma 0,90 (y F20 = 1, fuera de la suma) se graba'
+                 ELSE format('FALLA HU07-J2 código %s · mensaje %s · filas %s→%s', v_txt, v_txt2, v_n2, n) END;
+
+  -- ---------- HU07-J3 · validar_factores: cada entrada inválida con su código ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt := '';
+  FOR v_b IN
+    SELECT * FROM (VALUES
+      ('{"7":"0.1"}',            '22023|FACTOR_INVALIDO:7'),
+      ('{"38":"0.1"}',           '22023|FACTOR_INVALIDO:38'),
+      ('{"08":"0.1"}',           '22023|FACTOR_INVALIDO:08'),
+      ('{"x":"0.1"}',            '22023|FACTOR_INVALIDO:x'),
+      ('{"8":"-0.1"}',           '22023|FACTOR_INVALIDO:8'),
+      ('{"8":"1.00000001"}',     '22023|FACTOR_INVALIDO:8'),
+      ('{"8":"2"}',              '22023|FACTOR_INVALIDO:8'),
+      ('{"8":"0.123456789"}',    '22023|FACTOR_INVALIDO:8'),
+      ('{"8":"0,5"}',            '22023|FACTOR_INVALIDO:8'),
+      ('{"8":"abc"}',            '22023|FACTOR_INVALIDO:8'),
+      ('{"8":""}',               '22023|FACTOR_INVALIDO:8'),
+      ('{"8":true}',             '22023|FACTOR_INVALIDO:8'),
+      ('{"8":null}',             '22023|FACTOR_INVALIDO:8'),
+      ('[]',                     '22023|FACTOR_INVALIDO:factores'),
+      ('{}',                     '22023|FACTORES_EN_CERO'),
+      ('{"8":"0","9":0,"20":"0.00000000"}', '22023|FACTORES_EN_CERO'),
+      ('{"8":"0.6","16":"0.40000001"}',     '22023|SUMA_FACTORES_EXCEDE:1'),
+      ('{"8":0.5,"9":"0.5"}',    'sin_error'),
+      ('{"8":"1","37":"1"}',     'sin_error'),
+      ('{"8":"1.00000000"}',     'sin_error'),
+      ('{"17":"0.3"}',           'sin_error')
+    ) AS t(factores, esperado)
+  LOOP
+    v_txt2 := t_codigo(format('SELECT validar_factores(%L::jsonb)', v_b.factores));
+    IF v_txt2 IS DISTINCT FROM v_b.esperado THEN
+      v_txt := v_txt || format(' [%s → %s]', v_b.factores, v_txt2);
+    END IF;
+  END LOOP;
+  -- Por la RPC, el mismo código y nunca 22P02, 23502, 23505 ni 23514
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TJ3","fecha_pago":"02-01-2025","descripcion":"J3"}', '{"8":"1.5"}')$q$);
+  IF v_txt2 <> '22023|FACTOR_INVALIDO:8' THEN v_txt := v_txt || format(' [RPC > 1 → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TJ3","fecha_pago":"02-01-2025","descripcion":"J3"}', '{"8":"0"}')$q$);
+  IF v_txt2 <> '22023|FACTORES_EN_CERO' THEN v_txt := v_txt || format(' [RPC en cero → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TJ3","fecha_pago":"31-02-2025","descripcion":"J3"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> '22023|CABECERA_INCOMPLETA:fecha_pago' THEN v_txt := v_txt || format(' [RPC fecha → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"QQ","instrumento":"TJ3","fecha_pago":"02-01-2025","descripcion":"J3"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> '22023|CABECERA_INCOMPLETA:mercado' THEN v_txt := v_txt || format(' [RPC mercado inexistente → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TADP","fecha_pago":"10-09-2025","descripcion":"DUP F","secuencia_evento":"778"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> 'sin_error' THEN v_txt := v_txt || format(' [primera inscrita → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TADP","fecha_pago":"10-09-2025","descripcion":"DUP F","secuencia_evento":"778"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> '22023|CALIFICACION_DUPLICADA' THEN v_txt := v_txt || format(' [duplicada → %s]', v_txt2); END IF;
+  RESET ROLE;
+  SELECT count(*) INTO n FROM instrumentos WHERE nemo = 'TJ3';
+  r := r || CASE WHEN v_txt = '' AND n = 0
+                 THEN 'OK    HU07-J3 validar_factores: 21 entradas con su código (FACTOR_INVALIDO, FACTORES_EN_CERO, SUMA_FACTORES_EXCEDE) y la RPC sin 22P02, 23502, 23505 ni 23514, sin crear instrumentos'
+                 ELSE format('FALLA HU07-J3%s · instrumentos creados %s', v_txt, n) END;
+
+  -- ---------- HU07-J4 · Quién ingresa; corredora; mercado sin cálculo -------
+  INSERT INTO mercados (codigo, nombre, declaracion, calculo_automatico) VALUES ('ZF', 'PRUEBA factores sin cálculo', 'DJ1949', false);
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TJORGE7","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}')$q$);
+  RESET ROLE;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TPAULA7","fecha_pago":"02-01-2025","descripcion":"X"}', '{"8":"1"}')$q$);
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = '42501|SOLO_ANALISTA' AND v_txt2 = '42501|SOLO_ANALISTA'
+                 THEN 'OK    HU07-J4 Jorge (auditor) y Paula (administradora, aal2) reciben 42501 al ingresar factores'
+                 ELSE format('FALLA HU07-J4 Jorge %s · Paula %s', v_txt, v_txt2) END;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id2 := ingresar_por_factores(
+    jsonb_build_object('ejercicio', '2025', 'mercado', 'AC', 'instrumento', 'TFALSO7', 'fecha_pago', '05-01-2025',
+                       'descripcion', 'PRUEBA HU07 J4', 'corredor_id', cy, 'creado_por', JORGE, 'origen', 'SISTEMA'),
+    '{"8":"1"}');
+  v_id := ingresar_por_factores('{"ejercicio":"2025","mercado":"ZF","instrumento":"TZF7","fecha_pago":"02-01-2025","descripcion":"J4 sin cálculo"}', '{"8":"1"}');
+  v_txt := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"ZF","instrumento":"TZF7M","fecha_pago":"02-01-2025","descripcion":"J4 sin cálculo"}', '{"8":"1"}')$q$);
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones WHERE id = v_id2 AND corredor_id = cx AND creado_por = MARIA::uuid AND origen = 'MANUAL';
+  SELECT count(*) INTO v_n2 FROM calificaciones WHERE id = v_id AND mercado = 'ZF';
+  r := r || CASE WHEN n = 1
+                 THEN 'OK    HU07-J4 la cabecera con corredor_id de Y, creado_por de Jorge y origen SISTEMA queda como Corredora X, María y Manual'
+                 ELSE 'FALLA HU07-J4 la cabecera falseó la corredora, el autor o el origen' END;
+  r := r || CASE WHEN v_n2 = 1 AND v_txt = '22023|MERCADO_SIN_CALCULO'
+                 THEN 'OK    HU07-J4 mercado sin cálculo automático: ingresar_por_factores lo acepta e ingresar_por_montos responde MERCADO_SIN_CALCULO'
+                 ELSE format('FALLA HU07-J4 mercado sin cálculo: factores %s · montos %s', v_n2, v_txt) END;
+
+  -- ---------- HU07-J5 · privado no se expone; permisos de las funciones -----
+  SELECT concat_ws(' · ',
+           CASE WHEN NOT has_schema_privilege('authenticated', 'privado', 'USAGE') THEN 'authenticated sin USAGE' END,
+           CASE WHEN has_schema_privilege('anon', 'privado', 'USAGE') THEN 'anon con USAGE' END,
+           CASE WHEN EXISTS (SELECT 1 FROM pg_namespace ns, aclexplode(ns.nspacl) a WHERE ns.nspname = 'privado' AND a.grantee = 0)
+                THEN 'PUBLIC con privilegios en privado' END,
+           (SELECT string_agg(p.oid::regprocedure::text || ' ' || x.problema, ', ')
+              FROM pg_proc p
+              CROSS JOIN LATERAL (SELECT concat_ws(' ',
+                  CASE WHEN p.prosecdef THEN 'DEFINER' END,
+                  CASE WHEN NOT coalesce(p.proconfig @> ARRAY['search_path=public'], false) THEN 'sin search_path=public' END,
+                  CASE WHEN has_function_privilege('anon', p.oid, 'EXECUTE') THEN 'anon EXECUTE' END,
+                  CASE WHEN NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') THEN 'authenticated sin EXECUTE' END,
+                  CASE WHEN EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)
+                       THEN 'PUBLIC EXECUTE' END) AS problema) x
+             WHERE p.oid IN ('privado.preparar_calificacion(jsonb,boolean)'::regprocedure,
+                             'public.ingresar_por_montos(jsonb,jsonb)'::regprocedure,
+                             'public.validar_factores(jsonb)'::regprocedure,
+                             'public.ingresar_por_factores(jsonb,jsonb)'::regprocedure)
+               AND x.problema <> ''))
+    INTO v_txt;
+  SELECT count(*) INTO n FROM pg_proc WHERE pronamespace = 'privado'::regnamespace;
+  r := r || CASE WHEN coalesce(v_txt, '') = '' AND n = 1
+                 THEN 'OK    HU07-J5 privado: USAGE solo para authenticated; preparar_calificacion y las tres RPC son INVOKER con search_path=public, EXECUTE solo para authenticated (la API no lo expone: J6)'
+                 ELSE format('FALLA HU07-J5 %s · funciones en privado %s', v_txt, n) END;
+
   -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----
   PERFORM t_como(ANDRES);
   SET LOCAL ROLE authenticated;

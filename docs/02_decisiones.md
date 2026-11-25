@@ -474,6 +474,22 @@ Verificado además:
 | F-6 | Redondeo (escenario 3) | Al **salir** del campo, un factor con más de 8 decimales se redondea a 8 (`halfExpand`, como D22 Z-3 y el cast de `NUMERIC`), y el campo muestra el valor redondeado. Se hace **solo con texto**, sin `Number` ni `parseFloat` (RNF-02): una función en `lib/formato.ts` convierte un factor chileno («0,123456789») a texto decimal exacto de 8 decimales («0.12345679»). La suma de la línea en vivo también se calcula sin `Number`: el texto se escala a entero con `BigInt` (× 10⁸). |
 | F-7 | Pruebas manuales | Por la defensa de la EV2 (27-nov), las pruebas manuales que requieren el inicio de sesión del usuario van **después del 27-nov**. El programador puede avanzar con todo lo demás antes. |
 
+**Adenda del 25-nov: revisión de la migración `20261125120000_ingreso_por_factores.sql` (commit `bffe0fd`) antes del `db push`.** El Tech Lead la leyó completa y comprobó tres cosas:
+- `pruebas_nube.sql` solo suma líneas, ninguna se borra;
+- las cuatro funciones son `SECURITY INVOKER` con `search_path=public`, y solo `authenticated` puede ejecutarlas;
+- `privado` tiene `USAGE` solo para `authenticated`.
+
+El ensayo revertido informado dio 155/155. **Se aprueba el `db push`.**
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Se acepta** que los montos o factores se validen después de la cabecera, el instrumento y la secuencia. | Si hay un solo error, el código es el mismo. Si hay varios, solo cambia cuál se informa. El instrumento creado se deshace con el rechazo, porque la RPC es una transacción. El número de secuencia consumido deja un hueco sin repetirse, lo que ya aceptó la adenda de D23. Validar antes obligaría a duplicar la comprobación de analista en cada RPC. |
+| Z-2 | **Se acepta `STABLE`.** | Lee `columnas_sii`, así que `IMMUTABLE` sería incorrecto. El error es de D24 F-4. |
+| Z-3 | **Se acepta** `CABECERA_INCOMPLETA:mercado` para un mercado que no existe. | Es coherente con D23 Z-3: el código significa «el campo falta o no es válido». |
+| Z-4 | **Se acepta.** HU07-J5 revisa los permisos en la base, y J6 comprueba por la API que `privado` no está expuesto: con `Accept-Profile: privado`, la API debe responder con el error de esquema no expuesto. En la fila J5 del encargo, «I6» es una errata por **J6**. | Los esquemas expuestos son configuración de la API, no de PostgreSQL. |
+| Z-5 | **Se acepta `22023`** para `FACTOR_INVALIDO`, `FACTORES_EN_CERO` y `SUMA_FACTORES_EXCEDE`. | Es el mismo SQLSTATE de los demás errores de entrada de D23. La app traduce por el prefijo, no por el SQLSTATE. |
+| Z-6 | **Se acepta.** `t_codigo` corta en el punto decimal, y J2 compara el mensaje completo `SUMA_FACTORES_EXCEDE:1.05000000`. | Cambiar `t_codigo` tocaría las 148 pruebas anteriores sin necesidad. En la app, el código se separa en el primer `": "` y no en el punto (J8). |
+
 **Fuera de alcance (no es deuda; son otras HU):** editar una calificación grabada (HU-08), la carga de factores por CSV (HU-11, que reutilizará `validar_factores`) y la publicación oficial (HU-14).
 
 ## Historial

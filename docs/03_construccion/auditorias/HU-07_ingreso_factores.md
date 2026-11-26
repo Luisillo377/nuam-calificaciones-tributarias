@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-07_ingreso_factores.md` · **D24** y su **adenda** (Z-1 a Z-6, commit `990e06d`) · D1, D23 y sus adendas (Z-4, Z-7), D22 Z-3, D20 G-2, G-7 y G-10 |
 | Diseño de referencia | Figura 11 (`docs/02_diseno/prototipo/11_ingreso_factores_calculados.png`) y Figma `GwU05OWEwryzMuWCfNY0Xv` |
 | Fecha | 26-nov-2026 |
-| Estado | **T1 aplicada en Supabase el 26-nov** (migración `20261125120000`, revisada por el Tech Lead y con el OK del usuario). **T2 construida.** Verificada en la base real (`db:test` **155/155**), contra la API real (`test:api` **39/39**) y en la app (`npm test` **236/236**). Advisors 23, sin nuevos. gitleaks sin hallazgos. **Faltan M1 a M3**, que van después de la defensa del 27-nov (D24 F-7) con el inicio de sesión del usuario. |
+| Estado | **T1 aplicada en Supabase el 26-nov** (migración `20261125120000`, revisada por el Tech Lead y con el OK del usuario). **T2 construida.** Verificada en la base real (`db:test` **155/155**), contra la API real (`test:api` **39/39**) y en la app (`npm test` **236/236**). Advisors 23, sin nuevos. gitleaks sin hallazgos. **M1 a M3 hechas el 26-nov** con el inicio de sesión del usuario (el Tech Lead adelantó la fecha de D24 F-7). Z-7 aceptada en la adenda de D24. Queda abierta solo la revisión de pares de la E2 (D15) y el `git push`. |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -34,9 +34,9 @@
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **RF-06 / Esc. 1** Factores 8 a 16 que suman 1,00000000 se graban con origen Manual | `ingresar_por_factores` | **HU07-J1** (Manual, Corredora X, María, 30 filas con monto null, 1 INSERT en la bitácora) · **J6** (por la API) · **J8** · M1 | ✅ · ✅ · ✅ · ⏳ M1 |
-| **D1 / RF-06 / Esc. 2** Suma 1,05000000: error y no se graba | `validar_factores` antes de insertar; el trigger `ct_validar_suma_factores` queda como última barrera; en pantalla la línea de suma y Grabar deshabilitado | **HU07-J2** (`SUMA_FACTORES_EXCEDE:1.05000000`, sin filas ni instrumento; 0,90 sí se graba) · **J6** · **J8** · break-ui · M2 | ✅ · ⏳ M2 |
-| **Esc. 3** Nueve decimales se redondean a ocho al salir | `factorChilenoATexto` + `factorAlSalir` en `onBlur` | **J7** (incluye 0,000000005 → 0,00000001 y 1,000000001) · **J8** · break-ui con teclado real (0,123456789 → 0,12345679) · M3 | ✅ · ⏳ M3 |
+| **RF-06 / Esc. 1** Factores 8 a 16 que suman 1,00000000 se graban con origen Manual | `ingresar_por_factores` | **HU07-J1** (Manual, Corredora X, María, 30 filas con monto null, 1 INSERT en la bitácora) · **J6** (por la API) · **J8** · **M1** | ✅ · ✅ · ✅ · ✅ |
+| **D1 / RF-06 / Esc. 2** Suma 1,05000000: error y no se graba | `validar_factores` antes de insertar; el trigger `ct_validar_suma_factores` queda como última barrera; en pantalla la línea de suma y Grabar deshabilitado | **HU07-J2** (`SUMA_FACTORES_EXCEDE:1.05000000`, sin filas ni instrumento; 0,90 sí se graba) · **J6** · **J8** · break-ui · **M2** | ✅ |
+| **Esc. 3** Nueve decimales se redondean a ocho al salir | `factorChilenoATexto` + `factorAlSalir` en `onBlur` | **J7** (incluye 0,000000005 → 0,00000001 y 1,000000001) · **J8** · break-ui con teclado real (0,123456789 → 0,12345679) · **M3** | ✅ |
 | D24 F-4 Cada entrada inválida con su código; nunca `22P02`, `23502`, `23505` ni `23514` | `validar_factores` | **HU07-J3** (21 entradas y 6 llamadas a la RPC, sin crear instrumentos) | ✅ |
 | D24 F-3 / D23 M-1 Solo el analista; la corredora sale de la sesión | `preparar_calificacion` | **HU07-J4** (Jorge y Paula `42501`; corredora, autor y origen falsos se ignoran) | ✅ |
 | D24 F-3 / F-5 El mercado sin cálculo admite factores y no montos | `p_exige_calculo` | **HU07-J4** (mercado creado en la transacción) · break-ui (Calcular deshabilitado y aviso) | ✅ |
@@ -44,7 +44,7 @@
 | D24 F-2 `ingresar_por_montos` sin cambios de comportamiento | Misma firma y códigos | **HU06-I1 a I5** sin cambiar una línea · I6 (`test:api`) | ✅ |
 | **RNF-02** Ningún factor pasa por `Number` | Texto y `BigInt` | **J7** (lee el código fuente) · **J8** (lee la página) · I7 | ✅ |
 | D24 F-5 Pestañas con teclado; patrón Z-7 en los factores | `tablist` con flechas, Inicio y Fin; `CampoFactor` | break-ui (flecha derecha abre Factores; Tab va de F21 a F22 sin pararse en la ayuda; el campo anuncia su nombre) · I8 de `CampoMonto` | ✅ |
-| D24 F-5 «Corregir factores» copia los 30 calculados | `factoresParaCorregir` | **J8** · break-ui (copia los 30 y abre Factores con el foco en la pestaña) · M3 | ✅ · ⏳ M3 |
+| D24 F-5 «Corregir factores» copia los 30 calculados | `factoresParaCorregir` | **J8** · break-ui (copia los 30 y abre Factores con el foco en la pestaña) · **M3** | ✅ |
 | D24 F-5 Grabar sigue a la pestaña activa | `puedeGrabarEnPestana` | **J8** · break-ui | ✅ |
 | D20 G-10 Las páginas no importan `lib/supabase` | `fuenteIngreso.ts` | Regla de oxlint (lint 0) | ✅ |
 | Aislamiento de HU-02 | RLS sin cambios | **J6**: Andrés no ve la fila de María | ✅ |
@@ -66,9 +66,23 @@
 
 **Lo que dejan las pruebas en la nube (J6):** el instrumento no inscrito `TAPIHU07` queda en el catálogo (se crea la primera vez y después se reutiliza). La calificación de prueba se crea y se borra, así que cada ejecución de `test:api` deja **2 registros de bitácora de María** por J6 (INSERT y DELETE), además de los 6 anteriores: en total **8 por ejecución**. Verificado el 26-nov: después de dos ejecuciones, las 7 calificaciones siguen iguales (`max(id)` 70876) y la bitácora pasó de 31 a 47.
 
-## 3b. Pruebas manuales M1 a M3
+## 3b. Pruebas manuales M1 a M3 (26-nov)
 
-**Pendientes.** Van después de la defensa de la EV2 del 27-nov (D24 F-7). Inicia sesión el usuario y el programador solo navega y captura (pasos en el Anexo).
+El usuario pidió hacerlas antes de la defensa y el Tech Lead lo autorizó: reemplaza D24 F-7 solo en la fecha. El usuario inició y cerró la sesión de María; el programador solo navegó y capturó, sin escribir credenciales. Navegador integrado, `http://localhost:5173`, contra la base en la nube. **El formulario se abrió siempre con el botón «Ingresar calificación» de la grilla.** Los campos se llenaron con clics y teclado reales. Antes de empezar: `auth.sessions` = 0, `sesiones_actividad` = 0, 7 calificaciones (`max(id)` 70876), bitácora 47.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| **M1.1** Ingresar calificación → pestaña **Factores**. Cabecera Acciones · 2025 · **PRUEBAHU07** · 02-01-2025 · «Prueba manual HU-07 (M1)». F8 **0,52277431**, F9 **0,17400052**, F11 **0,30322517** | «Suma de factores 8 a 16 = **1,00000000**» (neutra). La barra dice «Listo para grabar los factores.» y Grabar está habilitado | [HU-07_M1_1_maria_suma_uno.jpg](evidencias/HU-07_M1_1_maria_suma_uno.jpg) |
+| **M1.2** **Grabar** | La grilla muestra «Calificación grabada · secuencia **100000951**» (> 10.000) y la fila PRUEBAHU07 con origen **Manual**, 6 filas en Acciones · Todos · 2025 | [HU-07_M1_2_maria_grabada_manual.jpg](evidencias/HU-07_M1_2_maria_grabada_manual.jpg) |
+| **M2.1** Formulario nuevo, pestaña Factores: **0,6** en F8, **0,2** en F9 y **0,25** en F11; cabecera completa (PRUEBAHU07 · 03-01-2025) para que lo único que impida grabar sea la suma | Cada campo se redondea al salir (0,60000000, 0,20000000, 0,25000000). La línea dice «Suma de factores 8 a 16 = **1,05000000**» en error, con «Supera 1: corrige los factores para poder grabar.» Grabar **deshabilitado** (`disabled`). **Sin grabar** | [HU-07_M2_1_maria_suma_excede.jpg](evidencias/HU-07_M2_1_maria_suma_excede.jpg) |
+| **M3.1** En el mismo formulario, **0,123456789** en F20 y salir con **Tab** | El campo muestra **0,12345679** y el foco pasa a F21 | [HU-07_M3_1_maria_redondeo_ocho.jpg](evidencias/HU-07_M3_1_maria_redondeo_ocho.jpg) |
+| **M3.2** Pestaña **Montos**: 192.770.580 (8), 64.161.878 (9) y 111.812.860 (11) · **Calcular** · **Corregir factores** | Se abre Factores con el foco en la pestaña, el aviso «Al grabar por factores, los montos de la pestaña Montos no se guardan: solo se graban los factores.», los **30** campos copiados (no cero solo F8, F9 y F11; F20 volvió a 0,00000000) y la suma en 1,00000000. Se salió con **Cancelar**, **sin grabar** | [HU-07_M3_2_maria_corregir_factores.jpg](evidencias/HU-07_M3_2_maria_corregir_factores.jpg) |
+
+Consola del navegador sin errores durante M1 a M3.
+
+**Comprobación en la base (SQL de solo lectura) al cerrar:** `auth.sessions` = 0 y `sesiones_actividad` = 0. Hay **8 calificaciones**; la nueva es `id 70951`: PRUEBAHU07, origen `MANUAL`, Corredora X, `creado_por` María Pérez, secuencia 100000951, **30 factores con `monto` null** (no cero solo 8 = 0.52277431, 9 = 0.17400052 y 11 = 0.30322517) y **1 registro** en la bitácora (INSERT, origen MANUAL). No se creó ninguna otra fila: la bitácora pasó de 47 a 48, los factores de 210 a 240 y los instrumentos de 7 a 8; el único instrumento nuevo es PRUEBAHU07 (no inscrito, mercado AC, nombre = la descripción), que crea el propio M1. M2 y M3 no escribieron nada. La fila queda como dato de demostración de la HU-07 hasta la HU-08.
+
+**gitleaks 8.30.1:** «no leaks found» en cada una de las 5 capturas (`gitleaks dir`) y en el repositorio (`gitleaks detect`, 104 commits).
 
 ## 4. Hallazgos
 
@@ -87,7 +101,7 @@ Las de T1 (Z-1 a Z-6) están decididas en la adenda de D24 (`990e06d`): todas ac
 
 | # | Contradicción | Qué hice | Qué se necesita |
 |---|---|---|---|
-| Z-7 | D24 F-5 no dice qué hace Enter en la pestaña Factores. En Montos, Enter calcula (HU-06). | En Factores, Enter **no graba**: solo marca los errores. Grabar exige pulsar el botón. | Confirmar. |
+| Z-7 | D24 F-5 no dice qué hace Enter en la pestaña Factores. En Montos, Enter calcula (HU-06). | En Factores, Enter **no graba**: solo marca los errores. Grabar exige pulsar el botón. | **Aceptada** en la adenda de D24 del 26-nov. |
 | Z-8 | La skill `pick-ui-library` no existe en el entorno (igual que en HU-05 y HU-06). | Componentes nativos (`<button role="tab">`, `<input>`, `<fieldset>`), sin dependencias. | Informativa. |
 
 ### 5.1 Desviaciones del prototipo (Figura 11)
@@ -105,8 +119,8 @@ Las de T1 (Z-1 a Z-6) están decididas en la adenda de D24 (`990e06d`): todas ac
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | M1 a M3 con el inicio de sesión del usuario, después del 27-nov. | Usuario + programador | Sí |
-| P-2 | Decidir Z-7. | Tech Lead | No |
+| P-1 | ~~M1 a M3 con el inicio de sesión del usuario.~~ **Cerrado el 26-nov** (§3b). | Usuario + programador | — |
+| P-2 | ~~Decidir Z-7.~~ **Cerrado:** aceptada en la adenda de D24 del 26-nov. | Tech Lead | — |
 | P-3 | Revisión de pares de la E2 (D15). | Equipo | Al cierre de E2 |
 | P-4 | `git push`, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
 
@@ -114,14 +128,14 @@ Las de T1 (Z-1 a Z-6) están decididas en la adenda de D24 (`990e06d`): todas ac
 
 | Criterio | Estado |
 |---|---|
-| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ⏳ pantalla (M1 a M3) |
-| HU07-J1 a J5, J6 a J8 y M1 a M3 en verde, sin regresiones; HU06-I1 a I5 sin cambios | ✅ J1 a J8 · ⏳ M1 a M3 · db:test 155/155, test 236/236, test:api 39/39 |
+| Escenarios 1 a 3 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3) |
+| HU07-J1 a J5, J6 a J8 y M1 a M3 en verde, sin regresiones; HU06-I1 a I5 sin cambios | ✅ J1 a J8 · ✅ M1 a M3 · db:test 155/155, test 236/236, test:api 39/39 |
 | Ningún factor pasa por `Number`; la base no redondea y la pantalla sí | ✅ |
 | La matriz RLS no cambia, la corredora no se puede falsear y `privado` no se expone | ✅ (HU07-J4, J5 y J6) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 |
 
-## Anexo · Pasos de M1 a M3 (después del 27-nov; inicia sesión el usuario, el programador navega y captura)
+## Anexo · Pasos de M1 a M3 (inicia sesión el usuario, el programador navega y captura; hechos el 26-nov, §3b)
 
 Antes: el servidor de desarrollo corre en `http://localhost:5173` y `auth.sessions` está en 0. El usuario inicia sesión como **María** en el navegador integrado. La fila de M1 queda en la nube como dato de demostración de la HU-07 hasta la HU-08.
 

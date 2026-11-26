@@ -1,5 +1,5 @@
 /**
- * SOLO DESARROLLO (break-ui de HU-06): fuente falsa del formulario de ingreso
+ * SOLO DESARROLLO (break-ui de HU-06 y HU-07): fuente falsa del formulario de ingreso
  * para /_dev/peores-casos?pantalla=ingreso. NO calcula factores (D23 M-2):
  * devuelve respuestas fijas con la forma exacta de la base (texto ::text).
  */
@@ -37,7 +37,11 @@ const espera = () => new Promise((r) => setTimeout(r, 250))
 export function fuenteIngresoDePrueba(caso: Caso): FuenteIngreso {
   return {
     catalogos: async () => ({
-      mercados: caso === 'worst' ? [{ valor: 'CF', texto: 'Cuotas de Fondos de Inversión' }, { valor: 'AC', texto: 'Acciones' }] : [{ valor: 'AC', texto: 'Acciones' }],
+      // Peor caso: un mercado sin cálculo automático va primero (D24 F-5: se listan todos).
+      mercados:
+        caso === 'worst'
+          ? [{ valor: 'CF', texto: 'Cuotas de Fondos de Inversión', calculo: false }, { valor: 'AC', texto: 'Acciones', calculo: true }]
+          : [{ valor: 'AC', texto: 'Acciones', calculo: true }],
       columnas: NOMBRES,
     }),
     instrumento: async (nemo) => {
@@ -61,6 +65,14 @@ export function fuenteIngresoDePrueba(caso: Caso): FuenteIngreso {
       if (caso === 'worst')
         return { ok: false, error: { codigo: 'CALIFICACION_DUPLICADA', destino: { tipo: 'general' }, mensaje: 'Ya existe una calificación con ese ejercicio, instrumento, fecha de pago y secuencia.' } }
       return { ok: true, id: 1, secuencia: '100000901' }
+    },
+    // La suma ya la frena la pantalla; aquí se responde como la base (SUMA_FACTORES_EXCEDE) si llega igual.
+    grabarPorFactores: async (_cabecera, factores) => {
+      await espera()
+      if (caso === 'error') return { ok: false, error: { codigo: '', destino: { tipo: 'general' }, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' } }
+      if (caso === 'worst' && factores['20'])
+        return { ok: false, error: { codigo: 'FACTOR_INVALIDO', destino: { tipo: 'factor', columna: 20 }, mensaje: 'El factor de la columna 20 debe estar entre 0 y 1, con hasta 8 decimales.' } }
+      return { ok: true, id: 2, secuencia: '100000902' }
     },
   }
 }

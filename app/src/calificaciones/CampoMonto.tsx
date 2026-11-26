@@ -1,5 +1,15 @@
 import { Ayuda } from '../componentes/Ayuda'
 
+type PropsCampo = {
+  idBase: string
+  columna: number
+  nombre: string
+  valor: string
+  error?: string
+  onCambio: (valor: string) => void
+  onSalir: () => void
+}
+
 /**
  * Un monto del formulario de ingreso (HU-06).
  *
@@ -7,6 +17,9 @@ import { Ayuda } from '../componentes/Ayuda'
  * parada de tabulación, porque Tab debe saltar de un monto al siguiente. El
  * nombre no se pierde: el `input` lo anuncia con `aria-describedby` (el id del
  * globo de la ayuda y, si hay, el del error).
+ *
+ * HU-07 (D24 F-5) lo generaliza para los factores: `prefijo` separa los ids
+ * de las dos pestañas y `etiqueta` cambia «Columna 8» por «Factor 8».
  */
 export function CampoMonto({
   idBase,
@@ -16,22 +29,17 @@ export function CampoMonto({
   error,
   onCambio,
   onSalir,
-}: {
-  idBase: string
-  columna: number
-  nombre: string
-  valor: string
-  error?: string
-  onCambio: (valor: string) => void
-  onSalir: () => void
-}) {
-  const idCampo = `${idBase}-m${columna}`
+  prefijo = 'm',
+  etiqueta = 'Columna',
+  placeholder = '0',
+}: PropsCampo & { prefijo?: string; etiqueta?: string; placeholder?: string }) {
+  const idCampo = `${idBase}-${prefijo}${columna}`
   const idNombre = `${idCampo}-nombre`
   const idError = `${idCampo}-error`
   return (
     <div className="campo">
       <label htmlFor={idCampo} className="etiqueta-monto">
-        Columna{' '}
+        {etiqueta}{' '}
         <Ayuda texto={nombre} enfocable={false} idTexto={idNombre}>
           <span className="tabular">{columna}</span>
         </Ayuda>
@@ -40,7 +48,7 @@ export function CampoMonto({
         id={idCampo}
         className="num tabular"
         inputMode="decimal"
-        placeholder="0"
+        placeholder={placeholder}
         autoComplete="off"
         value={valor}
         aria-invalid={error ? true : undefined}
@@ -55,4 +63,9 @@ export function CampoMonto({
       )}
     </div>
   )
+}
+
+/** Un factor de la pestaña Factores (HU-07): el mismo patrón Z-7, con ids `f8` a `f37`. */
+export function CampoFactor(props: PropsCampo) {
+  return <CampoMonto {...props} prefijo="f" etiqueta="Factor" placeholder="0,00000000" />
 }

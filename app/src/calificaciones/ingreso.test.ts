@@ -3,11 +3,18 @@ import {
   cabeceraParaBase,
   cabeceraPorDefecto,
   calcular,
+  construirFactores,
   construirMontos,
+  factorAlSalir,
+  factoresParaCorregir,
   fechaValida,
   firmaFormulario,
   grabar,
+  grabarPorFactores,
+  motivoNoGrabarFactores,
   puedeGrabar,
+  puedeGrabarEnPestana,
+  puedeGrabarFactores,
   secuenciaAutomatica,
   traducirError,
   validarCabecera,
@@ -186,5 +193,133 @@ describe('I8 · llamadas a la base (cliente simulado)', () => {
     const r = await grabar({ rpc, from } as never, { instrumento: 'PRUEBAHU06' }, { 8: '1' })
     expect(rpc).toHaveBeenCalledWith('ingresar_por_montos', { p_cabecera: { instrumento: 'PRUEBAHU06' }, p_montos: { 8: '1' } })
     expect(r).toEqual({ ok: true, id: 4321, secuencia: '100000900' })
+  })
+})
+
+// J8 · HU-07 · ingreso.ts: códigos nuevos, Grabar en la pestaña Factores, «Corregir factores» (D24 F-4 y F-5).
+
+describe('J8 · traducirError: los códigos de D24 F-4, separados en el primer «: »', () => {
+  const t = (message: string, code = '22023') => traducirError({ code, message })
+
+  it('FACTOR_INVALIDO apunta a su columna; una columna inexistente es general', () => {
+    expect(t('FACTOR_INVALIDO:25: entre 0 y 1, con hasta 8 decimales')).toEqual({
+      codigo: 'FACTOR_INVALIDO',
+      destino: { tipo: 'factor', columna: 25 },
+      mensaje: 'El factor de la columna 25 debe estar entre 0 y 1, con hasta 8 decimales.',
+    })
+    expect(t('FACTOR_INVALIDO:38: la columna no existe (8 a 37)')).toMatchObject({ destino: { tipo: 'general' }, mensaje: 'Los factores solo van en las columnas 8 a 37.' })
+    expect(t('FACTOR_INVALIDO:08: la columna no existe (8 a 37)').destino).toEqual({ tipo: 'general' })
+    expect(t('FACTOR_INVALIDO:factores: se espera un objeto').destino).toEqual({ tipo: 'general' })
+  })
+
+  it('SUMA_FACTORES_EXCEDE: la suma completa (no se corta en el punto) y el mensaje dice cuánto suma', () => {
+    expect(t('SUMA_FACTORES_EXCEDE:1.05000000: la suma de los factores 8 a 16 supera 1')).toEqual({
+      codigo: 'SUMA_FACTORES_EXCEDE',
+      destino: { tipo: 'suma' },
+      mensaje: 'La suma de los factores 8 a 16 es 1,05000000 y no puede superar 1.',
+    })
+  })
+
+  it('FACTORES_EN_CERO y CABECERA_INCOMPLETA:mercado (adenda de D24, Z-3)', () => {
+    expect(t('FACTORES_EN_CERO: todos los factores están en cero').mensaje).toBe('Todos los factores están en cero: ingresa al menos uno.')
+    expect(t('CABECERA_INCOMPLETA:mercado: el mercado QQ no existe').destino).toEqual({ tipo: 'cabecera', campo: 'mercado' })
+  })
+
+  it('los códigos de la HU-06 siguen igual con el corte en «: »', () => {
+    expect(t('MONTO_INVALIDO:25: hasta 10 dígitos').destino).toEqual({ tipo: 'monto', columna: 25 })
+    expect(t('MONTO_NEGATIVO: los montos no pueden ser negativos (columna 9)', '22003').destino).toEqual({ tipo: 'monto', columna: 9 })
+    expect(t('CALIFICACION_DUPLICADA: ya existe esa calificación').codigo).toBe('CALIFICACION_DUPLICADA')
+    // Sin «: » no hay detalle que cortar; un mensaje técnico no es un código
+    expect(t('SOLO_ANALISTA', '42501').codigo).toBe('SOLO_ANALISTA')
+    expect(traducirError({ code: 'XX000', message: 'internal error: at line 42' }, 500).codigo).toBe('')
+  })
+})
+
+describe('J8 · Grabar en la pestaña Factores (D24 F-5)', () => {
+  const HDU = { 8: '0,52277431', 9: '0,17400052', 11: '0,30322517' }
+
+  it('construirFactores: texto exacto, suma 8 a 16 con BigInt y errores por columna', () => {
+    const e = construirFactores({ ...HDU, 20: '0,5', 21: 'abc' })
+    expect(e.factores).toEqual({ 8: '0.52277431', 9: '0.17400052', 11: '0.30322517', 20: '0.50000000' })
+    expect(e.sumaTexto).toBe('1.00000000')
+    expect(e.excede).toBe(false)
+    expect(Object.keys(e.errores)).toEqual(['21'])
+  })
+
+  it('suma 1,00000000 con la cabecera válida: se puede grabar', () => {
+    const e = construirFactores(HDU)
+    expect(puedeGrabarFactores(true, e)).toBe(true)
+    expect(motivoNoGrabarFactores(true, e)).toBeNull()
+  })
+
+  it('suma > 1 (escenario 2): no se graba; la columna 17 en adelante no cuenta en la suma', () => {
+    const e = construirFactores({ 8: '0,6', 9: '0,2', 11: '0,25' })
+    expect(e.sumaTexto).toBe('1.05000000')
+    expect(e.excede).toBe(true)
+    expect(puedeGrabarFactores(true, e)).toBe(false)
+    expect(motivoNoGrabarFactores(true, e)).toMatch(/supera 1/)
+    expect(puedeGrabarFactores(true, construirFactores({ 8: '1', 17: '1', 37: '1' }))).toBe(true)
+  })
+
+  it('todo en cero, factor inválido o cabecera inválida: no se graba', () => {
+    const cero = construirFactores({ 8: '0', 9: '0,00000000' })
+    expect(cero.todosCero).toBe(true)
+    expect(puedeGrabarFactores(true, cero)).toBe(false)
+    expect(puedeGrabarFactores(true, construirFactores({}))).toBe(false)
+    expect(motivoNoGrabarFactores(true, cero)).toMatch(/al menos un factor/)
+    const invalido = construirFactores({ ...HDU, 12: '1,5' })
+    expect(puedeGrabarFactores(true, invalido)).toBe(false)
+    expect(motivoNoGrabarFactores(true, invalido)).toMatch(/Corrige/)
+    expect(puedeGrabarFactores(false, construirFactores(HDU))).toBe(false)
+    expect(motivoNoGrabarFactores(false, construirFactores(HDU))).toMatch(/cabecera/)
+  })
+
+  it('al salir del campo se muestra el valor redondeado (escenario 3); uno inválido queda como está', () => {
+    expect(factorAlSalir('0,123456789')).toBe('0,12345679')
+    expect(factorAlSalir('0,5')).toBe('0,50000000')
+    expect(factorAlSalir('abc')).toBe('abc')
+  })
+
+  it('«Corregir factores» copia los 30 calculados en formato chileno', () => {
+    const calculados = Array.from({ length: 30 }, (_, i) => ({
+      columna: i + 8,
+      monto: '0.00000000',
+      factor: i === 0 ? '0.52277431' : '0.00000000',
+    }))
+    const copia = factoresParaCorregir(calculados)
+    expect(Object.keys(copia)).toHaveLength(30)
+    expect(copia[8]).toBe('0,52277431')
+    expect(copia[37]).toBe('0,00000000')
+    expect(construirFactores(copia).factores[8]).toBe('0.52277431')
+  })
+
+  it('Grabar sigue a la pestaña activa', () => {
+    expect(puedeGrabarEnPestana('montos', true, false)).toBe(true)
+    expect(puedeGrabarEnPestana('montos', false, true)).toBe(false)
+    expect(puedeGrabarEnPestana('factores', false, true)).toBe(true)
+    expect(puedeGrabarEnPestana('factores', true, false)).toBe(false)
+  })
+
+  it('grabarPorFactores llama a ingresar_por_factores y lee la secuencia que asignó la base', async () => {
+    const rpc = vi.fn(() => Promise.resolve({ data: 77, error: null, status: 200 }))
+    const single = vi.fn(() => Promise.resolve({ data: { secuencia_evento: '100000950' }, error: null }))
+    const from = vi.fn(() => ({ select: () => ({ eq: () => ({ single }) }) }))
+    const r = await grabarPorFactores({ rpc, from } as never, { instrumento: 'PRUEBAHU07' }, { 8: '1.00000000' })
+    expect(rpc).toHaveBeenCalledWith('ingresar_por_factores', { p_cabecera: { instrumento: 'PRUEBAHU07' }, p_factores: { 8: '1.00000000' } })
+    expect(r).toEqual({ ok: true, id: 77, secuencia: '100000950' })
+  })
+
+  it('grabarPorFactores traduce el rechazo de la suma', async () => {
+    const rpc = vi.fn(() =>
+      Promise.resolve({ data: null, error: { code: '22023', message: 'SUMA_FACTORES_EXCEDE:1.05000000: la suma supera 1' }, status: 400 }),
+    )
+    const r = await grabarPorFactores({ rpc } as never, {}, { 8: '0.6', 9: '0.45' })
+    expect(r).toMatchObject({ ok: false, error: { destino: { tipo: 'suma' } } })
+  })
+
+  it('la página no calcula ni suma con Number (lo hace construirFactores con BigInt)', async () => {
+    const pagina = (await import('../paginas/IngresoCalificacionPage.tsx?raw')).default
+    expect(pagina).toContain('construirFactores(')
+    expect(pagina).not.toMatch(/\bNumber\(|parseFloat/)
   })
 })

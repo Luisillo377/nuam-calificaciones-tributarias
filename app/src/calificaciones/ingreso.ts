@@ -1,5 +1,6 @@
 /**
  * HU-06 · RF-04 y RF-05 «Ingresar por montos y calcular factores» (D23).
+ * HU-07 · RF-06 «Ingresar o corregir factores directamente» (D24).
  *
  * Acceso a datos del formulario /calificaciones/nueva. Las páginas no llaman
  * a Supabase (D20 G-10): usan calificaciones/fuenteIngreso.ts. El cliente se
@@ -9,12 +10,13 @@
  * D23 M-2: el cálculo vive SOLO en la base. Aquí no se calcula ningún factor:
  *   calcular → RPC calcular_factores (vista previa de los 30 factores)
  *   grabar   → RPC ingresar_por_montos (vuelve a calcular en la misma transacción)
+ *   grabarPorFactores → RPC ingresar_por_factores (D24 F-3; la base valida la suma)
  * D23 M-6 / RNF-02: los montos viajan como texto decimal exacto y los
  * factores vuelven como texto (`::text`); ningún monto ni factor pasa por Number.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../lib/database.types.ts'
-import { montoChilenoATexto } from '../lib/formato.ts'
+import { escaladoATexto, factorChilenoATexto, formatearFactor, montoChilenoATexto, sumarFactores, UNO_ESCALADO } from '../lib/formato.ts'
 import { COLUMNAS_FACTOR, EJERCICIO_MINIMO, MERCADO_POR_DEFECTO } from './consulta.ts'
 
 type Cliente = SupabaseClient<Database>
@@ -160,9 +162,77 @@ export function puedeGrabar(firmaCalculada: string | null, firmaActual: string, 
   return sinErrores && firmaCalculada !== null && firmaCalculada === firmaActual
 }
 
+// ---------- Pestaña Factores (HU-07, D24 F-5 y F-6) -------------------------
+
+export type Pestana = 'montos' | 'factores'
+
+/** Columnas cuya suma no puede superar 1 (D1, RF-06). La base usa columnas_sii.en_suma_validacion. */
+export const COLUMNAS_SUMA: readonly number[] = [8, 9, 10, 11, 12, 13, 14, 15, 16]
+
+export interface EstadoFactores {
+  /** { "8": "0.52277431", … } solo con los escritos, en texto exacto de 8 decimales. */
+  factores: Record<string, string>
+  errores: Record<number, string>
+  /** Suma exacta de 8 a 16 (× 10⁸, BigInt) con los factores válidos. */
+  suma: bigint
+  /** «1.05000000» */
+  sumaTexto: string
+  excede: boolean
+  todosCero: boolean
+}
+
+/** Factores del formulario (formato chileno) → texto exacto, errores por columna y la suma 8 a 16 con BigInt (F-6). */
+export function construirFactores(entradas: Record<number, string>): EstadoFactores {
+  const factores: Record<string, string> = {}
+  const errores: Record<number, string> = {}
+  for (const n of COLUMNAS_FACTOR) {
+    const r = factorChilenoATexto(entradas[n])
+    if (!r.ok) errores[n] = r.error
+    else if (r.texto !== null) factores[String(n)] = r.texto
+  }
+  const suma = sumarFactores(COLUMNAS_SUMA.map((n) => factores[String(n)]))
+  const todosCero = Object.values(factores).every((t) => /^0\.0+$/.test(t))
+  return { factores, errores, suma, sumaTexto: escaladoATexto(suma), excede: suma > UNO_ESCALADO, todosCero }
+}
+
+/** El valor que muestra el campo al salir: redondeado a 8 decimales con coma (escenario 3). Si no es válido, queda como está. */
+export function factorAlSalir(entrada: string): string {
+  const r = factorChilenoATexto(entrada)
+  return r.ok && r.texto !== null ? r.texto.replace('.', ',') : entrada
+}
+
+/** F-5: en Factores, Grabar se habilita con la cabecera válida, factores válidos, no todos en cero y suma ≤ 1. */
+export function puedeGrabarFactores(cabeceraSinErrores: boolean, estado: EstadoFactores): boolean {
+  return cabeceraSinErrores && Object.keys(estado.errores).length === 0 && !estado.todosCero && !estado.excede
+}
+
+/** Por qué Grabar sigue deshabilitado en Factores (la nota junto al botón), o null si se puede grabar. */
+export function motivoNoGrabarFactores(cabeceraSinErrores: boolean, estado: EstadoFactores): string | null {
+  if (!cabeceraSinErrores) return 'Completa la cabecera para grabar.'
+  if (Object.keys(estado.errores).length > 0) return 'Corrige los factores marcados para grabar.'
+  if (estado.excede) return 'La suma de los factores 8 a 16 supera 1: corrígela para grabar.'
+  if (estado.todosCero) return 'Ingresa al menos un factor para grabar.'
+  return null
+}
+
+/** F-5: Grabar sigue a la pestaña activa (Montos → ingresar_por_montos; Factores → ingresar_por_factores). */
+export function puedeGrabarEnPestana(pestana: Pestana, montos: boolean, factores: boolean): boolean {
+  return pestana === 'montos' ? montos : factores
+}
+
+/** «Corregir factores» (F-5): los 30 factores calculados pasan a la pestaña Factores en formato chileno. */
+export function factoresParaCorregir(calculados: ReadonlyArray<FactorCalculado>): Record<number, string> {
+  return Object.fromEntries(calculados.map((f) => [f.columna, f.factor.replace('.', ',')]))
+}
+
 // ---------- Errores de la base → mensajes para la persona ------------------
 
-export type DestinoError = { tipo: 'cabecera'; campo: CampoCabecera } | { tipo: 'monto'; columna: number } | { tipo: 'general' }
+export type DestinoError =
+  | { tipo: 'cabecera'; campo: CampoCabecera }
+  | { tipo: 'monto'; columna: number }
+  | { tipo: 'factor'; columna: number }
+  | { tipo: 'suma' }
+  | { tipo: 'general' }
 export interface ErrorIngreso {
   codigo: string
   destino: DestinoError
@@ -191,13 +261,25 @@ const MENSAJE_CAMPO: Record<CampoCabecera, string> = {
   factorActualizacion: 'El factor de actualización es un número mayor o igual a 0, con hasta 8 decimales.',
 }
 
+/** La columna 8 a 37 que nombra el detalle, sin ceros a la izquierda («08» no existe en la base). */
+function columnaDe(detalle: string | undefined): number | null {
+  if (!detalle || !/^[1-9]\d?$/.test(detalle)) return null
+  const col = parseInt(detalle, 10)
+  return COLUMNAS_FACTOR.includes(col) ? col : null
+}
+
 export const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
 export const MENSAJE_SERVIDOR = 'No se pudo completar la operación. Intenta de nuevo en unos minutos.'
 
-/** Traduce el error de la base (código D23 M-3 al inicio del mensaje) a un mensaje que dice qué corregir. */
+/**
+ * Traduce el error de la base a un mensaje que dice qué corregir. El mensaje
+ * es «CODIGO[:detalle]: texto»: el código se separa en el PRIMER «: » y no en
+ * un punto, porque el detalle puede ser una suma como 1.05000000 (adenda de D24, Z-6).
+ */
 export function traducirError(error: { code?: string; message?: string } | null, status = 400): ErrorIngreso {
   const texto = error?.message ?? ''
-  const m = /^([A-Z_]+)(?::([A-Za-z_0-9]+))?/.exec(texto)
+  const corte = texto.indexOf(': ')
+  const m = /^([A-Z_]+)(?::(.+))?$/.exec(corte >= 0 ? texto.slice(0, corte) : texto)
   const codigo = m?.[1] ?? ''
   const detalle = m?.[2]
   const general = (mensaje: string): ErrorIngreso => ({ codigo, destino: { tipo: 'general' }, mensaje })
@@ -213,8 +295,8 @@ export function traducirError(error: { code?: string; message?: string } | null,
     case 'CALIFICACION_DUPLICADA':
       return general('Ya existe una calificación con ese ejercicio, instrumento, fecha de pago y secuencia.')
     case 'MONTO_INVALIDO': {
-      const col = detalle && /^\d+$/.test(detalle) ? parseInt(detalle, 10) : NaN
-      return COLUMNAS_FACTOR.includes(col)
+      const col = columnaDe(detalle)
+      return col !== null
         ? { codigo, destino: { tipo: 'monto', columna: col }, mensaje: `El monto de la columna ${col} no es válido: hasta 10 dígitos enteros y 8 decimales.` }
         : general('Los montos solo van en las columnas 8 a 37.')
     }
@@ -231,6 +313,22 @@ export function traducirError(error: { code?: string; message?: string } | null,
       return Number.isInteger(col)
         ? { codigo, destino: { tipo: 'monto', columna: col }, mensaje: `El monto de la columna ${col} supera la suma de las columnas 8 a 19.` }
         : general('Un monto supera la suma de las columnas 8 a 19.')
+    }
+    case 'FACTOR_INVALIDO': {
+      const col = columnaDe(detalle)
+      return col !== null
+        ? { codigo, destino: { tipo: 'factor', columna: col }, mensaje: `El factor de la columna ${col} debe estar entre 0 y 1, con hasta 8 decimales.` }
+        : general('Los factores solo van en las columnas 8 a 37.')
+    }
+    case 'FACTORES_EN_CERO':
+      return general('Todos los factores están en cero: ingresa al menos uno.')
+    case 'SUMA_FACTORES_EXCEDE': {
+      const suma = formatearFactor(detalle)
+      return {
+        codigo,
+        destino: { tipo: 'suma' },
+        mensaje: suma ? `La suma de los factores 8 a 16 es ${suma} y no puede superar 1.` : 'La suma de los factores 8 a 16 no puede superar 1.',
+      }
     }
     case 'SOLO_ANALISTA':
       return general('Solo un analista de corredora puede ingresar calificaciones.')
@@ -267,11 +365,24 @@ export async function grabar(
 ): Promise<ResultadoGrabar> {
   const r = await cliente.rpc('ingresar_por_montos', { p_cabecera: cabecera, p_montos: montos })
   if (r.error) return { ok: false, error: traducirError(r.error, r.status) }
-  const id = r.data as number
-  // La secuencia la pudo asignar la base (no inscrito): se lee la fila recién creada (la RLS la deja ver).
+  return { ok: true, id: r.data as number, secuencia: await leerSecuencia(cliente, r.data as number) }
+}
+
+/** HU-07 · D24 F-3: graba los factores escritos (origen Manual, montos en null). La base valida la suma otra vez. */
+export async function grabarPorFactores(
+  cliente: Cliente,
+  cabecera: Record<string, string | boolean>,
+  factores: Record<string, string>,
+): Promise<ResultadoGrabar> {
+  const r = await cliente.rpc('ingresar_por_factores', { p_cabecera: cabecera, p_factores: factores })
+  if (r.error) return { ok: false, error: traducirError(r.error, r.status) }
+  return { ok: true, id: r.data as number, secuencia: await leerSecuencia(cliente, r.data as number) }
+}
+
+/** La secuencia la pudo asignar la base (no inscrito): se lee la fila recién creada (la RLS la deja ver). */
+async function leerSecuencia(cliente: Cliente, id: number): Promise<string> {
   const s = await cliente.from('calificaciones').select('secuencia_evento::text').eq('id', id).single()
-  const secuencia = s.error ? '' : String((s.data as unknown as { secuencia_evento: string }).secuencia_evento)
-  return { ok: true, id, secuencia }
+  return s.error ? '' : String((s.data as unknown as { secuencia_evento: string }).secuencia_evento)
 }
 
 /** ¿El instrumento existe y está inscrito? (para el campo secuencia, D23 M-5) */
@@ -285,19 +396,19 @@ export async function consultarInstrumento(cliente: Cliente, nemo: string): Prom
 }
 
 export interface CatalogosIngreso {
-  /** Solo los mercados con cálculo automático (D23). */
-  mercados: { valor: string; texto: string }[]
+  /** Todos los mercados (D24 F-5); `calculo` dice si admiten el ingreso por montos. */
+  mercados: { valor: string; texto: string; calculo: boolean }[]
   columnas: Record<number, string>
 }
 
 export async function cargarCatalogosIngreso(cliente: Cliente): Promise<CatalogosIngreso> {
   const [m, c] = await Promise.all([
-    cliente.from('mercados').select('codigo, nombre').eq('calculo_automatico', true).order('nombre'),
+    cliente.from('mercados').select('codigo, nombre, calculo_automatico').order('nombre'),
     cliente.from('columnas_sii').select('numero, nombre_oficial').order('numero'),
   ])
   if (m.error) throw new Error('mercados')
   return {
-    mercados: (m.data ?? []).map((x) => ({ valor: x.codigo, texto: x.nombre })),
+    mercados: (m.data ?? []).map((x) => ({ valor: x.codigo, texto: x.nombre, calculo: x.calculo_automatico })),
     columnas: Object.fromEntries((c.data ?? []).map((x) => [x.numero, x.nombre_oficial])),
   }
 }

@@ -1,12 +1,18 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ejerciciosDisponibles, mercadoPorDefecto } from '../calificaciones/consulta'
 import {
   cabeceraParaBase,
   cabeceraPorDefecto,
+  construirFactores,
   construirMontos,
+  factorAlSalir,
+  factoresParaCorregir,
   firmaFormulario,
+  motivoNoGrabarFactores,
   puedeGrabar,
+  puedeGrabarEnPestana,
+  puedeGrabarFactores,
   secuenciaAutomatica,
   validarCabecera,
   type CabeceraIngreso,
@@ -15,19 +21,24 @@ import {
   type ErrorIngreso,
   type EstadoInstrumento,
   type FactorCalculado,
+  type Pestana,
 } from '../calificaciones/ingreso'
 import { FUENTE_INGRESO, type FuenteIngreso } from '../calificaciones/fuenteIngreso'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
-import { CampoMonto } from '../calificaciones/CampoMonto'
+import { CampoFactor, CampoMonto } from '../calificaciones/CampoMonto'
 import { Cargando } from '../componentes/Cargando'
-import { celdaFactor, formatearMonto } from '../lib/formato'
+import { celdaFactor, formatearFactor, formatearMonto } from '../lib/formato'
 
 /**
  * HU-06 · Ingresar por montos y calcular factores (RF-04, RF-05; D23 M-5).
+ * HU-07 · Ingresar o corregir factores directamente (RF-06; D24 F-5 y F-6).
  * Solo el analista (la ruta usa SoloRoles y la base lo exige otra vez).
- * El cálculo lo hace la base: «Calcular» pide la vista previa y «Grabar»
- * vuelve a calcular dentro de la misma transacción (D23 M-2).
+ * Montos: el cálculo lo hace la base; «Calcular» pide la vista previa y
+ * «Grabar» vuelve a calcular dentro de la misma transacción (D23 M-2).
+ * Factores: se escriben (o se copian con «Corregir factores»), se redondean a
+ * 8 decimales al salir del campo y la suma 8 a 16 se calcula con BigInt.
+ * Grabar sigue a la pestaña activa.
  */
 
 /** Grupos de columnas de la DJ 1949 (prototipo, Figura 11). */
@@ -35,6 +46,11 @@ const GRUPOS: { titulo: string; columnas: number[] }[] = [
   { titulo: 'Afectos a Impuesto Global Complementario y/o Adicional · columnas 8 a 11', columnas: [8, 9, 10, 11] },
   { titulo: 'Rentas exentas e ingresos no constitutivos de renta · columnas 12 a 19', columnas: [12, 13, 14, 15, 16, 17, 18, 19] },
   { titulo: 'Créditos · columnas 20 a 37', columnas: Array.from({ length: 18 }, (_, i) => i + 20) },
+]
+
+const PESTANAS: { clave: Pestana; texto: string }[] = [
+  { clave: 'montos', texto: 'Montos' },
+  { clave: 'factores', texto: 'Factores' },
 ]
 
 type Calculo =
@@ -61,7 +77,9 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
   const [catalogos, setCatalogos] = useState<CatalogosIngreso | null>(null)
   const [errorCatalogo, setErrorCatalogo] = useState(false)
   const [cabecera, setCabecera] = useState<CabeceraIngreso>(() => cabeceraPorDefecto())
+  const [pestana, setPestana] = useState<Pestana>('montos')
   const [montos, setMontos] = useState<Record<number, string>>({})
+  const [factores, setFactores] = useState<Record<number, string>>({})
   // Lo que respondió la base para un instrumento escrito (se ignora si el texto ya cambió).
   const [consultado, setConsultado] = useState<{ nemo: string; estado: EstadoInstrumento } | null>(null)
   const [tocados, setTocados] = useState<Partial<Record<string, boolean>>>({})
@@ -107,14 +125,21 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
 
   const errores = useMemo(() => validarCabecera(cabecera, instrumento), [cabecera, instrumento])
   const { montos: montosBase, errores: erroresMontos } = useMemo(() => construirMontos(montos), [montos])
+  const estadoFactores = useMemo(() => construirFactores(factores), [factores])
   const firma = firmaFormulario(cabecera, montos)
-  const sinErrores = Object.keys(errores).length === 0 && Object.keys(erroresMontos).length === 0
-  const grabable = puedeGrabar(calculo.tipo === 'listo' ? calculo.firma : null, firma, sinErrores) && !grabando
+  const cabeceraSinErrores = Object.keys(errores).length === 0
+  const sinErrores = cabeceraSinErrores && Object.keys(erroresMontos).length === 0
+  const grabableMontos = puedeGrabar(calculo.tipo === 'listo' ? calculo.firma : null, firma, sinErrores)
+  const grabableFactores = puedeGrabarFactores(cabeceraSinErrores, estadoFactores)
+  const grabable = puedeGrabarEnPestana(pestana, grabableMontos, grabableFactores) && !grabando
   const calculoVigente = calculo.tipo === 'listo' && calculo.firma === firma
   const autoSecuencia = secuenciaAutomatica(instrumento)
+  const mercadoElegido = catalogos?.mercados.find((m) => m.valor === cabecera.mercado)
+  const sinCalculo = mercadoElegido !== undefined && !mercadoElegido.calculo
+  const hayMontos = Object.values(montos).some((v) => v.trim() !== '')
 
   // Error que la base asignó a un campo (después de Calcular o Grabar)
-  const errorBase = calculo.tipo === 'error' ? calculo.error : errorGrabar
+  const errorBase = pestana === 'montos' && calculo.tipo === 'error' ? calculo.error : errorGrabar
   const errorDeCampo = (c: CampoCabecera) =>
     errorBase?.destino.tipo === 'cabecera' && errorBase.destino.campo === c ? errorBase.mensaje : undefined
   const mostrar = (c: CampoCabecera) => (tocados[c] || intentoEnviar ? (errores[c] ?? errorDeCampo(c)) : errorDeCampo(c))
@@ -125,11 +150,30 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
     if (calculo.tipo === 'error') setCalculo({ tipo: 'nada' })
   }
 
-  async function calcularFactores(e?: FormEvent) {
-    e?.preventDefault()
+  function irA(p: Pestana, enfocar = false) {
+    setPestana(p)
+    setErrorGrabar(null)
+    if (enfocar) requestAnimationFrame(() => document.getElementById(`${id}-tab-${p}`)?.focus())
+  }
+
+  // Pestañas con teclado (patrón ARIA de pestañas, activación automática)
+  function teclaPestanas(e: KeyboardEvent<HTMLDivElement>) {
+    const i = PESTANAS.findIndex((p) => p.clave === pestana)
+    const destino =
+      e.key === 'ArrowRight' ? PESTANAS[(i + 1) % PESTANAS.length]
+      : e.key === 'ArrowLeft' ? PESTANAS[(i - 1 + PESTANAS.length) % PESTANAS.length]
+      : e.key === 'Home' ? PESTANAS[0]
+      : e.key === 'End' ? PESTANAS[PESTANAS.length - 1]
+      : null
+    if (!destino) return
+    e.preventDefault()
+    irA(destino.clave, true)
+  }
+
+  async function calcularFactores() {
     setIntentoEnviar(true)
     setErrorGrabar(null)
-    if (Object.keys(erroresMontos).length > 0) return
+    if (sinCalculo || Object.keys(erroresMontos).length > 0) return
     const firmaPedida = firma
     setCalculo({ tipo: 'calculando' })
     const r = await fuente.calcular(montosBase)
@@ -138,12 +182,26 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
     requestAnimationFrame(() => resultados.current?.focus())
   }
 
+  function enviar(e: FormEvent) {
+    e.preventDefault()
+    // Enter en Montos calcula; en Factores no graba por accidente.
+    if (pestana === 'montos') void calcularFactores()
+    else setIntentoEnviar(true)
+  }
+
+  function corregirFactores() {
+    if (calculo.tipo !== 'listo') return
+    setFactores(factoresParaCorregir(calculo.factores))
+    irA('factores', true)
+  }
+
   async function grabarCalificacion() {
     setIntentoEnviar(true)
     if (!grabable) return
     setGrabando(true)
     setErrorGrabar(null)
-    const r = await fuente.grabar(cabeceraParaBase(cabecera, instrumento), montosBase)
+    const cab = cabeceraParaBase(cabecera, instrumento)
+    const r = pestana === 'montos' ? await fuente.grabar(cab, montosBase) : await fuente.grabarPorFactores(cab, estadoFactores.factores)
     setGrabando(false)
     if (!r.ok) return setErrorGrabar(r.error)
     navegar('/calificaciones', { state: { aviso: `Calificación grabada · secuencia ${r.secuencia}` } })
@@ -184,11 +242,22 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
     onBlur: () => setTocados((t) => ({ ...t, [c]: true })),
   })
 
+  const sumaTexto = formatearFactor(estadoFactores.sumaTexto) ?? '0,00000000'
+  const errorSuma = errorBase?.destino.tipo === 'suma' ? errorBase.mensaje : null
+  const notaGrabar =
+    pestana === 'montos'
+      ? grabable
+        ? 'Listo para grabar.'
+        : 'Grabar se habilita después de calcular, y se deshabilita si cambias un dato.'
+      : grabable
+        ? 'Listo para grabar los factores.'
+        : (motivoNoGrabarFactores(cabeceraSinErrores, estadoFactores) ?? 'Grabando…')
+
   return (
     <>
       <Encabezado />
 
-      <form className="ingreso" onSubmit={calcularFactores} noValidate aria-label="Ingresar calificación por montos">
+      <form className="ingreso" onSubmit={enviar} noValidate aria-label="Ingresar calificación">
         <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-cab`}>
           <h2 className="ingreso-subtitulo" id={`${id}-cab`}>
             Cabecera
@@ -196,13 +265,14 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
           <div className="ingreso-cabecera">
             {campo(
               'mercado',
-              <select {...atributos('mercado')} value={cabecera.mercado} onChange={(e) => cambiar('mercado', e.target.value)}>
+              <select {...atributos('mercado', sinCalculo)} value={cabecera.mercado} onChange={(e) => cambiar('mercado', e.target.value)}>
                 {catalogos.mercados.map((m) => (
                   <option key={m.valor} value={m.valor}>
                     {m.texto}
                   </option>
                 ))}
               </select>,
+              { ayuda: sinCalculo ? 'Sin cálculo automático: ingresa los factores.' : undefined },
             )}
             {campo(
               'ejercicio',
@@ -305,102 +375,221 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
           </div>
         </section>
 
-        <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-montos`}>
-          <h2 className="ingreso-subtitulo" id={`${id}-montos`}>
-            Montos
-          </h2>
-          <p className="contenido-texto">
-            Escribe los montos del dividendo en pesos, con puntos de miles y coma decimal. Los vacíos valen 0. El sistema calcula los
-            factores a 8 decimales.
-          </p>
-          {GRUPOS.map((g) => (
-            <fieldset key={g.titulo} className="ingreso-grupo">
-              <legend>{g.titulo}</legend>
-              <div className="ingreso-montos">
-                {g.columnas.map((n) => {
-                  const err = (tocados[`m${n}`] || intentoEnviar ? erroresMontos[n] : undefined) ?? (errorBase?.destino.tipo === 'monto' && errorBase.destino.columna === n ? errorBase.mensaje : undefined)
-                  return (
-                    <CampoMonto
-                      key={n}
-                      idBase={id}
-                      columna={n}
-                      nombre={catalogos.columnas[n] ?? `Columna ${n} de la DJ 1949`}
-                      valor={montos[n] ?? ''}
-                      error={err}
-                      onSalir={() => setTocados((t) => ({ ...t, [`m${n}`]: true }))}
-                      onCambio={(v) => {
-                        setMontos((m) => ({ ...m, [n]: v }))
-                        setErrorGrabar(null)
-                        if (calculo.tipo === 'error') setCalculo({ tipo: 'nada' })
-                      }}
-                    />
-                  )
-                })}
-              </div>
-            </fieldset>
+        <div className="pestanas" role="tablist" aria-label="Forma de ingreso" onKeyDown={teclaPestanas}>
+          {PESTANAS.map((p) => (
+            <button
+              key={p.clave}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${p.clave}`}
+              aria-selected={pestana === p.clave}
+              aria-controls={`${id}-panel-${p.clave}`}
+              tabIndex={pestana === p.clave ? 0 : -1}
+              className="pestana"
+              onClick={() => irA(p.clave)}
+            >
+              {p.texto}
+            </button>
           ))}
-        </section>
+        </div>
 
-        {calculo.tipo === 'error' && calculo.error.destino.tipo === 'general' && <Aviso tono="error">{calculo.error.mensaje}</Aviso>}
-        {errorGrabar && errorGrabar.destino.tipo === 'general' && <Aviso tono="error">{errorGrabar.mensaje}</Aviso>}
-        {errorBase && errorBase.destino.tipo !== 'general' && (
-          <Aviso tono="error">Revisa el campo marcado: {errorBase.mensaje}</Aviso>
-        )}
-
-        {calculo.tipo === 'listo' && (
-          <section className="tarjeta tabla-tarjeta" aria-labelledby={`${id}-fact`} tabIndex={-1} ref={resultados}>
-            <div className="ingreso-resultado-encabezado">
-              <h2 className="ingreso-subtitulo" id={`${id}-fact`}>
-                Factores calculados
-              </h2>
-              <p className={calculoVigente ? 'ingreso-estado' : 'ingreso-estado ingreso-estado-viejo'} role="status">
-                {calculoVigente
-                  ? 'Calculados por el sistema a 8 decimales. Revisa los valores y pulsa Grabar.'
-                  : 'Cambiaste un dato después de calcular: vuelve a pulsar Calcular.'}
+        {/* ---------- Pestaña Montos (HU-06, sin cambios de flujo) ---------- */}
+        <div
+          role="tabpanel"
+          id={`${id}-panel-montos`}
+          aria-labelledby={`${id}-tab-montos`}
+          hidden={pestana !== 'montos'}
+          className="ingreso-panel"
+        >
+          <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-montos`}>
+            <h2 className="ingreso-subtitulo" id={`${id}-montos`}>
+              Montos
+            </h2>
+            {sinCalculo ? (
+              <Aviso tono="info">
+                El mercado {mercadoElegido?.texto} no tiene cálculo automático: no se puede calcular por montos. Ingresa los factores en la pestaña
+                Factores.
+              </Aviso>
+            ) : (
+              <p className="contenido-texto">
+                Escribe los montos del dividendo en pesos, con puntos de miles y coma decimal. Los vacíos valen 0. El sistema calcula los
+                factores a 8 decimales.
               </p>
-            </div>
-            <div className="tabla-desplazable" tabIndex={0} role="region" aria-label="Factores calculados">
-              <table className="tabla tabla-factores">
-                <caption className="sr-only">Monto y factor de cada columna, de la 8 a la 37</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Columna</th>
-                    <th scope="col" className="num">
-                      Monto
-                    </th>
-                    <th scope="col" className="num">
-                      Factor
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {calculo.factores.map((f) => (
-                    <tr key={f.columna} className={f.factor !== '0.00000000' ? 'fila-con-valor' : undefined}>
-                      <th scope="row">
-                        <Ayuda texto={catalogos.columnas[f.columna] ?? `Columna ${f.columna}`}>F{f.columna}</Ayuda>
-                      </th>
-                      <td className="num tabular">{formatearMonto(f.monto) ?? '—'}</td>
-                      <td className="num tabular">{celdaFactor(f.factor)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            )}
+            {GRUPOS.map((g) => (
+              <fieldset key={g.titulo} className="ingreso-grupo">
+                <legend>{g.titulo}</legend>
+                <div className="ingreso-montos">
+                  {g.columnas.map((n) => {
+                    const err =
+                      (tocados[`m${n}`] || intentoEnviar ? erroresMontos[n] : undefined) ??
+                      (errorBase?.destino.tipo === 'monto' && errorBase.destino.columna === n ? errorBase.mensaje : undefined)
+                    return (
+                      <CampoMonto
+                        key={n}
+                        idBase={id}
+                        columna={n}
+                        nombre={catalogos.columnas[n] ?? `Columna ${n} de la DJ 1949`}
+                        valor={montos[n] ?? ''}
+                        error={err}
+                        onSalir={() => setTocados((t) => ({ ...t, [`m${n}`]: true }))}
+                        onCambio={(v) => {
+                          setMontos((m) => ({ ...m, [n]: v }))
+                          setErrorGrabar(null)
+                          if (calculo.tipo === 'error') setCalculo({ tipo: 'nada' })
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </fieldset>
+            ))}
           </section>
+
+          {calculo.tipo === 'listo' && (
+            <section className="tarjeta tabla-tarjeta" aria-labelledby={`${id}-fact`} tabIndex={-1} ref={resultados}>
+              <div className="ingreso-resultado-encabezado">
+                <div className="ingreso-resultado-titulo">
+                  <h2 className="ingreso-subtitulo" id={`${id}-fact`}>
+                    Factores calculados
+                  </h2>
+                  {calculoVigente && (
+                    <button type="button" className="boton boton-secundario" onClick={corregirFactores}>
+                      Corregir factores
+                    </button>
+                  )}
+                </div>
+                <p className={calculoVigente ? 'ingreso-estado' : 'ingreso-estado ingreso-estado-viejo'} role="status">
+                  {calculoVigente
+                    ? 'Calculados por el sistema a 8 decimales. Revisa los valores y pulsa Grabar, o corrígelos en la pestaña Factores.'
+                    : 'Cambiaste un dato después de calcular: vuelve a pulsar Calcular.'}
+                </p>
+              </div>
+              <div className="tabla-desplazable" tabIndex={0} role="region" aria-label="Factores calculados">
+                <table className="tabla tabla-factores">
+                  <caption className="sr-only">Monto y factor de cada columna, de la 8 a la 37</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Columna</th>
+                      <th scope="col" className="num">
+                        Monto
+                      </th>
+                      <th scope="col" className="num">
+                        Factor
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {calculo.factores.map((f) => (
+                      <tr key={f.columna} className={f.factor !== '0.00000000' ? 'fila-con-valor' : undefined}>
+                        <th scope="row">
+                          <Ayuda texto={catalogos.columnas[f.columna] ?? `Columna ${f.columna}`}>F{f.columna}</Ayuda>
+                        </th>
+                        <td className="num tabular">{formatearMonto(f.monto) ?? '—'}</td>
+                        <td className="num tabular">{celdaFactor(f.factor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* ---------- Pestaña Factores (HU-07, D24 F-5) ---------- */}
+        <div
+          role="tabpanel"
+          id={`${id}-panel-factores`}
+          aria-labelledby={`${id}-tab-factores`}
+          hidden={pestana !== 'factores'}
+          className="ingreso-panel"
+        >
+          <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-factores`}>
+            <h2 className="ingreso-subtitulo" id={`${id}-factores`}>
+              Factores
+            </h2>
+            {hayMontos && (
+              <Aviso tono="info">Al grabar por factores, los montos de la pestaña Montos no se guardan: solo se graban los factores.</Aviso>
+            )}
+            <p className="contenido-texto">
+              Escribe cada factor entre 0 y 1, con coma decimal. Al salir del campo se redondea a 8 decimales. Los vacíos valen 0.
+            </p>
+            <p
+              className={estadoFactores.excede || errorSuma ? 'ingreso-suma ingreso-suma-error' : 'ingreso-suma'}
+              id={`${id}-suma`}
+              aria-live="polite"
+            >
+              <span>Suma de factores 8 a 16 =</span> <strong className="tabular">{sumaTexto}</strong>
+              {estadoFactores.excede ? <span className="ingreso-suma-nota">Supera 1: corrige los factores para poder grabar.</span> : null}
+              {!estadoFactores.excede && errorSuma ? <span className="ingreso-suma-nota">{errorSuma}</span> : null}
+            </p>
+            {GRUPOS.map((g) => (
+              <fieldset key={g.titulo} className="ingreso-grupo">
+                <legend>{g.titulo}</legend>
+                <div className="ingreso-montos">
+                  {g.columnas.map((n) => {
+                    const err =
+                      (tocados[`f${n}`] || intentoEnviar ? estadoFactores.errores[n] : undefined) ??
+                      (errorBase?.destino.tipo === 'factor' && errorBase.destino.columna === n ? errorBase.mensaje : undefined)
+                    return (
+                      <CampoFactor
+                        key={n}
+                        idBase={id}
+                        columna={n}
+                        nombre={catalogos.columnas[n] ?? `Columna ${n} de la DJ 1949`}
+                        valor={factores[n] ?? ''}
+                        error={err}
+                        onSalir={() => {
+                          setTocados((t) => ({ ...t, [`f${n}`]: true }))
+                          // Escenario 3: al salir, el factor queda redondeado a 8 decimales.
+                          setFactores((f) => (f[n] ? { ...f, [n]: factorAlSalir(f[n]) } : f))
+                        }}
+                        onCambio={(v) => {
+                          setFactores((f) => ({ ...f, [n]: v }))
+                          setErrorGrabar(null)
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </fieldset>
+            ))}
+          </section>
+        </div>
+
+        {pestana === 'montos' && calculo.tipo === 'error' && calculo.error.destino.tipo === 'general' && (
+          <Aviso tono="error">{calculo.error.mensaje}</Aviso>
+        )}
+        {errorGrabar && errorGrabar.destino.tipo === 'general' && <Aviso tono="error">{errorGrabar.mensaje}</Aviso>}
+        {errorBase && errorBase.destino.tipo !== 'general' && errorBase.destino.tipo !== 'suma' && (
+          <Aviso tono="error">Revisa el campo marcado: {errorBase.mensaje}</Aviso>
         )}
 
         <div className="ingreso-acciones">
           <Link to="/calificaciones" className="boton boton-secundario">
             Cancelar
           </Link>
-          <button type="submit" className="boton boton-secundario" disabled={calculo.tipo === 'calculando'}>
-            {calculo.tipo === 'calculando' ? 'Calculando…' : 'Calcular'}
-          </button>
-          <button type="button" className="boton boton-primario" disabled={!grabable} onClick={grabarCalificacion} aria-describedby={`${id}-grabar-nota`}>
+          {pestana === 'montos' && (
+            <button
+              type="button"
+              className="boton boton-secundario"
+              disabled={calculo.tipo === 'calculando' || sinCalculo}
+              onClick={() => void calcularFactores()}
+            >
+              {calculo.tipo === 'calculando' ? 'Calculando…' : 'Calcular'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="boton boton-primario"
+            disabled={!grabable}
+            onClick={grabarCalificacion}
+            aria-describedby={`${id}-grabar-nota`}
+          >
             {grabando ? 'Grabando…' : 'Grabar'}
           </button>
           <p className="ingreso-nota" id={`${id}-grabar-nota`}>
-            {grabable ? 'Listo para grabar.' : 'Grabar se habilita después de calcular, y se deshabilita si cambias un dato.'}
+            {notaGrabar}
           </p>
         </div>
       </form>
@@ -412,7 +601,9 @@ function Encabezado() {
   return (
     <header className="contenido-encabezado">
       <h1 className="contenido-titulo">Ingresar calificación</h1>
-      <p className="contenido-texto">Ingreso por montos: el sistema calcula los factores de las columnas 8 a 37 (DJ 1949).</p>
+      <p className="contenido-texto">
+        Por montos, el sistema calcula los factores de las columnas 8 a 37 (DJ 1949). Por factores, los ingresas directamente.
+      </p>
     </header>
   )
 }

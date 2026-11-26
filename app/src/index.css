@@ -1271,6 +1271,116 @@ body > #root > .cargando {
   order: -1;
 }
 
+/* ---------- HU-07 · pestañas Montos y Factores (D24 F-5) ------------- */
+.pestanas {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--borde);
+}
+
+.pestana {
+  position: relative;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--texto-suave);
+  background: none;
+  border: 0;
+  border-radius: var(--radio) var(--radio) 0 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: color 150ms ease;
+}
+
+/* La línea de la pestaña activa: solo transform y opacidad */
+.pestana::after {
+  content: '';
+  position: absolute;
+  inset: auto 0.75rem -1px;
+  height: 2px;
+  background: var(--marca);
+  border-radius: 2px;
+  transform: scaleX(0.6);
+  opacity: 0;
+  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+.pestana[aria-selected='true'] {
+  color: var(--marca);
+}
+
+.pestana[aria-selected='true']::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.pestana:focus-visible {
+  outline: none;
+  box-shadow: var(--foco);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pestana:hover {
+    color: var(--texto);
+  }
+}
+
+.ingreso-panel {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.ingreso-panel[hidden] {
+  display: none;
+}
+
+.ingreso-resultado-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* La línea en vivo de la Figura 11: «Suma de factores 8 a 16 = X» */
+.ingreso-suma {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: baseline;
+  padding: 0.75rem 1rem;
+  font-size: 0.9375rem;
+  background: var(--superficie-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.ingreso-suma strong {
+  font-weight: 700;
+}
+
+.ingreso-suma-error {
+  color: var(--error);
+  background: var(--error-fondo);
+  border-color: var(--error-borde);
+}
+
+.ingreso-suma-nota {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pestana::after {
+    transition: opacity 120ms ease;
+    transform: none;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   .ingreso-estado {
     color: #7fd69d;

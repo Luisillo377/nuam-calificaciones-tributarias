@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango, formatearFactor, formatearMonto, montoChilenoATexto } from './formato'
+import {
+  celdaFactor,
+  celdaFactorActualizacion,
+  escaladoATexto,
+  factorChilenoATexto,
+  factorFueraDeRango,
+  formatearFactor,
+  formatearMonto,
+  montoChilenoATexto,
+  sumarFactores,
+  textoAEscalado,
+} from './formato'
 
 // G8 · HU-05 · formato chileno de factores (RNF-07) desde el texto exacto (RNF-02).
 
@@ -144,5 +155,76 @@ describe('I7 · montoChilenoATexto', () => {
     const fuente = (await import('./formato.ts?raw')).default
     const cuerpo = fuente.slice(fuente.indexOf('export function montoChilenoATexto'))
     expect(cuerpo).not.toMatch(/\bNumber\(|parseFloat|parseInt|\+t\b/)
+  })
+})
+
+// J7 · HU-07 · factores chilenos a texto exacto de 8 decimales y suma con BigInt, sin Number (D24 F-6)
+
+describe('J7 · factorChilenoATexto', () => {
+  const ok = (e: string, t: string | null) => expect(factorChilenoATexto(e)).toEqual({ ok: true, texto: t })
+  const mal = (e: string) => expect(factorChilenoATexto(e).ok).toBe(false)
+
+  it('escenario 3: 9 decimales se redondean a 8 con halfExpand', () => {
+    ok('0,123456789', '0.12345679')
+    ok('0,123456784', '0.12345678')
+    ok('0,123456785', '0.12345679')
+    ok('0,000000005', '0.00000001')
+    ok('0,000000004999', '0.00000000')
+    ok('0,999999995', '1.00000000')
+    ok('0,99999999499999', '0.99999999')
+  })
+
+  it('siempre 8 decimales, con coma decimal y sin ceros de más', () => {
+    ok('0,52277431', '0.52277431')
+    ok('0,5', '0.50000000')
+    ok('1', '1.00000000')
+    ok('0', '0.00000000')
+    ok('00,25', '0.25000000')
+    ok('  0,3  ', '0.30000000')
+  })
+
+  it('el tope es 1 después de redondear: 1,000000001 pasa y 1,00000001 no', () => {
+    ok('1,000000001', '1.00000000')
+    ok('1,000000004', '1.00000000')
+    mal('1,000000005')
+    mal('1,00000001')
+    mal('2')
+    expect(factorChilenoATexto('1,00000001')).toEqual({ ok: false, error: 'El factor debe estar entre 0 y 1.' })
+  })
+
+  it('vacío = sin factor', () => {
+    ok('', null)
+    ok('   ', null)
+    expect(factorChilenoATexto(null)).toEqual({ ok: true, texto: null })
+  })
+
+  it('rechaza letras, negativos, punto decimal y miles', () => {
+    for (const e of ['abc', '0,5a', '1e-8', '-0,1', '−0,1', '0.5', '0,5,1', ',5', '1.000', '0 ,5']) mal(e)
+    expect(factorChilenoATexto('-0,1')).toEqual({ ok: false, error: 'Los factores no pueden ser negativos.' })
+    expect(factorChilenoATexto('abc')).toEqual({ ok: false, error: 'Escribe el factor con coma decimal, por ejemplo 0,52277431.' })
+  })
+})
+
+describe('J7 · suma exacta con BigInt', () => {
+  it('el ejemplo del HDU suma exactamente 1,00000000 (en punto flotante daría 0,99999999…)', () => {
+    const s = sumarFactores(['0.52277431', '0.17400052', '0.30322517'])
+    expect(s).toBe(100_000_000n)
+    expect(escaladoATexto(s)).toBe('1.00000000')
+  })
+
+  it('1,05 supera 1; los nulos valen 0; textos cortos se escalan bien', () => {
+    expect(escaladoATexto(sumarFactores(['0.6', '0.2', '0.25']))).toBe('1.05000000')
+    expect(sumarFactores([null, undefined, '0.00000001'])).toBe(1n)
+    expect(textoAEscalado('0.5')).toBe(50_000_000n)
+    expect(textoAEscalado('1')).toBe(100_000_000n)
+    expect(escaladoATexto(0n)).toBe('0.00000000')
+    expect(escaladoATexto(900_000_001n)).toBe('9.00000001')
+  })
+
+  it('no usa Number ni parseFloat', async () => {
+    const fuente = (await import('./formato.ts?raw')).default
+    const cuerpo = fuente.slice(fuente.indexOf('export type FactorConvertido'))
+    expect(cuerpo).toContain('BigInt(')
+    expect(cuerpo).not.toMatch(/\bNumber\(|parseFloat|parseInt|\+t\b|Math\./)
   })
 })

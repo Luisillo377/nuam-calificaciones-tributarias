@@ -112,3 +112,53 @@ export function montoChilenoATexto(entrada: string | null | undefined): MontoCon
   if ((m[2] ?? '').length > 8) return { ok: false, error: 'El monto admite hasta 8 decimales.' }
   return { ok: true, texto: decimales ? `${entero}.${decimales}` : entero }
 }
+
+/**
+ * HU-07 · D24 F-6 (escenario 3): un factor escrito en formato chileno
+ * («0,123456789») pasa a texto decimal exacto de 8 decimales («0.12345679»).
+ * Más de 8 decimales se REDONDEAN a 8 con halfExpand (D22 Z-3, el cast de
+ * NUMERIC), SOLO con texto y BigInt, sin pasar por punto flotante (RNF-02).
+ *
+ * Reglas: dígitos y una coma decimal, sin signo ni puntos de miles (un factor
+ * va de 0 a 1). Después de redondear debe quedar entre 0 y 1: «1,000000001»
+ * pasa (queda 1,00000000) y «1,00000001» no. Vacío = sin factor (vale 0).
+ */
+export type FactorConvertido = { ok: true; texto: string | null } | { ok: false; error: string }
+
+const FACTOR_CHILENO = /^(\d+)(?:,(\d+))?$/
+/** 1 en la escala de 8 decimales (× 10⁸). */
+export const UNO_ESCALADO = 100_000_000n
+
+/** Entero escalado (× 10⁸) → texto decimal con 8 decimales: 105000000n → «1.05000000». */
+export function escaladoATexto(valor: bigint): string {
+  const s = valor.toString().padStart(9, '0')
+  return `${s.slice(0, -8)}.${s.slice(-8)}`
+}
+
+/** Texto decimal exacto con hasta 8 decimales («0.5», «1.00000000») → entero escalado × 10⁸. */
+export function textoAEscalado(texto: string): bigint {
+  const [entero, fraccion = ''] = texto.split('.')
+  return BigInt(entero + fraccion.padEnd(8, '0').slice(0, 8))
+}
+
+export function factorChilenoATexto(entrada: string | null | undefined): FactorConvertido {
+  const t = (entrada ?? '').trim()
+  if (t === '') return { ok: true, texto: null }
+  if (/^[-−]/.test(t)) return { ok: false, error: 'Los factores no pueden ser negativos.' }
+  const m = FACTOR_CHILENO.exec(t)
+  if (!m) return { ok: false, error: 'Escribe el factor con coma decimal, por ejemplo 0,52277431.' }
+  const decimales = m[2] ?? ''
+  const ocho = decimales.slice(0, 8).padEnd(8, '0')
+  // halfExpand: el noveno decimal 5 o más sube el octavo (todo positivo)
+  const sube = decimales.length > 8 && decimales[8] >= '5'
+  const escalado = BigInt(m[1] + ocho) + (sube ? 1n : 0n)
+  if (escalado > UNO_ESCALADO) return { ok: false, error: 'El factor debe estar entre 0 y 1.' }
+  return { ok: true, texto: escaladoATexto(escalado) }
+}
+
+/** Suma exacta de factores en texto decimal («0.52277431», …) con BigInt; los nulos valen 0. */
+export function sumarFactores(textos: ReadonlyArray<string | null | undefined>): bigint {
+  let suma = 0n
+  for (const t of textos) if (t) suma += textoAEscalado(t)
+  return suma
+}

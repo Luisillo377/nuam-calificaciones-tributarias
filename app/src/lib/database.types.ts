@@ -697,6 +697,10 @@ export type Database = {
       es_analista: { Args: never; Returns: boolean }
       es_auditor: { Args: never; Returns: boolean }
       fn_foto_calificacion: { Args: { p_id: number }; Returns: Json }
+      ingresar_por_factores: {
+        Args: { p_cabecera: Json; p_factores: Json }
+        Returns: number
+      }
       ingresar_por_montos: {
         Args: { p_cabecera: Json; p_montos: Json }
         Returns: number
@@ -715,6 +719,7 @@ export type Database = {
       registrar_consentimiento: { Args: never; Returns: string }
       rut_valido: { Args: { p_rut: string }; Returns: boolean }
       sesion_vigente: { Args: never; Returns: boolean }
+      validar_factores: { Args: { p_factores: Json }; Returns: undefined }
       validar_montos: { Args: { p_montos: Json }; Returns: undefined }
     }
     Enums: {

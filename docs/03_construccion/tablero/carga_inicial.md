@@ -96,7 +96,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-24 | HU-04 | S2 | Por hacer (NUAM-46, 47) |
 | NUAM-25 | HU-05 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-48, 49 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-26 | HU-06 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-50, 51, 52 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-27 | HU-07 | S3 | En progreso desde el 25-nov (D24; subtareas NUAM-53, 54) |
+| NUAM-27 | HU-07 | S3 | En progreso desde el 25-nov (D24). NUAM-53 en Hecho; NUAM-54 construida, espera M1 a M3 tras el 27-nov |
 | NUAM-28..35 | HU-08 a HU-15 | S3 | Por hacer (subtareas NUAM-55..67) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
@@ -133,3 +133,5 @@ E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hec
 **Actualización (23-nov, cierre):** la **HU-06 queda cerrada técnicamente** y pasa a *En revisión*, como la HU-05. Z-7 y H-5 se corrigieron en `71065a5`, y M4 está en verde: se entra por el botón, se calcula sin grabar y no queda nada en la base (`85176f9`). El Tech Lead repitió lint, tipos, `npm test` 214/214 y el build, y verificó en la nube 7 calificaciones, 31 registros de bitácora y 0 sesiones. El programador informó `test:api` 34/34. NUAM-50, 51 y 52 pasan a *Hecho*. La HU-07 parte solo cuando el Tech Lead emita su encargo.
 
 **Actualización (25-nov):** la **HU-07** (Sprint 3) parte hoy, porque la HU-06 está cerrada técnicamente y subida (D24). NUAM-27 pasa a *En progreso*. Encargo: `HU-07_ingreso_factores.md`. Las pruebas manuales van después de la defensa del 27-nov.
+
+**Actualización (26-nov):** en la HU-07, la migración `20261125120000` quedó aplicada con el OK del usuario y `db:test` da 155/155. **NUAM-53 (T1) pasa a *Hecho*.** T2 (NUAM-54) está construida y revisada por el Tech Lead (`npm test` 236/236; `test:api` 39/39 informado). Solo faltan M1 a M3, con la sesión del usuario después de la defensa del 27-nov.

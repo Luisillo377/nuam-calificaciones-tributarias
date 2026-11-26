@@ -490,6 +490,24 @@ El ensayo revertido informado dio 155/155. **Se aprueba el `db push`.**
 | Z-5 | **Se acepta `22023`** para `FACTOR_INVALIDO`, `FACTORES_EN_CERO` y `SUMA_FACTORES_EXCEDE`. | Es el mismo SQLSTATE de los demás errores de entrada de D23. La app traduce por el prefijo, no por el SQLSTATE. |
 | Z-6 | **Se acepta.** `t_codigo` corta en el punto decimal, y J2 compara el mensaje completo `SUMA_FACTORES_EXCEDE:1.05000000`. | Cambiar `t_codigo` tocaría las 148 pruebas anteriores sin necesidad. En la app, el código se separa en el primer `": "` y no en el punto (J8). |
 
+**Adenda del 26-nov: revisión de T2 (commits `d9eff73`, `ab51e65` y `e31f4ef`).**
+
+Lo que revisó el Tech Lead:
+- Repitió lint, tipos, `npm test` (236/236) y el build.
+- Leyó `factorChilenoATexto`, que solo usa texto y `BigInt`. El redondeo `halfExpand` depende solo del noveno decimal, y el acarreo a 1 está cubierto («0,999999995» → 1).
+- Verificó en la nube:
+  - la última migración es `20261125120000`;
+  - las 4 funciones son `INVOKER` y `anon` no las puede ejecutar;
+  - `privado` tiene `USAGE` solo para `authenticated`;
+  - siguen las 7 calificaciones y no hay sesiones abiertas.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-7 | **Se acepta:** Enter no graba en la pestaña Factores. Para grabar hay que pulsar el botón. | Con 30 campos, un Enter por costumbre grabaría por accidente. Es una escritura que el usuario debe confirmar. |
+| Z-8 | Informativa. Componentes nativos, igual que en la HU-05 y la HU-06. | `pick-ui-library` no existe en el entorno. |
+
+**Estado:** T1 (NUAM-53) queda cerrada. T2 (NUAM-54) queda construida, pero no se cierra hasta tener M1 a M3, con la sesión del usuario y después del 27-nov (F-7).
+
 **Fuera de alcance (no es deuda; son otras HU):** editar una calificación grabada (HU-08), la carga de factores por CSV (HU-11, que reutilizará `validar_factores`) y la publicación oficial (HU-14).
 
 ## Historial

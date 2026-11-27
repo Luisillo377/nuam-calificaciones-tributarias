@@ -84,6 +84,11 @@ DECLARE
   v_sec1 integer;
   v_sec2 integer;
   f8_b   bigint;
+  v_ver  text;        -- HU-08
+  v_ofi  bigint;
+  v_k    bigint;
+  v_k2   bigint;
+  v_m11  numeric;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -519,6 +524,202 @@ BEGIN
   r := r || CASE WHEN coalesce(v_txt, '') = '' AND n = 1
                  THEN 'OK    HU07-J5 privado: USAGE solo para authenticated; preparar_calificacion y las tres RPC son INVOKER con search_path=public, EXECUTE solo para authenticated (la API no lo expone: J6)'
                  ELSE format('FALLA HU07-J5 %s · funciones en privado %s', v_txt, n) END;
+
+  -- =================================================================
+  -- HU-08 · Modificar y eliminar (D25) · HU08-K1 a HU08-K5
+  -- =================================================================
+  -- ---------- HU08-K1 · Criterio 1: modificar por montos recalcula y fecha ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id := ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TK1","fecha_pago":"02-01-2025","descripcion":"PRUEBA HU08 K1"}',
+                              '{"8":"100","9":"100"}');
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  SELECT modificado_en IS NULL INTO v_txt FROM calificaciones WHERE id = v_id;
+  RESET ROLE;   -- la bitácora la lee el dueño (María no la ve)
+  SELECT count(*) INTO v_n2 FROM bitacora WHERE calificacion_id = v_id;
+  SET LOCAL ROLE authenticated;
+  v_k := modificar_por_montos(v_id, jsonb_build_object('version', v_ver, 'descripcion', 'PRUEBA HU08 K1 modificada'),
+                              '{"8":"100","9":"300"}');
+  -- sin cambios: no escribe nada y devuelve el mismo id
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  RESET ROLE;
+  SELECT count(*) INTO f8_b FROM bitacora WHERE calificacion_id = v_id;
+  SET LOCAL ROLE authenticated;
+  v_k2 := modificar_por_montos(v_id, jsonb_build_object('version', v_ver, 'descripcion', 'PRUEBA HU08 K1 modificada'),
+                               '{"8":"100","9":"300"}');
+  RESET ROLE;
+  SELECT max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 9), max(monto) FILTER (WHERE columna = 9)
+    INTO f8, f9, f10 FROM factores WHERE calificacion_id = v_id;
+  SELECT count(*) FILTER (WHERE valor_anterior ->> 'descripcion' = 'PRUEBA HU08 K1' AND valor_nuevo ->> 'descripcion' = 'PRUEBA HU08 K1 modificada'),
+         count(*) FILTER (WHERE (valor_anterior ->> 'columna') = '8' AND (valor_anterior ->> 'factor')::numeric = 0.5 AND (valor_nuevo ->> 'factor')::numeric = 0.25
+                                AND (valor_anterior ->> 'monto')::numeric = 100 AND (valor_nuevo ->> 'monto')::numeric = 100),
+         count(*) FILTER (WHERE (valor_anterior ->> 'columna') = '9' AND (valor_anterior ->> 'monto')::numeric = 100 AND (valor_nuevo ->> 'monto')::numeric = 300
+                                AND (valor_anterior ->> 'factor')::numeric = 0.5 AND (valor_nuevo ->> 'factor')::numeric = 0.75),
+         count(*)
+    INTO f11, v_num, n, v_sec1
+    FROM bitacora WHERE calificacion_id = v_id AND accion = 'UPDATE' AND usuario_id = MARIA::uuid;
+  r := r || CASE WHEN v_k = v_id AND v_k2 = v_id AND v_txt = 'true'
+                      AND (SELECT modificado_en IS NOT NULL FROM calificaciones WHERE id = v_id)
+                      AND f8 = 0.25 AND f9 = 0.75 AND f10 = 300
+                      AND f11 = 1 AND v_num = 1 AND n = 1 AND v_sec1 = 3 AND f8_b = v_n2 + 3
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_id) = f8_b
+                 THEN 'OK    HU08-K1 María modifica por montos: F8 0,25 y F9 0,75 recalculados, modificado_en con fecha; bitácora con 3 UPDATE (descripción, columna 8 y columna 9, con valor anterior y nuevo), ninguno de los factores sin cambio; grabar sin cambios no escribe'
+                 ELSE format('FALLA HU08-K1 id %s/%s · sin fecha antes %s · F8 %s F9 %s M9 %s · bitácora desc %s col8 %s col9 %s total %s · antes %s después %s',
+                             v_k, v_k2, v_txt, f8, f9, f10, f11, v_num, n, v_sec1, v_n2, f8_b) END;
+
+  -- ---------- HU08-K2 · Modificar por factores; suma 1,05 no cambia nada ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  v_k := modificar_por_factores(v_id, jsonb_build_object('version', v_ver), '{"8":"0.4","9":"0.6","20":"1"}');
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  RESET ROLE;
+  SELECT count(*) INTO v_n2 FROM bitacora WHERE calificacion_id = v_id;
+  SET LOCAL ROLE authenticated;
+  SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna)) INTO v_md5
+    FROM factores WHERE calificacion_id = v_id;
+  v_txt := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"0.6","9":"0.2","11":"0.25"}')$q$,
+                           v_id, jsonb_build_object('version', v_ver, 'descripcion', 'NO DEBE QUEDAR')));
+  RESET ROLE;
+  SELECT count(*) FILTER (WHERE monto IS NULL), max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 9),
+         max(factor) FILTER (WHERE columna = 20)
+    INTO n, f8, f9, f10 FROM factores WHERE calificacion_id = v_id;
+  r := r || CASE WHEN v_k = v_id AND n = 30 AND f8 = 0.4 AND f9 = 0.6 AND f10 = 1
+                      AND v_txt = '22023|SUMA_FACTORES_EXCEDE:1'
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_id) = v_n2
+                      AND (SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna))
+                             FROM factores WHERE calificacion_id = v_id) = v_md5
+                      AND (SELECT descripcion FROM calificaciones WHERE id = v_id) = 'PRUEBA HU08 K1 modificada'
+                 THEN 'OK    HU08-K2 modificar por factores: 30 montos en null y F8 0,4, F9 0,6, F20 1; la suma 1,05 responde SUMA_FACTORES_EXCEDE y no cambia ni la fila ni la bitácora'
+                 ELSE format('FALLA HU08-K2 id %s · montos null %s · F8 %s F9 %s F20 %s · suma 1,05 %s', v_k, n, f8, f9, f10, v_txt) END;
+
+  -- ---------- HU08-K3 · Oficial (RF-08): se modifica el ajuste de Corredora X ---
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TK3', 'AC', 'PRUEBA K3');
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TK3', '2025-07-01', 138300, NULL, 'OFICIAL K3', 'SISTEMA', PAULA::uuid)
+  RETURNING id INTO v_ofi;
+  INSERT INTO factores (calificacion_id, columna, monto, factor)
+  SELECT v_ofi, s.numero, CASE s.numero WHEN 8 THEN 40 WHEN 11 THEN 60 ELSE 0 END,
+         CASE s.numero WHEN 8 THEN 0.4 WHEN 11 THEN 0.6 ELSE 0 END FROM columnas_sii s;
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_ofi;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_k := modificar_por_factores(v_ofi, jsonb_build_object('version', v_ver, 'descripcion', 'AJUSTE K3'), '{"8":"0.3","11":"0.7"}');
+  v_k2 := modificar_por_montos(v_ofi, jsonb_build_object('version', v_ver), '{"8":"50","11":"50"}');
+  SELECT count(*), max(id) INTO n, v_id2 FROM v_calificaciones_vigentes WHERE instrumento = 'TK3';
+  RESET ROLE;
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*), max(id), max(f08) INTO v_n2, v_sec1, v_num FROM v_calificaciones_vigentes WHERE instrumento = 'TK3';
+  RESET ROLE;
+  SELECT max(factor) FILTER (WHERE columna = 8), max(monto) FILTER (WHERE columna = 8) INTO f8, f9 FROM factores WHERE calificacion_id = v_ofi;
+  SELECT max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 11), max(monto) FILTER (WHERE columna = 11)
+    INTO f10, f11, v_m11 FROM factores WHERE calificacion_id = v_k;
+  r := r || CASE WHEN v_k <> v_ofi AND v_k2 = v_k AND n = 1 AND v_id2 = v_k
+                      AND (SELECT count(*) FROM calificaciones WHERE calificacion_oficial_id = v_ofi) = 1
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_k AND corredor_id = cx AND origen = 'MANUAL'
+                                    AND calificacion_oficial_id = v_ofi AND descripcion = 'AJUSTE K3' AND creado_por = MARIA::uuid)
+                      AND f8 = 0.4 AND f9 = 40 AND (SELECT descripcion FROM calificaciones WHERE id = v_ofi) = 'OFICIAL K3'
+                      AND (SELECT modificado_en FROM calificaciones WHERE id = v_ofi) IS NULL
+                      AND v_n2 = 1 AND v_sec1 = v_ofi AND v_num = 0.4
+                      AND f10 = 0.5 AND f11 = 0.5 AND v_m11 = 50
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_k AND accion = 'INSERT') = 1
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_k AND accion = 'UPDATE') > 0
+                      AND NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = v_ofi AND accion = 'UPDATE')
+                 THEN 'OK    HU08-K3 modificar la oficial crea el ajuste de Corredora X (Manual, enlazado, INSERT y luego UPDATE en la bitácora); la oficial queda intacta, Andrés sigue viendo la oficial y la segunda modificación actualiza el mismo ajuste'
+                 ELSE format('FALLA HU08-K3 ajuste %s/%s · María ve %s (%s) · oficial F8 %s M8 %s · Andrés ve %s (%s, F8 %s) · ajuste F8 %s F11 %s M11 %s',
+                             v_k, v_k2, n, v_id2, f8, f9, v_n2, v_sec1, v_num, f10, f11, v_m11) END;
+
+  -- ---------- HU08-K4 · Quién y qué: roles, otra corredora, campos y versión ---
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  v_txt := '';
+  FOR v_b IN SELECT * FROM (VALUES (JORGE, 'aal1', '42501|SOLO_ANALISTA'), (PAULA, 'aal2', '42501|SOLO_ANALISTA'),
+                                   (ANDRES, 'aal1', 'P0002|CALIFICACION_NO_ENCONTRADA')) AS t(uid, aal, esperado) LOOP
+    PERFORM t_como(v_b.uid, v_b.aal);
+    SET LOCAL ROLE authenticated;
+    v_txt2 := t_codigo(format($q$SELECT modificar_por_montos(%s, %L::jsonb, '{"8":"1"}')$q$, v_id, jsonb_build_object('version', v_ver)));
+    IF v_txt2 IS DISTINCT FROM v_b.esperado THEN v_txt := v_txt || format(' [%s montos → %s]', v_b.uid, v_txt2); END IF;
+    v_txt2 := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"1"}')$q$, v_id, jsonb_build_object('version', v_ver)));
+    IF v_txt2 IS DISTINCT FROM v_b.esperado THEN v_txt := v_txt || format(' [%s factores → %s]', v_b.uid, v_txt2); END IF;
+    v_txt2 := t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, v_id, v_ver));
+    IF v_txt2 IS DISTINCT FROM v_b.esperado THEN v_txt := v_txt || format(' [%s eliminar → %s]', v_b.uid, v_txt2); END IF;
+    RESET ROLE;
+  END LOOP;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  FOR v_b IN
+    SELECT * FROM (VALUES
+      (jsonb_build_object('version', v_ver, 'instrumento', 'TOTRO'),  '22023|CAMPO_NO_EDITABLE:instrumento'),
+      (jsonb_build_object('version', v_ver, 'corredor_id', cy),       '22023|CAMPO_NO_EDITABLE:corredor_id'),
+      (jsonb_build_object('version', v_ver, 'origen', 'SISTEMA'),     '22023|CAMPO_NO_EDITABLE:origen'),
+      (jsonb_build_object('version', v_ver, 'fecha_pago', '03-01-2025'), '22023|CAMPO_NO_EDITABLE:fecha_pago'),
+      (jsonb_build_object('version', '2000-01-01 00:00:00+00'),       '22023|CALIFICACION_DESACTUALIZADA'),
+      (jsonb_build_object('descripcion', 'sin versión'),              '22023|CABECERA_INCOMPLETA:version'),
+      (jsonb_build_object('version', 'ayer'),                         '22023|CABECERA_INCOMPLETA:version'),
+      (jsonb_build_object('version', v_ver, 'descripcion', ''),       '22023|CABECERA_INCOMPLETA:descripcion'),
+      (jsonb_build_object('version', v_ver, 'isfut', 'si'),           '22023|CABECERA_INCOMPLETA:isfut'),
+      (jsonb_build_object('version', v_ver, 'factor_actualizacion', '-1'), '22023|CABECERA_INCOMPLETA:factor_actualizacion'),
+      ('[]'::jsonb,                                                   '22023|CABECERA_INCOMPLETA:cambios')
+    ) AS t(cambios, esperado)
+  LOOP
+    v_txt2 := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"0.4","9":"0.6","20":"1"}')$q$, v_id, v_b.cambios));
+    IF v_txt2 IS DISTINCT FROM v_b.esperado THEN v_txt := v_txt || format(' [%s → %s]', v_b.cambios, v_txt2); END IF;
+  END LOOP;
+  v_txt2 := t_codigo(format($q$SELECT eliminar_calificacion(%s, '2000-01-01 00:00:00+00')$q$, v_id));
+  IF v_txt2 <> '22023|CALIFICACION_DESACTUALIZADA' THEN v_txt := v_txt || format(' [eliminar versión antigua → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo($q$SELECT modificar_por_montos(-1, '{"version":"2025-01-01 00:00:00+00"}', '{"8":"1"}')$q$);
+  IF v_txt2 <> 'P0002|CALIFICACION_NO_ENCONTRADA' THEN v_txt := v_txt || format(' [id inexistente → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo(format($q$SELECT modificar_por_montos(%s, %L::jsonb, '{"8":"0"}')$q$, v_id, jsonb_build_object('version', v_ver)));
+  IF v_txt2 <> '22012|MONTOS_EN_CERO' THEN v_txt := v_txt || format(' [montos en cero → %s]', v_txt2); END IF;
+  RESET ROLE;
+  -- permisos de las funciones nuevas o redefinidas
+  SELECT string_agg(p.oid::regprocedure::text || ' ' || x.problema, ', ') INTO v_txt2
+    FROM pg_proc p
+    CROSS JOIN LATERAL (SELECT concat_ws(' ',
+        CASE WHEN p.prosecdef THEN 'DEFINER' END,
+        CASE WHEN NOT coalesce(p.proconfig @> ARRAY['search_path=public'], false) THEN 'sin search_path=public' END,
+        CASE WHEN has_function_privilege('anon', p.oid, 'EXECUTE') THEN 'anon EXECUTE' END,
+        CASE WHEN NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') THEN 'authenticated sin EXECUTE' END,
+        CASE WHEN EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)
+             THEN 'PUBLIC EXECUTE' END) AS problema) x
+   WHERE (p.pronamespace = 'privado'::regnamespace
+          OR p.oid IN ('public.ajustar_calificacion_oficial(bigint,jsonb,text)'::regprocedure,
+                       'public.modificar_por_montos(bigint,jsonb,jsonb)'::regprocedure,
+                       'public.modificar_por_factores(bigint,jsonb,jsonb)'::regprocedure,
+                       'public.eliminar_calificacion(bigint,text)'::regprocedure))
+     AND x.problema <> '';
+  r := r || CASE WHEN v_txt = '' AND v_txt2 IS NULL
+                      AND (SELECT descripcion FROM calificaciones WHERE id = v_id) = 'PRUEBA HU08 K1 modificada'
+                 THEN 'OK    HU08-K4 Jorge y Paula reciben 42501; Andrés recibe CALIFICACION_NO_ENCONTRADA al modificar o eliminar lo de María; instrumento, corredora, origen y fecha dan CAMPO_NO_EDITABLE; versión antigua, CALIFICACION_DESACTUALIZADA; las funciones son INVOKER con search_path=public y EXECUTE solo para authenticated'
+                 ELSE format('FALLA HU08-K4%s · permisos %s', v_txt, v_txt2) END;
+
+  -- ---------- HU08-K5 · Criterio 2: eliminar una propia; la oficial no; el ajuste sí ---
+  SELECT count(*) INTO v_n2 FROM calificaciones;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  PERFORM eliminar_calificacion(v_id, v_ver);
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_ofi;
+  v_txt := t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, v_ofi, v_ver));
+  SELECT max(id) INTO v_id2 FROM v_calificaciones_vigentes WHERE instrumento = 'TK3';
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_k;
+  PERFORM eliminar_calificacion(v_k, v_ver);
+  SELECT count(*), max(id) INTO n, v_k2 FROM v_calificaciones_vigentes WHERE instrumento = 'TK3';
+  RESET ROLE;
+  SELECT count(*) INTO f8_b FROM calificaciones;
+  r := r || CASE WHEN f8_b = v_n2 - 2
+                      AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE id IN (v_id, v_k))
+                      AND NOT EXISTS (SELECT 1 FROM factores WHERE calificacion_id IN (v_id, v_k))
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = v_ofi)
+                      AND (SELECT count(*) FROM factores WHERE calificacion_id = v_ofi) = 30
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_id AND accion = 'DELETE' AND usuario_id = MARIA::uuid
+                             AND valor_anterior ->> 'instrumento' = 'TK1' AND valor_anterior ->> 'descripcion' = 'PRUEBA HU08 K1 modificada'
+                             AND (valor_anterior -> 'factores' ->> '8')::numeric = 0.4 AND valor_nuevo IS NULL) = 1
+                      AND v_txt = '42501|OFICIAL_NO_SE_ELIMINA'
+                      AND v_id2 = v_k AND n = 1 AND v_k2 = v_ofi
+                 THEN 'OK    HU08-K5 María elimina una propia: desaparecen solo esa fila y sus 30 factores, y la bitácora guarda el DELETE con la foto completa; la oficial responde OFICIAL_NO_SE_ELIMINA; al eliminar el ajuste, María vuelve a ver la oficial'
+                 ELSE format('FALLA HU08-K5 filas %s→%s · oficial %s · antes ve %s · después ve %s (%s)', v_n2, f8_b, v_txt, v_id2, n, v_k2) END;
 
   -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----
   PERFORM t_como(ANDRES);

@@ -520,10 +520,14 @@ BEGIN
                              'public.ingresar_por_factores(jsonb,jsonb)'::regprocedure)
                AND x.problema <> ''))
     INTO v_txt;
-  SELECT count(*) INTO n FROM pg_proc WHERE pronamespace = 'privado'::regnamespace;
-  r := r || CASE WHEN coalesce(v_txt, '') = '' AND n = 1
-                 THEN 'OK    HU07-J5 privado: USAGE solo para authenticated; preparar_calificacion y las tres RPC son INVOKER con search_path=public, EXECUTE solo para authenticated (la API no lo expone: J6)'
-                 ELSE format('FALLA HU07-J5 %s · funciones en privado %s', v_txt, n) END;
+  -- Adenda de D25, Z-1: ninguna función de privado es ejecutable por anon ni PUBLIC (no se cuentan)
+  SELECT count(*) INTO n FROM pg_proc p
+   WHERE p.pronamespace = 'privado'::regnamespace
+     AND (has_function_privilege('anon', p.oid, 'EXECUTE')
+          OR EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0));
+  r := r || CASE WHEN coalesce(v_txt, '') = '' AND n = 0
+                 THEN 'OK    HU07-J5 privado: USAGE solo para authenticated; ninguna función de privado ejecutable por anon ni PUBLIC; preparar_calificacion y las tres RPC son INVOKER con search_path=public, EXECUTE solo para authenticated (la API no lo expone: J6)'
+                 ELSE format('FALLA HU07-J5 %s · funciones de privado ejecutables por anon o PUBLIC %s', v_txt, n) END;
 
   -- =================================================================
   -- HU-08 · Modificar y eliminar (D25) · HU08-K1 a HU08-K5
@@ -606,8 +610,44 @@ BEGIN
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
   v_k := modificar_por_factores(v_ofi, jsonb_build_object('version', v_ver, 'descripcion', 'AJUSTE K3'), '{"8":"0.3","11":"0.7"}');
-  v_k2 := modificar_por_montos(v_ofi, jsonb_build_object('version', v_ver), '{"8":"50","11":"50"}');
+  -- Adenda de D25, H-1: con el ajuste ya creado, modificar la oficial no pisa el ajuste
+  SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna)) INTO v_md5
+    FROM factores WHERE calificacion_id = v_k;
+  v_txt := t_codigo(format($q$SELECT modificar_por_montos(%s, %L::jsonb, '{"8":"50","11":"50"}')$q$,
+                           v_ofi, jsonb_build_object('version', v_ver, 'descripcion', 'NO DEBE QUEDAR')));
+  v_txt2 := (SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna))
+               FROM factores WHERE calificacion_id = v_k);
+  -- la segunda modificación se hace sobre el ajuste, con su propia versión
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_k;
+  v_k2 := modificar_por_montos(v_k, jsonb_build_object('version', v_ver), '{"8":"50","11":"50"}');
   SELECT count(*), max(id) INTO n, v_id2 FROM v_calificaciones_vigentes WHERE instrumento = 'TK3';
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = '22023|CALIFICACION_DESACTUALIZADA' AND v_txt2 = v_md5
+                      AND (SELECT descripcion FROM calificaciones WHERE id = v_k) = 'AJUSTE K3'
+                 THEN 'OK    HU08-K3 (H-1) con el ajuste ya creado, modificar la oficial responde CALIFICACION_DESACTUALIZADA y no escribe nada en el ajuste'
+                 ELSE format('FALLA HU08-K3 (H-1) %s · ajuste cambiado %s', v_txt, v_txt2 IS DISTINCT FROM v_md5) END;
+  -- Adenda de D25, H-2: la llave de la oficial ya la ocupa una calificación propia (no ajuste)
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TK3D', 'AC', 'PRUEBA K3D');
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TK3D', '2025-07-02', 138301, NULL, 'OFICIAL K3D', 'SISTEMA', PAULA::uuid)
+  RETURNING id INTO f8_b;
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT f8_b, s.numero, CASE s.numero WHEN 8 THEN 1 ELSE 0 END FROM columnas_sii s;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_ajuste2 := ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TK3D","fecha_pago":"02-07-2025","secuencia_evento":"138301","descripcion":"PROPIA K3D"}',
+                                 '{"8":"1"}');
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = f8_b;
+  v_txt := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"0.5"}')$q$, f8_b, jsonb_build_object('version', v_ver)));
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = '22023|CALIFICACION_DUPLICADA'
+                      AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE calificacion_oficial_id = f8_b)
+                      AND (SELECT max(factor) FROM factores WHERE calificacion_id = v_ajuste2 AND columna = 8) = 1
+                 THEN 'OK    HU08-K3 (H-2) si la corredora ya tiene una calificación propia con la llave de la oficial, modificar la oficial responde CALIFICACION_DUPLICADA y no crea ni cambia nada'
+                 ELSE format('FALLA HU08-K3 (H-2) %s', v_txt) END;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
   RESET ROLE;
   PERFORM t_como(ANDRES);
   SET LOCAL ROLE authenticated;
@@ -627,7 +667,7 @@ BEGIN
                       AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_k AND accion = 'INSERT') = 1
                       AND (SELECT count(*) FROM bitacora WHERE calificacion_id = v_k AND accion = 'UPDATE') > 0
                       AND NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = v_ofi AND accion = 'UPDATE')
-                 THEN 'OK    HU08-K3 modificar la oficial crea el ajuste de Corredora X (Manual, enlazado, INSERT y luego UPDATE en la bitácora); la oficial queda intacta, Andrés sigue viendo la oficial y la segunda modificación actualiza el mismo ajuste'
+                 THEN 'OK    HU08-K3 modificar la oficial crea el ajuste de Corredora X (Manual, enlazado, INSERT y luego UPDATE en la bitácora); la oficial queda intacta, Andrés sigue viendo la oficial y la segunda modificación (sobre el ajuste) actualiza el mismo ajuste'
                  ELSE format('FALLA HU08-K3 ajuste %s/%s · María ve %s (%s) · oficial F8 %s M8 %s · Andrés ve %s (%s, F8 %s) · ajuste F8 %s F11 %s M11 %s',
                              v_k, v_k2, n, v_id2, f8, f9, v_n2, v_sec1, v_num, f10, f11, v_m11) END;
 
@@ -787,6 +827,23 @@ BEGIN
   r := r || t_debe_fallar('H10 columna escrita como «08»', ARRAY[
     format($q$SELECT ajustar_calificacion_oficial(%s, '{"08": 0.5}'::jsonb)$q$, v_copec)]);
   RESET ROLE;
+  -- H13 · adenda de D25, H-2: la llave de la oficial ya la ocupa una calificación propia de X (no ajuste)
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TH13', 'AC', 'PRUEBA H13');
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TH13', '2025-08-01', 139300, NULL, 'OFICIAL H13', 'SISTEMA', PAULA::uuid)
+  RETURNING id INTO v_id;
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT v_id, s.numero, CASE s.numero WHEN 8 THEN 1 ELSE 0 END FROM columnas_sii s;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  PERFORM ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TH13","fecha_pago":"01-08-2025","secuencia_evento":"139300","descripcion":"PROPIA H13"}',
+                                '{"8":"1"}');
+  v_txt := t_codigo(format($q$SELECT ajustar_calificacion_oficial(%s, '{"8": 0.5, "11": 0.5}'::jsonb)$q$, v_id));
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = '22023|CALIFICACION_DUPLICADA' AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE calificacion_oficial_id = v_id)
+                 THEN 'OK    H13 ajustar una oficial cuya llave ya ocupa una calificación propia de la corredora responde CALIFICACION_DUPLICADA (no un éxito vacío)'
+                 ELSE format('FALLA H13 %s', v_txt) END;
 
   -- Solo un analista ajusta (auditor y administrador no)
   PERFORM t_como(JORGE);

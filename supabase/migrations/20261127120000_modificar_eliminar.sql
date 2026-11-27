@@ -214,6 +214,11 @@ BEGIN
     -- Otra persona de la misma corredora lo creó al mismo tiempo: se usa ese.
     SELECT id INTO v_ajuste_id FROM calificaciones
      WHERE calificacion_oficial_id = p_oficial_id AND corredor_id = v_corredor;
+    -- Adenda de D25, H-2: la llave la ocupa una calificación propia que no es ajuste
+    IF v_ajuste_id IS NULL THEN
+      RAISE EXCEPTION 'CALIFICACION_DUPLICADA: tu corredora ya tiene una calificación propia con la misma llave'
+        USING ERRCODE = '22023';
+    END IF;
     RETURN v_ajuste_id;
   END;
 
@@ -324,6 +329,32 @@ BEGIN
   o_id := v_fila.id;
   o_es_oficial := v_fila.corredor_id IS NULL;
   o_mercado := v_fila.mercado;
+
+  -- Adenda de D25, H-1: si la corredora ya tiene el ajuste de esta oficial, la
+  -- pantalla quedó atrás (la grilla muestra el ajuste, no la oficial). No se
+  -- escribe nada: hay que abrir el ajuste y comparar su propia versión.
+  IF o_es_oficial AND EXISTS (SELECT 1 FROM calificaciones
+                               WHERE calificacion_oficial_id = p_id AND corredor_id = mi_corredor()) THEN
+    RAISE EXCEPTION 'CALIFICACION_DESACTUALIZADA: tu corredora ya tiene un ajuste de la calificación %; ábrelo para modificarlo', p_id
+      USING ERRCODE = '22023';
+  END IF;
+END $$;
+
+-- Adenda de D25, H-1 (carrera): el ajuste que obtiene una modificación de la
+-- oficial debe haberse creado en esta misma transacción. Si otra persona de la
+-- corredora lo creó entre la lectura y el INSERT, obtener_ajuste devuelve el de
+-- ella y no se escribe sobre sus cambios.
+CREATE OR REPLACE FUNCTION privado.exigir_ajuste_nuevo(p_ajuste_id bigint, p_oficial_id bigint)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM 1 FROM calificaciones WHERE id = p_ajuste_id FOR UPDATE;
+  IF (SELECT creado_en FROM calificaciones WHERE id = p_ajuste_id) IS DISTINCT FROM now() THEN
+    RAISE EXCEPTION 'CALIFICACION_DESACTUALIZADA: tu corredora ya tiene un ajuste de la calificación %; ábrelo para modificarlo', p_oficial_id
+      USING ERRCODE = '22023';
+  END IF;
 END $$;
 
 -- La versión es el texto exacto de coalesce(modificado_en, creado_en) que leyó la
@@ -416,7 +447,7 @@ BEGIN
 
   v_id := CASE WHEN v.o_es_oficial THEN privado.obtener_ajuste(v.o_id) ELSE v.o_id END;
   IF v.o_es_oficial THEN
-    PERFORM 1 FROM calificaciones WHERE id = v_id FOR UPDATE;
+    PERFORM privado.exigir_ajuste_nuevo(v_id, v.o_id);
   END IF;
 
   PERFORM privado.actualizar_cabecera(v_id, v.o_descripcion, v.o_isfut, v.o_factor_actualizacion);
@@ -446,7 +477,7 @@ BEGIN
 
   v_id := CASE WHEN v.o_es_oficial THEN privado.obtener_ajuste(v.o_id) ELSE v.o_id END;
   IF v.o_es_oficial THEN
-    PERFORM 1 FROM calificaciones WHERE id = v_id FOR UPDATE;
+    PERFORM privado.exigir_ajuste_nuevo(v_id, v.o_id);
   END IF;
 
   PERFORM privado.actualizar_cabecera(v_id, v.o_descripcion, v.o_isfut, v.o_factor_actualizacion);
@@ -499,6 +530,7 @@ REVOKE ALL ON FUNCTION
   privado.leer_version(jsonb),
   privado.leer_fila(bigint, timestamptz),
   privado.actualizar_cabecera(bigint, text, boolean, numeric),
+  privado.exigir_ajuste_nuevo(bigint, bigint),
   public.ajustar_calificacion_oficial(bigint, jsonb, text),
   public.modificar_por_montos(bigint, jsonb, jsonb),
   public.modificar_por_factores(bigint, jsonb, jsonb),
@@ -513,6 +545,7 @@ GRANT EXECUTE ON FUNCTION
   privado.leer_version(jsonb),
   privado.leer_fila(bigint, timestamptz),
   privado.actualizar_cabecera(bigint, text, boolean, numeric),
+  privado.exigir_ajuste_nuevo(bigint, bigint),
   public.ajustar_calificacion_oficial(bigint, jsonb, text),
   public.modificar_por_montos(bigint, jsonb, jsonb),
   public.modificar_por_factores(bigint, jsonb, jsonb),

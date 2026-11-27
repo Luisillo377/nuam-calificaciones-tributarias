@@ -508,7 +508,56 @@ Lo que revisó el Tech Lead:
 
 **Estado:** T1 (NUAM-53) queda cerrada. T2 (NUAM-54) queda construida, pero no se cierra hasta tener M1 a M3, con la sesión del usuario y después del 27-nov (F-7).
 
+**Adenda del 26-nov (cierre):** a pedido del usuario, M1 a M3 se hicieron antes de la defensa (`9ffc769`). La HU-07 queda cerrada técnicamente y *En revisión*.
+
 **Fuera de alcance (no es deuda; son otras HU):** editar una calificación grabada (HU-08), la carga de factores por CSV (HU-11, que reutilizará `validar_factores`) y la publicación oficial (HU-14).
+
+### D25: diseño de modificar y eliminar una calificación · Decidida por el Tech Lead (27-nov-2026; RF-07, RF-08, RF-09, RF-10, HU-08)
+
+**Contexto.** Las HU-05 a HU-07 están cerradas técnicamente y subidas (`467f77a`, CI en verde). La HU-08 es la siguiente del Sprint 3 (T15). Sigue la regla de una HU a la vez.
+
+Del informe diagnóstico:
+- **Historia (Anexo B):** *«Como analista tributario, quiero modificar o eliminar una calificación de mi corredora, para corregir errores.»*
+- **Criterios:**
+  1. si cambia los montos y graba, se recalculan los factores y se guarda la fecha de última modificación;
+  2. si elimina un registro y confirma, se elimina solo ese registro y la acción queda en la bitácora.
+- **Requisitos:**
+  - RF-07: modificar montos o factores, con recálculo y fecha de modificación;
+  - RF-08: ajustar una oficial creando una versión de la corredora;
+  - RF-09: eliminar una a la vez, con confirmación y registro en la bitácora.
+- **Tareas:** T1, edición con recálculo y fecha (NUAM-55), y T2, eliminación con confirmación (NUAM-56).
+
+Del informe EV2:
+- La Tabla 8 asigna a la HU-08 (junto con la HU-02) la regla *«Modificar una oficial crea una versión de la corredora; las oficiales no se eliminan»* (pantallas 13 a 17 y 15b).
+- La prueba P6 define la eliminación como física, con cascada de factores y la foto completa en la bitácora.
+- La eliminación lógica de la versión U1 quedó reemplazada por el informe (ver *Historial*).
+
+**Verificado en la base (27-nov).**
+- **RLS:** `calif_update` y `calif_delete` permiten al analista solo las filas de su corredora y al administrador solo las oficiales; `fact_update` y `fact_delete` siguen la misma regla.
+- **Triggers:**
+  - `tr_calificacion_update` pone `modificado_en = now()` y registra en la bitácora los campos cambiados, con su valor anterior y el nuevo;
+  - `tr_bitacora_factor_update` registra cada factor o monto cambiado y actualiza `modificado_en` (RF-07);
+  - `tr_bitacora_delete` guarda la foto completa antes de borrar (`fn_foto_calificacion`);
+  - `factores` se borra en cascada;
+  - `tr_calificaciones_aviso` avisa por Realtime en UPDATE y DELETE.
+- **Llaves externas:** `calificacion_oficial_id` tiene `ON DELETE RESTRICT`, así que una oficial ajustada no se puede borrar. `ck_ajuste_local` exige corredora en un ajuste.
+- `ajustar_calificacion_oficial(bigint, jsonb, text)` ya existe (HU-02, P4): crea o actualiza el ajuste de la corredora, pero solo con factores, y conserva los montos de la oficial.
+- **Datos de demostración:** las oficiales 41 a 44, los ajustes 170 y 432 de Corredora X, PRUEBAHU06 (70876) y PRUEBAHU07 (70951).
+- La grilla de la HU-05 no tiene selección de filas.
+
+| # | Tema | Decisión |
+|---|---|---|
+| E-1 | Alcance | **Solo el analista**, sobre lo que ve en la grilla: <br>(a) **modificar** una calificación de su corredora; <br>(b) **modificar una oficial**, lo que crea o actualiza **el ajuste de su corredora** (RF-08) sin tocar la oficial; <br>(c) **eliminar** una calificación de su corredora. <br>Las oficiales no se eliminan desde aquí. Mantener las oficiales es tarea del administrador (HU-14), y copiar es la HU-10. |
+| E-2 | Qué se edita | La **llave de negocio** (ejercicio, mercado, instrumento, fecha de pago y secuencia) **no se edita**: para cambiarla se elimina y se ingresa de nuevo, o se copia (HU-10). Así un ajuste no puede quedar con otra llave que su oficial. <br>Se editan la **descripción, ISFUT, el factor de actualización y los montos o los factores**, con las mismas pestañas Montos y Factores de la HU-06 y la HU-07 y las mismas reglas: <br>• por montos, se recalcula en la base y se guardan montos y factores; <br>• por factores, los montos quedan en null (D24 F-3). |
+| E-3 | RPC de modificación | `modificar_por_montos(p_id bigint, p_cambios jsonb, p_montos jsonb)` y `modificar_por_factores(p_id bigint, p_cambios jsonb, p_factores jsonb)`. Ambas son `SECURITY INVOKER` con `search_path=public`, se revocan a `PUBLIC` y `anon` y se dan a `authenticated`. Devuelven el `id` de la fila modificada: la misma, o el ajuste creado. Reglas: <br>• Solo el analista (`42501 SOLO_ANALISTA`). <br>• `p_cambios` acepta solo `descripcion`, `isfut`, `factor_actualizacion` y `version`. Cualquier otra clave responde `CAMPO_NO_EDITABLE:<campo>`. Las reglas de cada campo son las de D23 M-3, con el código `CABECERA_INCOMPLETA:<campo>`. <br>• **Control de concurrencia:** `version` es el texto exacto de `coalesce(modificado_en, creado_en)` que leyó la pantalla. Si la fila cambió desde entonces, `CALIFICACION_DESACTUALIZADA`. Sin `version`, `CABECERA_INCOMPLETA:version`. <br>• Si `p_id` no existe o el usuario no lo ve, `CALIFICACION_NO_ENCONTRADA`. <br>• Si es de **otra corredora**, `CALIFICACION_NO_ENCONTRADA`, porque la RLS ya la oculta. <br>• Si es una **oficial**, se obtiene o crea el ajuste de la corredora y se modifica ese ajuste. La `version` se compara contra la oficial que vio la pantalla. <br>• Los montos y factores se validan con `validar_montos`/`calcular_factores` o con `validar_factores`, y con los mismos códigos de D23 y D24. <br>• Los cambios se aplican con **`UPDATE`** de `calificaciones` y de cada fila de `factores` que cambió, nunca con DELETE + INSERT. Así los triggers existentes registran en la bitácora cada valor anterior y nuevo y actualizan `modificado_en` (RF-07, RF-10). <br>• Si nada cambió, no se escribe nada y se devuelve el `id`. La pantalla igual deshabilita Grabar sin cambios. |
+| E-4 | Una sola lógica de ajuste | La búsqueda o creación del ajuste (copiar la cabecera de la oficial con la corredora, origen `MANUAL` y `calificacion_oficial_id`) se saca a `privado.obtener_ajuste(p_oficial_id bigint) RETURNS bigint`. La usan las RPC de E-3 y `ajustar_calificacion_oficial`, que **mantiene su firma y su comportamiento**: P4 y las pruebas de las líneas 542 a 601, 842 y 1226 de `pruebas_nube.sql` pasan sin cambios. Un ajuste nuevo se crea con los factores y montos de la oficial y en la misma transacción se le aplican los cambios, de modo que la bitácora registra el INSERT del ajuste y luego los UPDATE. |
+| E-5 | Eliminar | `eliminar_calificacion(p_id bigint, p_version text) RETURNS void`, `SECURITY INVOKER`, con los mismos permisos. <br>• Solo el analista. <br>• Si no existe o no la ve, `CALIFICACION_NO_ENCONTRADA`. <br>• Si es oficial, `OFICIAL_NO_SE_ELIMINA`. <br>• `version` funciona como en E-3 (`CALIFICACION_DESACTUALIZADA`). <br>• Hace un `DELETE` físico: los factores se borran en cascada y la bitácora guarda la foto (P6). <br>• Si se elimina un **ajuste**, la corredora vuelve a ver la oficial, y el diálogo de confirmación lo dice. |
+| E-6 | Grilla | Para el analista, la grilla de la HU-05 permite **seleccionar una fila a la vez**, con una columna de selección, clic en la fila y teclado. La barra tiene **«Modificar»** y **«Eliminar»** junto a «Ingresar calificación»: <br>• sin selección, ambos están deshabilitados (escenario 3 de la versión U1); <br>• con una oficial seleccionada, «Eliminar» se deshabilita y explica que las oficiales no se eliminan, y «Modificar» dice que se creará un ajuste de su corredora; <br>• si la fila seleccionada desaparece (otro usuario la eliminó y llega el aviso de Realtime), la selección se limpia. <br>El auditor y el administrador no ven estos botones ni la columna de selección. |
+| E-7 | Pantalla de modificación | Ruta `/calificaciones/:id/modificar`, solo para el analista. Reutiliza el formulario de la HU-06 y la HU-07: <br>• la llave se muestra en modo lectura; <br>• **«Última modificación: DD-MM-AAAA HH:MM»** (o «Sin modificaciones»); <br>• la pestaña Montos parte con los montos guardados, o vacía si la fila no tiene montos, con su aviso; <br>• la pestaña Factores parte con los factores guardados; <br>• si es una oficial, un aviso dice que se grabará como ajuste de la corredora y que la oficial no cambia. <br>Grabar se habilita solo si hay un cambio válido; por montos exige un Calcular vigente (D23 M-5). Al grabar, vuelve a la grilla con «Calificación modificada · secuencia N». Con `CALIFICACION_DESACTUALIZADA`, la pantalla explica que otra persona la cambió y ofrece recargarla. |
+| E-8 | Confirmación de eliminación | Diálogo nativo (`<dialog>`, como los de la HU-05) que muestra instrumento, fecha de pago y secuencia, y dice que **«no se puede deshacer y queda registrada en la bitácora»**. El foco inicial va en **Cancelar**. Al confirmar, la grilla muestra «Calificación eliminada · secuencia N». |
+| E-9 | Datos de demostración | M1 a M3 usan PRUEBAHU06 (70876), PRUEBAHU07 (70951) y la oficial AGG (43), que hoy no tiene ajuste de Corredora X. Al terminar la HU-08, PRUEBAHU07 queda eliminada por M3, y PRUEBAHU06 y el ajuste nuevo de AGG quedan como demostración. |
+
+**Fuera de alcance (no es deuda; son otras HU):** copiar (HU-10), publicar o mantener oficiales como administrador (HU-14) y la carga por CSV (HU-11).
 
 ## Historial
 

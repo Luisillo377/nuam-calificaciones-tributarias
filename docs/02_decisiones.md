@@ -557,6 +557,33 @@ Del informe EV2:
 | E-8 | Confirmación de eliminación | Diálogo nativo (`<dialog>`, como los de la HU-05) que muestra instrumento, fecha de pago y secuencia, y dice que **«no se puede deshacer y queda registrada en la bitácora»**. El foco inicial va en **Cancelar**. Al confirmar, la grilla muestra «Calificación eliminada · secuencia N». |
 | E-9 | Datos de demostración | M1 a M3 usan PRUEBAHU06 (70876), PRUEBAHU07 (70951) y la oficial AGG (43), que hoy no tiene ajuste de Corredora X. Al terminar la HU-08, PRUEBAHU07 queda eliminada por M3, y PRUEBAHU06 y el ajuste nuevo de AGG quedan como demostración. |
 
+**Adenda del 27-nov: revisión de la migración `20261127120000_modificar_eliminar.sql` (commit `fd764f6`) antes del `db push`.**
+
+El Tech Lead leyó las 520 líneas. Conclusiones:
+- Todo es `SECURITY INVOKER` con `search_path=public`, solo para `authenticated`, y la RLS no cambia.
+- `pruebas_nube.sql` solo suma líneas.
+- El ensayo informado dio 159/160.
+
+**La migración no se aprueba todavía:** hay dos defectos, H-1 y H-2, que se corrigen antes del `db push`.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Se aprueba cambiar HU07-J5**, que es la única línea de pruebas anteriores que se modifica. En vez de contar las funciones de `privado`, debe comprobar que **ninguna** función de `privado` es ejecutable por `anon` ni `PUBLIC`, y que `anon` no tiene `USAGE` sobre el esquema. La comprobación por la API se mantiene en J6. | Lo que J5 protegía es que `privado` no quede expuesto, no cuántas funciones tiene. Contarlas obligaría a tocar la prueba en cada HU. |
+| Z-2 | **Se acepta.** La primera vez, `ajustar_calificacion_oficial` deja el INSERT del ajuste y además un UPDATE por cada valor que cambia, y el ajuste queda con `modificado_en`. | Es lo que pide D25 E-4, y la bitácora queda más completa. El resultado final y sus pruebas no cambian. |
+| Z-3 | **Se acepta** comparar la versión como instante con microsegundos. | El formato de PostgREST y el de PostgreSQL difieren, pero el instante es el mismo. La pantalla manda el texto que recibió, sin pasarlo por `Date` (K7). |
+| Z-4 | **Se aceptan los SQLSTATE:** `P0002` para `CALIFICACION_NO_ENCONTRADA`, `42501` para `OFICIAL_NO_SE_ELIMINA` y `22023` para `CALIFICACION_DESACTUALIZADA` y `CAMPO_NO_EDITABLE`. | Siguen la convención de D23 y D24. |
+| Z-5 | **Se acepta.** ISFUT null cuenta como «no», un factor de actualización vacío vale 0 y, por factores, la pantalla envía las 30 columnas. | Son las mismas reglas del ingreso (D23 y D24). |
+| Z-6 | **Se acepta.** En K4 la versión antigua es una fecha fija, y la concurrencia real se prueba en K6. | Dentro de una transacción `now()` no avanza. |
+
+**Defectos que encontró el Tech Lead (se corrigen antes del `db push`):**
+
+| # | Severidad | Defecto | Corrección |
+|---|---|---|---|
+| H-1 | **Alta** (se pierde una actualización) | Si `p_id` es una oficial y la corredora **ya tiene** un ajuste, `modificar_por_*` compara la `version` contra la oficial y luego modifica el ajuste existente **sin compararlo**. Caso: A abre la oficial, B crea el ajuste y lo cambia, A graba → los cambios de B se pisan sin aviso. | En `modificar_por_*`, si `o_es_oficial` y ya existe el ajuste de la corredora, responder `CALIFICACION_DESACTUALIZADA` sin escribir nada. La pantalla debe abrir el ajuste, que es lo que muestra la grilla (`v_calificaciones_vigentes`). Agregar el caso a K3. |
+| H-2 | **Alta** (falla en silencio) | En `privado.obtener_ajuste`, si el `INSERT` choca con la llave única porque la corredora ya tiene **una calificación propia con la misma llave que no es ajuste** (`calificacion_oficial_id` null, por ejemplo un ingreso manual), el `SELECT` del manejador no encuentra nada y devuelve **null**. `modificar_por_*` y `ajustar_calificacion_oficial` siguen con id null, no actualizan nada y responden «éxito». Antes era un `23505` visible. | Si después del `unique_violation` el ajuste no aparece, responder `CALIFICACION_DUPLICADA` («tu corredora ya tiene una calificación propia con la misma llave»). Agregar el caso a K3 y uno a las pruebas de `ajustar_calificacion_oficial` como **línea nueva**. |
+
+**Observación, no es defecto:** `modificar_por_montos` llama dos veces a `calcular_factores`, una para validar y otra para actualizar. Se acepta, porque es una función pura sobre 30 filas; si el programador prefiere guardar el resultado en una variable, también vale.
+
 **Fuera de alcance (no es deuda; son otras HU):** copiar (HU-10), publicar o mantener oficiales como administrador (HU-14) y la carga por CSV (HU-11).
 
 ## Historial

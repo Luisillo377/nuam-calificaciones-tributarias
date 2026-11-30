@@ -764,7 +764,8 @@ BEGIN
   -- =================================================================
   -- HU-09 · Ver el origen (D26) · HU09-N1
   -- =================================================================
-  -- ---------- HU09-N1 · Origen ARCHIVO, ajuste y oficial en v_grilla_calificaciones ---
+  -- ---------- HU09-N1 · Origen ARCHIVO, ajuste y oficial en v_calificaciones_vigentes (la vista de la grilla) ---
+  -- Adenda de D26, Z-1: la grilla lee v_calificaciones_vigentes, que ya expone es_ajuste_local.
   -- Una fila ARCHIVO de María con su carga (O-5: la carga por CSV llega con la HU-11).
   PERFORM t_como(MARIA);
   INSERT INTO cargas_masivas (tipo, nombre_archivo, ruta_storage, filas_total, estado, usuario_id, corredor_id)
@@ -778,28 +779,25 @@ BEGIN
   SELECT v_id, s.numero, CASE s.numero WHEN 8 THEN 1 ELSE 0 END FROM columnas_sii s;
   SELECT id INTO v_ofi FROM calificaciones WHERE instrumento = 'TADP' AND corredor_id IS NULL;
   SET LOCAL ROLE authenticated;
+  -- antes del ajuste, María ve la oficial ADP como Sistema
+  SELECT string_agg(format('%s:%s', v.origen, v.es_ajuste_local), ',') INTO v_txt2
+    FROM v_calificaciones_vigentes v WHERE v.id = v_ofi;
   v_k := ajustar_calificacion_oficial(v_ofi, '{"8": 1}'::jsonb);   -- el ajuste de Corredora X sobre la oficial ADP
-  SELECT string_agg(format('%s:%s:%s', CASE g.id WHEN v_id THEN 'archivo' WHEN v_k THEN 'ajuste' ELSE 'oficial' END,
-                           g.origen, g.es_ajuste_local), ',' ORDER BY g.id)
+  SELECT string_agg(format('%s:%s:%s', CASE v.id WHEN v_id THEN 'archivo' WHEN v_k THEN 'ajuste' ELSE 'oficial' END,
+                           v.origen, v.es_ajuste_local), ',' ORDER BY v.id)
     INTO v_txt
-    FROM v_grilla_calificaciones g WHERE g.id IN (v_id, v_k, v_ofi);
-  -- la vista de la grilla y la de vigentes dicen lo mismo para el ajuste
-  SELECT count(*) INTO n FROM v_calificaciones_vigentes v WHERE v.id = v_k AND v.es_ajuste_local;
-  -- limpieza: María elimina su ajuste (la oficial ADP vuelve a verse)
+    FROM v_calificaciones_vigentes v WHERE v.id IN (v_id, v_k, v_ofi);
+  -- limpieza: María elimina su ajuste y la oficial ADP vuelve a verse
   SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_k;
   PERFORM eliminar_calificacion(v_k, v_ver);
+  SELECT count(*) INTO n FROM v_calificaciones_vigentes v WHERE v.id = v_ofi AND v.origen = 'SISTEMA' AND NOT v.es_ajuste_local;
   RESET ROLE;
-  -- la columna nueva va al final, sin mover las anteriores
-  SELECT string_agg(attname, ',' ORDER BY attnum) INTO v_txt2
-    FROM pg_attribute WHERE attrelid = 'public.v_grilla_calificaciones'::regclass AND attnum > 0 AND NOT attisdropped;
-  r := r || CASE WHEN v_txt = (SELECT string_agg(x, ',' ORDER BY i)
-                                 FROM (VALUES (v_ofi, 'oficial:SISTEMA:f'), (v_id, 'archivo:ARCHIVO:f'), (v_k, 'ajuste:MANUAL:t')) t(i, x))
+  r := r || CASE WHEN v_txt2 = 'SISTEMA:f'
+                      AND v_txt = (SELECT string_agg(x, ',' ORDER BY i)
+                                     FROM (VALUES (v_id, 'archivo:ARCHIVO:f'), (v_k, 'ajuste:MANUAL:t')) t(i, x))
                       AND n = 1
-                      AND v_txt2 LIKE 'id,ejercicio,mercado,instrumento,fecha_pago,descripcion,secuencia_evento,origen,isfut,factor_actualizacion,corredor_id,f08,%,f37,es_ajuste_local'
-                      AND (SELECT relkind FROM pg_class WHERE oid = 'public.v_grilla_calificaciones'::regclass) = 'v'
-                      AND (SELECT reloptions FROM pg_class WHERE oid = 'public.v_grilla_calificaciones'::regclass) @> ARRAY['security_invoker=true']
-                 THEN 'OK    HU09-N1 v_grilla_calificaciones: la fila de una carga sale ARCHIVO sin ajuste, el ajuste de María MANUAL con es_ajuste_local verdadero (igual que en vigentes) y la oficial SISTEMA sin ajuste; es_ajuste_local va al final y la vista sigue con security_invoker'
-                 ELSE format('FALLA HU09-N1 filas %s · vigentes %s · columnas %s', v_txt, n, v_txt2) END;
+                 THEN 'OK    HU09-N1 v_calificaciones_vigentes: la fila de una carga sale ARCHIVO sin ajuste, el ajuste de María MANUAL con es_ajuste_local verdadero (reemplaza a la oficial) y la oficial SISTEMA sin ajuste, antes del ajuste y después de eliminarlo'
+                 ELSE format('FALLA HU09-N1 oficial antes %s · con el ajuste %s · oficial después %s', v_txt2, v_txt, n) END;
 
   -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----
   PERFORM t_como(ANDRES);

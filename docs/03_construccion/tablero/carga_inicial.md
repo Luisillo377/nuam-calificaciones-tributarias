@@ -54,7 +54,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-06 Ingresar por montos y calcular factores | E2 | Must | 8 | T11 + T13 | S3 | M. Soto / L. Muñoz | 30 nov–4 dic (inicio el 23-nov, D23) | En revisión (cerrada técnicamente 23-nov) | encargo `HU-06_ingreso_montos.md` |
 | HU-07 Ingresar o corregir factores con validación | E2 | Must | 5 | T14 | S3 | Matías Cerda | 2–4 dic (inicio el 25-nov, D24) | En revisión (cerrada técnicamente 26-nov) | encargo `HU-07_ingreso_factores.md` |
 | HU-08 Modificar y eliminar una calificación | E2 | Must | 5 | T15 | S3 | Luis Muñoz | 7–8 dic (inicio el 27-nov, D25) | En revisión (cerrada técnicamente 30-nov) | encargo `HU-08_modificar_eliminar.md` |
-| HU-09 Ver el origen de cada calificación | E2 | Should | 2 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio el 30-nov, D26) | En progreso | encargo `HU-09_ver_origen.md` |
+| HU-09 Ver el origen de cada calificación | E2 | Should | 2 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio el 30-nov, D26) | En revisión (cerrada técnicamente 30-nov) | encargo `HU-09_ver_origen.md` |
 | HU-10 Copiar una calificación como base | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
 | HU-11 Carga masiva de factores por CSV | E2 | Must | 8 | T16 | S3 | Matías Cerda | 7–10 dic | Por hacer | — |
 | HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
@@ -98,7 +98,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-26 | HU-06 | S3 | En revisión desde el 23-nov (cerrada técnicamente; subtareas NUAM-50, 51, 52 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-27 | HU-07 | S3 | En revisión desde el 26-nov (cerrada técnicamente; subtareas NUAM-53, 54 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-28 | HU-08 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtareas NUAM-55, 56 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-29 | HU-09 | S3 | En progreso desde el 30-nov (D26; subtarea NUAM-57) |
+| NUAM-29 | HU-09 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtarea NUAM-57 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-30..35 | HU-10 a HU-15 | S3 | Por hacer (subtareas NUAM-58..67) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
@@ -145,3 +145,5 @@ E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hec
 **Actualización (30-nov):** la **HU-08 queda cerrada técnicamente** y pasa a *En revisión*. La migración `20261127120000` quedó aplicada después de dos revisiones del Tech Lead (H-1 y H-2 corregidos). M1 a M3 están en verde, con 7 capturas (`fd3e1f4`). El Tech Lead repitió `npm test` 260/260 y verificó en la nube: PRUEBAHU06 modificada, el ajuste de AGG creado sin cambiar la oficial, PRUEBAHU07 eliminada y 0 sesiones. El programador informó `db:test` 163/163 y `test:api` 44/44. NUAM-55 y 56 pasan a *Hecho*. La HU-09 parte solo cuando el Tech Lead emita su encargo.
 
 **Actualización (30-nov, tarde):** la **HU-09** parte hoy, porque la HU-08 está cerrada técnicamente y subida (D26). NUAM-29 pasa a *En progreso*. Encargo: `HU-09_ver_origen.md`.
+
+**Actualización (30-nov, noche):** la **HU-09 queda cerrada técnicamente** y pasa a *En revisión*, sin cambios en la base: la migración se descartó por Z-1 (adenda de D26). M1 a M3 están en verde, con 4 capturas; M3 usa datos de prueba. El Tech Lead repitió `npm test` 269/269 y verificó en la nube 8 calificaciones, 0 filas ARCHIVO y 0 sesiones. NUAM-57 pasa a *Hecho*. La HU-10 parte solo cuando el Tech Lead emita su encargo.

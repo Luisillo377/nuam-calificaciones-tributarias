@@ -649,6 +649,25 @@ El programador tiene razón y el error es de D26:
 - **O-3, O-4 y O-5 se mantienen**: la etiqueta «Ajuste», la leyenda y Archivo con datos de prueba.
 - El paso del encargo «agregar `esAjusteLocal` a `consulta.ts`» ya estaba hecho y queda cumplido.
 
+**Cierre (30-nov, commits `14050cf`, `b6be7dc`, `b123faa` y `3c4fa22`).**
+
+Lo que revisó el Tech Lead:
+- Repitió lint, tipos, `npm test` (269/269) y el build.
+- Revisó la captura M1: la leyenda está visible y ADP, ADPCL y AGG aparecen como «Manual» + «Ajuste».
+- Verificó en la nube:
+  - la última migración sigue siendo `20261127120000`, así que no hay cambio en la base;
+  - hay 8 calificaciones;
+  - hay 0 cargas y 0 filas `ARCHIVO`;
+  - no quedan sesiones abiertas.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-2 | **Se acepta** el texto de «Ajuste» para el auditor y el administrador: «Cambio de una corredora sobre la versión oficial; solo lo ve esa corredora y la oficial no cambia». | «Tu corredora» no aplica a roles que no tienen corredora. |
+| Z-3 | **Se acepta** quitar de G5 la línea que esperaba AGG como oficial para María. | AGG tiene su ajuste desde M2 de la HU-08 (D25 E-9), que es un cambio de los datos de demostración, no del código. N2 cubre justo ese caso. |
+| Z-4 | Informativa. Componentes nativos. | Igual que en las HU anteriores. |
+
+**La HU-09 queda cerrada técnicamente y *En revisión*.**
+
 **Fuera de alcance (no es deuda; son otras HU):** el detalle de la carga (nombre del archivo y fecha), que pertenece a la HU-11, y copiar (HU-10).
 
 ## Historial

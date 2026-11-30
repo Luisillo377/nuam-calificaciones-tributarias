@@ -587,6 +587,27 @@ El Tech Lead leyó las 520 líneas. Conclusiones:
 - **H-2 corregido.** `obtener_ajuste` responde `CALIFICACION_DUPLICADA` en vez de devolver null.
 - **Pruebas.** HU07-J5 cambió según Z-1. Las únicas otras líneas que cambiaron son de K3, que es una prueba nueva de la HU-08, y se agregó H13. El ensayo informado dio 163/163.
 
+**Cierre (30-nov, commits `178004a`, `856e730` y `fd3e1f4`).**
+
+Lo que revisó el Tech Lead:
+- Repitió lint, tipos, `npm test` (260/260) y el build.
+- Revisó las capturas de M2 (la oficial seleccionada, con el aviso de ajuste y Eliminar deshabilitado) y de M3 (el diálogo con los datos y el foco en Cancelar).
+- Verificó en la nube:
+  - PRUEBAHU06 está modificada (F11 = 0,30322516, con la nueva descripción);
+  - el ajuste 71156 de AGG está enlazado a la oficial 43, con F8 = 0,5;
+  - la oficial 43 sigue en cero;
+  - PRUEBAHU07 fue eliminada;
+  - hay 0 sesiones abiertas.
+
+| # | Decisión | Por qué |
+|---|---|---|
+| Z-7 | **Se acepta.** Una calificación con todos los factores en cero no se puede grabar cambiando solo la descripción: hay que ingresar factores o montos válidos. | Una calificación sin factores no se puede informar al SII. Si se modifica, se exige corregirla, con las mismas reglas de D23 y D24. Las oficiales en cero (41 a 44) son datos de prueba del modelo, y el ajuste 432 es de la HU-04. |
+| Z-8 | Informativa. Componentes nativos. | Igual que en las HU-05 a HU-07. |
+| Z-9 | **Se acepta.** `IngresoCalificacionPage` recibe el modo `edicion`, y `ModificarCalificacionPage` solo carga la fila. | No hay duplicación, que era lo que pedía el encargo. Partir el formulario en más componentes cambiaría el ingreso sin necesidad. |
+| Z-10 | Informativa. Al pasar de montos a factores, la bitácora registra un UPDATE por columna, porque cada monto pasa a null. | Es la trazabilidad completa que pide RF-10 (D25 E-3). |
+
+Los advisors bajaron de 23 a 22, sin ninguno nuevo. **La HU-08 queda cerrada técnicamente y *En revisión*.**
+
 **Observación, no es defecto:** `modificar_por_montos` llama dos veces a `calcular_factores`, una para validar y otra para actualizar. Se acepta, porque es una función pura sobre 30 filas; si el programador prefiere guardar el resultado en una variable, también vale.
 
 **Fuera de alcance (no es deuda; son otras HU):** copiar (HU-10), publicar o mantener oficiales como administrador (HU-14) y la carga por CSV (HU-11).

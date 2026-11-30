@@ -9,7 +9,7 @@
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-08_modificar_eliminar.md` · **D25** y sus adendas (revisión `009bb60`: Z-1 a Z-6, H-1 y H-2; aprobación `14c1dad`) · D22, D23 y D24 con sus adendas · D20 G-2, G-7 y G-10 |
 | Diseño de referencia | Figma `GwU05OWEwryzMuWCfNY0Xv`, pantallas 13 a 17 y 15b |
 | Fecha | 30-nov-2026 |
-| Estado | **T1 y T2 aplicadas en Supabase el 30-nov** (migración `20261127120000`, revisada y aprobada por el Tech Lead, con el OK del usuario). **T3 construida.** Verificada en la base real (`db:test` **163/163**), contra la API real (`test:api` **44/44**) y en la app (`npm test` **260/260**). Advisors 22, ninguno nuevo. gitleaks sin hallazgos. **Faltan M1 a M3**, con el inicio de sesión del usuario. |
+| Estado | **T1 y T2 aplicadas en Supabase el 30-nov** (migración `20261127120000`, revisada y aprobada por el Tech Lead, con el OK del usuario). **T3 construida.** Verificada en la base real (`db:test` **163/163**), contra la API real (`test:api` **44/44**) y en la app (`npm test` **260/260**). Advisors 22, ninguno nuevo. gitleaks sin hallazgos. **M1 a M3 hechas el 30-nov** con el inicio de sesión del usuario (§3b). Quedan abiertas la decisión de Z-7 y Z-9, la revisión de pares de la E2 (D15) y el `git push`. |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -36,13 +36,13 @@
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **RF-07 / Criterio 1** Cambiar los montos y grabar recalcula los factores y guarda la fecha de modificación | `modificar_por_montos` (recalcula en la base) + `tr_calificacion_update` y `tr_bitacora_factor_update` | **HU08-K1** · **K6** (por la API, con `modificado_en` y versión nueva) · **K7** · M1 | ✅ · ✅ · ✅ · ⏳ M1 |
+| **RF-07 / Criterio 1** Cambiar los montos y grabar recalcula los factores y guarda la fecha de modificación | `modificar_por_montos` (recalcula en la base) + `tr_calificacion_update` y `tr_bitacora_factor_update` | **HU08-K1** · **K6** (por la API, con `modificado_en` y versión nueva) · **K7** · **M1** | ✅ |
 | RF-07 Modificar por factores; los montos quedan en null | `modificar_por_factores` | **HU08-K2** (y la suma 1,05 no cambia nada) · **K6** | ✅ |
-| **RF-08 / Tabla 8** Modificar una oficial crea el ajuste de la corredora; la oficial no cambia | `obtener_ajuste` | **HU08-K3** (oficial intacta, Andrés la sigue viendo, mismo ajuste en la segunda vez) · **K6** · M2 | ✅ · ⏳ M2 |
+| **RF-08 / Tabla 8** Modificar una oficial crea el ajuste de la corredora; la oficial no cambia | `obtener_ajuste` | **HU08-K3** (oficial intacta, Andrés la sigue viendo, mismo ajuste en la segunda vez) · **K6** · **M2** (Andrés sigue viendo la oficial) | ✅ |
 | Adenda de D25, H-1: no se pisa un ajuste existente | `preparar_modificacion` + `exigir_ajuste_nuevo` | **HU08-K3 (H-1)** · **K6** (dos grabados a la vez sobre AIG: uno gana y el otro recibe `CALIFICACION_DESACTUALIZADA`) | ✅ |
 | Adenda de D25, H-2: una llave ocupada no es un éxito vacío | `obtener_ajuste` | **HU08-K3 (H-2)** · **H13** | ✅ |
-| **RF-09 / Criterio 2 / P6** Eliminar una a la vez, con confirmación y registro en la bitácora | `eliminar_calificacion` + `tr_bitacora_delete` + `DialogoEliminar` | **HU08-K5** (solo esa fila y sus 30 factores; DELETE con la foto) · **K6** · **K8** (foco en Cancelar) · M3 | ✅ · ⏳ M3 |
-| Tabla 8: las oficiales no se eliminan | `OFICIAL_NO_SE_ELIMINA` + Eliminar deshabilitado | **HU08-K5** · **K6** · **K8** · M2 | ✅ · ⏳ M2 |
+| **RF-09 / Criterio 2 / P6** Eliminar una a la vez, con confirmación y registro en la bitácora | `eliminar_calificacion` + `tr_bitacora_delete` + `DialogoEliminar` | **HU08-K5** (solo esa fila y sus 30 factores; DELETE con la foto) · **K6** · **K8** (foco en Cancelar) · **M3** | ✅ |
+| Tabla 8: las oficiales no se eliminan | `OFICIAL_NO_SE_ELIMINA` + Eliminar deshabilitado | **HU08-K5** · **K6** · **K8** · **M2** | ✅ |
 | **RF-10** Cada valor anterior y nuevo en la bitácora | Solo `UPDATE` de las filas que cambian (los triggers registran) | **HU08-K1** (3 UPDATE con anterior y nuevo; los factores sin cambio no registran) · **K6** | ✅ |
 | D25 E-2 La llave no se edita | `CAMPO_NO_EDITABLE` + llave en modo lectura | **HU08-K4** (instrumento, corredora, origen y fecha) · break-ui | ✅ |
 | D25 E-3 Control de concurrencia | `version` exacta (Z-3) | **HU08-K4** · **K6** (versión vieja) · **K7** (la versión viaja sin pasar por `Date`) | ✅ |
@@ -71,9 +71,26 @@
 
 **Lo que deja `test:api` en la nube (verificado el 30-nov):** el instrumento no inscrito `TAPIHU08` queda en el catálogo. K6 deja **38 registros de bitácora** por ejecución: TAPIHU08 (1 INSERT, 3 UPDATE por montos, 30 UPDATE por factores porque cada monto pasa a null, y 1 DELETE) y el ajuste de AIG de la carrera de H-1 (1 INSERT, 1 UPDATE y 1 DELETE). Las suites anteriores dejan **9** (antes 8: por Z-2, el ajuste de prueba de la HU-02 registra además el UPDATE de su descripción). Total: **47 por ejecución**. Las 8 calificaciones siguen iguales (`max(id)` 70951) y la oficial AIG no cambia.
 
-## 3b. Pruebas manuales M1 a M3
+## 3b. Pruebas manuales M1 a M3 (30-nov)
 
-**Pendientes.** Inicia sesión el usuario y el programador solo navega y captura (pasos en el Anexo).
+El usuario inició y cerró las sesiones de María y Andrés; el programador solo navegó y capturó, sin escribir credenciales. Navegador integrado, `http://localhost:5173`, contra la base en la nube. Se entró siempre desde la grilla, con clics y teclado reales. Antes de empezar: 8 calificaciones y la bitácora en 95 registros. **Cambio de orden respecto del Anexo:** M3 se hizo con María antes de pasar a Andrés (M2.3), para no pedir un inicio de sesión más.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| **M1.1** María (Corredora X) selecciona **PRUEBAHU06** → Modificar. Abre la pestaña Montos con los montos guardados. Columna 9 → **64.161.879**, descripción → «Prueba manual HU-08 (M1 modificada)», **Calcular** y **Grabar** | F9 queda en 0,17400052 y F11 pasa a **0,30322516**. La grilla muestra «Calificación modificada · secuencia **100000897**» | [HU-08_M1_1_maria_modificada.jpg](evidencias/HU-08_M1_1_maria_modificada.jpg) |
+| **M1.2** Vuelve a seleccionarla → Modificar | «**Última modificación: 30-11-2026 15:08**»; la descripción nueva; Grabar deshabilitado con «No hay cambios que grabar». Se sale con Cancelar | [HU-08_M1_2_maria_ultima_modificacion.jpg](evidencias/HU-08_M1_2_maria_ultima_modificacion.jpg) |
+| **M2.1** Selecciona la oficial **AGG** | Eliminar deshabilitado; la nota dice «Es oficial de la Bolsa: al grabar se creará un ajuste de tu corredora. Las calificaciones oficiales de la Bolsa no se eliminan.» | [HU-08_M2_1_maria_oficial_seleccionada.jpg](evidencias/HU-08_M2_1_maria_oficial_seleccionada.jpg) |
+| **M2.2** Modificar → aviso de ajuste; abre Factores (la oficial no tiene montos). F8 → **0,5** (suma 0,50000000) → **Grabar** | «Calificación modificada · secuencia 135010». La fila AGG de María queda con origen **Manual** | [HU-08_M2_2_maria_agg_manual.jpg](evidencias/HU-08_M2_2_maria_agg_manual.jpg) |
+| **M3.1** Selecciona **PRUEBAHU07** → Eliminar | El diálogo muestra PRUEBAHU07 · 02-01-2025 · 100000951, «no se puede deshacer y queda registrada en la bitácora» y el **foco en Cancelar** | [HU-08_M3_1_maria_dialogo_eliminar.jpg](evidencias/HU-08_M3_1_maria_dialogo_eliminar.jpg) |
+| **M3.2** Confirma | La fila desaparece (5 filas) con «Calificación eliminada · secuencia **100000951**»; sin selección, Modificar y Eliminar deshabilitados | [HU-08_M3_2_maria_eliminada.jpg](evidencias/HU-08_M3_2_maria_eliminada.jpg) |
+| **M2.3** María sale; entra **Andrés** (Corredora Y) | «Filas 1–4 de 4»: ADP, ADPCL, AGG y AIG con origen **Sistema**; AGG con F8 **0,00000000**: la oficial no cambió. No ve PRUEBAHU06 | [HU-08_M2_3_andres_ve_oficial_agg.jpg](evidencias/HU-08_M2_3_andres_ve_oficial_agg.jpg) |
+
+**Comprobación en la base (SQL de solo lectura) al cerrar:** `auth.sessions` = 0 y `sesiones_actividad` = 0. Hay **8 calificaciones** (PRUEBAHU07 eliminada y el ajuste nuevo de AGG, `id 71156`). La bitácora pasó de 95 a **101**, todos los registros de María:
+- **M1** (70876): UPDATE de la descripción (anterior «Prueba manual HU-06 (M1 a M3)» → nueva), UPDATE de la columna 9 (monto 64161878 → 64161879) y UPDATE de la columna 11 (factor 0.30322517 → 0.30322516). Los factores que no cambiaron no dejaron registro. `modificado_en` = 30-11-2026 18:08:43 UTC.
+- **M2** (ajuste 71156): UPDATE de la columna 8 (0 → 0.5) e INSERT del ajuste (origen MANUAL, `calificacion_oficial_id` 43, foto con F8 = 0.5, tomada al confirmar). La oficial 43 sigue con todos los factores en 0 y `modificado_en` null.
+- **M3** (70951): DELETE con la **foto completa** (cabecera, factores 8, 9 y 11, descripción, instrumento y secuencia).
+
+PRUEBAHU06 (modificada) y el ajuste de AGG quedan como datos de demostración (D25 E-9). gitleaks 8.30.1: «no leaks found» en las 7 capturas (`gitleaks dir`) y en el repositorio (`gitleaks detect`, 113 commits).
 
 ## 4. Hallazgos
 
@@ -114,7 +131,7 @@ Las de la migración (Z-1 a Z-6) están decididas en la adenda de D25 (`009bb60`
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | M1 a M3 con el inicio de sesión del usuario. | Usuario + programador | Sí |
+| P-1 | ~~M1 a M3 con el inicio de sesión del usuario.~~ **Cerrado el 30-nov** (§3b). | Usuario + programador | — |
 | P-2 | Decidir Z-7 y Z-9. | Tech Lead | No |
 | P-3 | Revisión de pares de la E2 (D15). | Equipo | Al cierre de E2 |
 | P-4 | `git push`, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
@@ -123,14 +140,14 @@ Las de la migración (Z-1 a Z-6) están decididas en la adenda de D25 (`009bb60`
 
 | Criterio | Estado |
 |---|---|
-| Criterios 1 y 2, la regla de la oficial (Tabla 8) y P6, con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ⏳ pantalla (M1 a M3) |
-| HU08-K1 a K5, K6 a K8 y M1 a M3 en verde, sin regresiones; las pruebas de `ajustar_calificacion_oficial` y de las HU-06 y HU-07 sin cambios | ✅ K1 a K8 · ⏳ M1 a M3 · db:test 163/163 (solo HU07-J5 cambió, Z-1), test 260/260, test:api 44/44 |
+| Criterios 1 y 2, la regla de la oficial (Tabla 8) y P6, con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3) |
+| HU08-K1 a K5, K6 a K8 y M1 a M3 en verde, sin regresiones; las pruebas de `ajustar_calificacion_oficial` y de las HU-06 y HU-07 sin cambios | ✅ K1 a K8 · ✅ M1 a M3 · db:test 163/163 (solo HU07-J5 cambió, Z-1), test 260/260, test:api 44/44 |
 | La bitácora registra cada valor anterior y nuevo (RF-10) y la eliminación guarda la foto | ✅ (HU08-K1, K5 y K6) |
 | La matriz RLS no cambia y la oficial nunca se modifica ni se elimina desde la corredora | ✅ (HU08-K3, K5 y K6) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 |
 
-## Anexo · Pasos de M1 a M3 (inicia sesión el usuario, el programador navega y captura)
+## Anexo · Pasos de M1 a M3 (inicia sesión el usuario, el programador navega y captura; hechos el 30-nov, §3b)
 
 Antes: el servidor de desarrollo corre en `http://localhost:5173` y `auth.sessions` está en 0. El usuario inicia sesión como **María** en el navegador integrado. Se entra siempre desde la grilla.
 

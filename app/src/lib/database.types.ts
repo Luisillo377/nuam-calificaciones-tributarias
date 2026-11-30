@@ -693,6 +693,10 @@ export type Database = {
           monto: number
         }[]
       }
+      eliminar_calificacion: {
+        Args: { p_id: number; p_version: string }
+        Returns: undefined
+      }
       es_admin: { Args: never; Returns: boolean }
       es_analista: { Args: never; Returns: boolean }
       es_auditor: { Args: never; Returns: boolean }
@@ -711,6 +715,14 @@ export type Database = {
       mi_rol: {
         Args: never
         Returns: Database["public"]["Enums"]["rol_usuario"]
+      }
+      modificar_por_factores: {
+        Args: { p_cambios: Json; p_factores: Json; p_id: number }
+        Returns: number
+      }
+      modificar_por_montos: {
+        Args: { p_cambios: Json; p_id: number; p_montos: Json }
+        Returns: number
       }
       registrar_actividad: {
         Args: { p_actividad?: boolean; p_navegador?: string }

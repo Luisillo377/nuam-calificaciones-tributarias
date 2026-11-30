@@ -668,6 +668,53 @@ Lo que revisó el Tech Lead:
 
 **La HU-09 queda cerrada técnicamente y *En revisión*.**
 
+### D27: orden HU-11 → HU-10 y diseño de la carga de factores por CSV · Decidida por el Tech Lead (30-nov-2026; RF-11, D5, D7, RNF-03, HU-11)
+
+**Orden.** El usuario pidió diseñar la HU-10 y luego dijo que quiere hacer la HU-10 y la HU-11. El Tech Lead decide hacer **primero la HU-11 y después la HU-10**, una a la vez:
+- La HU-11 es **Must** (8 puntos), y el propio informe diagnóstico establece que las historias Could (HU-10) se toman solo si queda capacidad y que nunca se posterga una Must.
+- La regla de Copiar **sigue pendiente del cliente**: es el hallazgo 9 y la pregunta del Anexo A. El informe EV2 (Tabla 12, retroalimentación n.° 1) dejó el botón Copiar deshabilitado hasta que el cliente la defina.
+- La HU-10 se diseñará al cerrar la HU-11, con una regla propuesta por el equipo, que quedará anotada como supuesto para el cliente.
+
+**Contexto de la HU-11.** Del informe diagnóstico:
+- **Historia:** *«Como analista tributario, quiero subir un archivo con muchas calificaciones y revisarlas antes de grabar, para no tener que ingresarlas una por una.»*
+- **Escenarios:**
+  1. Con «Carga x Factor» y un archivo con el formato oficial, se muestra una vista previa con todas las filas y Grabar queda habilitado.
+  2. La fecha 31-02-2025 en la fila 15 se marca en la fila 15, columna FEC_PAGO, y no se puede grabar hasta corregirla.
+  3. Una fila con la llave de una calificación existente de la corredora actualiza el registro, y queda guardada la fecha y la forma de actualización «Archivo».
+- **RF-11:** subir un CSV de factores, revisar la vista previa y grabar; los existentes se actualizan por la llave de negocio.
+- **Tareas:** T1, lectura y vista previa (NUAM-59); T2, validación por fila y columna (NUAM-60); T3, función SQL que graba en una transacción (NUAM-61).
+
+Del informe EV2:
+- **Figura 5:** el archivo se lee en el navegador con PapaParse, se guarda en Storage y sus filas se envían a una función SQL que valida y devuelve los errores por fila y columna. Si es válido, una segunda función graba todo en una transacción, el trigger registra la bitácora y Realtime avisa a la grilla.
+- **Ruta en Storage:** `{corredora}/{fecha}_{archivo}`, registrada en `cargas_masivas`.
+- **Matriz OWASP:** solo `.csv`, bucket privado, 10 MB, 10.000 filas y el CSV se lee como texto, sin evaluar fórmulas.
+- Las pruebas **P5** (recarga sin duplicar) y **S1** (archivo no CSV rechazado).
+
+Además:
+- **D5:** campos EJERCICIO, MERCADO, NEMO, FEC_PAGO, SEC_EVE, DESCRIPCION y F8…F37; UTF-8; dos pasos; llave de negocio.
+- **D7:** vista previa de 10.000 filas en menos de 3 s.
+- **D22 Z-7:** el aviso de Realtime de una carga debe ser **uno por sentencia**, y el grabado de 10.000 filas debe tomar **menos de 60 s**.
+
+**Verificado (30-nov).**
+- **Bucket `cargas-csv`:** es privado, con 10 MB y los tipos `text/csv` y `application/vnd.ms-excel`. Las políticas `csv_insert` y `csv_select` limitan al analista a la carpeta `{mi_corredor}` y exigen `.csv`. No hay políticas de UPDATE ni DELETE.
+- **`cargas_masivas`:** tiene `tipo` FACTOR o MONTO, `estado` VALIDADA, GRABADA o RECHAZADA, y RLS de INSERT y SELECT, sin UPDATE ni DELETE.
+- `ck_origen_archivo` exige que el origen `ARCHIVO` tenga `carga_id`.
+- **Rendimiento:** la prueba R2 del diseño grabó 10.000 calificaciones en unos 27 s (6,8 s + 20,5 s), por encima del límite de **8 s** que tiene `authenticated` en la API. Según la documentación de Supabase («Timeouts»), una función puede fijar su propio `statement_timeout`, de **hasta 60 s** para la API.
+- PapaParse no está instalado. La prueba de rendimiento del diseño usó separador `;` y decimales con coma.
+
+| # | Tema | Decisión |
+|---|---|---|
+| A-1 | Alcance | **Solo el analista**, para su corredora, con el botón **«Carga x Factor»** en la grilla. <br>Quedan fuera: la carga de montos (HU-13), el modal «Ver formato» (HU-12) y la carga de oficiales por el administrador (HU-14). La pantalla trae un ejemplo mínimo del encabezado; el formato completo lo muestra la HU-12. |
+| A-2 | Formato | • UTF-8, con o sin BOM, y **separador `;`**, que es el que usa Excel en Chile. <br>• Primera línea de encabezado con `EJERCICIO;MERCADO;NEMO;FEC_PAGO;SEC_EVE;DESCRIPCION;F8;…;F37`. No distingue mayúsculas e ignora espacios; las columnas faltantes, repetidas o desconocidas dan error de archivo. <br>• Los factores van con **coma decimal**, de 0 a 1 y con hasta 8 decimales. Un factor vacío vale 0. **No se redondea**: 9 decimales son un error de la fila. A diferencia de la pantalla de la HU-07, en un archivo no hay quien vea un redondeo silencioso. <br>• FEC_PAGO va como `DD-MM-AAAA` y debe ser una fecha real. SEC_EVE es un entero mayor que 0, y DESCRIPCION tiene hasta 200 caracteres. <br>• **Límites:** 10 MB y 10.000 filas de datos. <br>• Todo se lee **como texto**: una celda que empieza con `=`, `+`, `-` o `@` se guarda tal cual y nunca se evalúa. |
+| A-3 | Numeración de filas | «Fila N» es el **número de línea del archivo, como lo muestra Excel**: el encabezado es la fila 1. El escenario 2 se demuestra con la fecha errónea en la línea 15 del archivo. |
+| A-4 | Validación | **Dos capas con las mismas reglas.** <br>• **En el navegador** (vista previa, D7): formato de cada celda, suma F8–F16 ≤ 1, todo en cero y llaves repetidas dentro del archivo. <br>• **En la base**, con `validar_carga_factores(p_filas jsonb)`: devuelve la lista de errores `{fila, columna, codigo}` sin escribir nada. Repite las reglas de formato con `validar_factores` y las de cabecera de D23 M-3, y además revisa lo que solo sabe la base: el **NEMO debe existir** en `instrumentos` para ese mercado (`INSTRUMENTO_NO_EXISTE`; la carga no crea instrumentos) y el mercado debe existir. <br>La vista previa muestra **todas las filas**, con cada error marcado en su fila y columna. Grabar se habilita solo con cero errores de ambas capas (escenarios 1 y 2). |
+| A-5 | Grabado | `grabar_carga_factores(p_nombre_archivo text, p_ruta text, p_filas jsonb) RETURNS jsonb`: `SECURITY INVOKER`, `search_path=public` y **`SET statement_timeout = '60s'`**. Devuelve `{carga_id, insertadas, actualizadas}`. <br>• Solo el analista. <br>• `p_ruta` debe empezar con `{mi_corredor}/`, terminar en `.csv` y **existir** en `storage.objects` (bucket `cargas-csv`), visible por la RLS. Si no, `ARCHIVO_NO_ENCONTRADO`. <br>• Vuelve a validar todo. Si hay algún error, `CARGA_CON_ERRORES` y **nada se graba**. <br>• Inserta `cargas_masivas` con `tipo FACTOR`, `estado GRABADA`, `filas_total` y `filas_error = 0`. <br>• **Por cada fila, según la llave de negocio de la corredora:** <br>&nbsp;&nbsp;– si no existe, **INSERT** con origen `ARCHIVO`, `carga_id` y montos en null; <br>&nbsp;&nbsp;– si existe una propia (o un ajuste), **UPDATE** de la descripción y de los factores que cambian, con montos en null, `origen = 'ARCHIVO'` y `carga_id` de esta carga. `modificado_en` y la bitácora quedan por los triggers (escenario 3). <br>&nbsp;&nbsp;– si la llave coincide con una **oficial** y la corredora no tiene ajuste, se crea **el ajuste** (RF-08), con `calificacion_oficial_id`, origen `ARCHIVO` y `carga_id`. <br>• **Todo en una transacción:** cualquier fallo deshace la carga completa. <br>• Cargar dos veces el mismo archivo no duplica nada (P5). |
+| A-6 | Realtime (D22 Z-7) | El aviso `tr_calificaciones_aviso` por fila se reemplaza por **triggers `FOR EACH STATEMENT` con tablas de transición** (INSERT, UPDATE y DELETE). Envían **un aviso por sentencia y por tema**: la oficial y cada corredora afectada. El aislamiento de C-7 de D22 se mantiene. La grilla ya recarga con un aviso, así que no necesita el detalle de cada fila; si hoy usa el `{op,id}` de una fila, se adapta (por ejemplo, la selección de la HU-08). Las pruebas de Realtime de las HU-05 y HU-08 deben seguir en verde. |
+| A-7 | Flujo en la pantalla | Diálogo o página **«Carga x Factor»**: <br>1. Elegir el archivo; se rechaza si no es `.csv` o pasa de 10 MB. <br>2. Lectura con **PapaParse**, con versión exacta, sin `^`, y `npm audit` limpio. <br>3. Vista previa con todas las filas (virtualizada si hace falta para 10.000 filas), los errores marcados en su celda, un resumen «N filas · M con errores» y el botón «Ir al primer error». <br>4. Con cero errores en el navegador, se llama a `validar_carga_factores`. <br>5. Con cero errores en la base, Grabar sube el archivo a `cargas-csv/{corredor}/{AAAA-MM-DD}_{uuid8}_{nombre}` (sin sobrescribir) y llama a `grabar_carga_factores`. <br>6. Muestra «Carga grabada · N nuevas · M actualizadas» y vuelve a la grilla. <br>Si el grabado falla después de subir el archivo, el archivo queda en Storage sin carga, porque el analista no puede borrar. Se informa al usuario y se acepta como rastro del intento: el nombre es único y no afecta a los datos. |
+| A-8 | Rendimiento | • **Vista previa de 10.000 filas en menos de 3 s** en el navegador (D7). <br>• **Grabado de 10.000 filas en menos de 60 s** por la API (D22 Z-7), medido de punta a punta. <br>Si no se cumple, se reporta como Z antes de bajar los límites. |
+
+**Fuera de alcance (no es deuda; son otras HU):** carga de montos (HU-13), «Ver formato» (HU-12), oficiales por CSV (HU-14), exportar (HU-15) y copiar (HU-10, a continuación).
+
 **Fuera de alcance (no es deuda; son otras HU):** el detalle de la carga (nombre del archivo y fecha), que pertenece a la HU-11, y copiar (HU-10).
 
 ## Historial

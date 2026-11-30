@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/contexto'
 import {
   COLUMNAS_FACTOR,
-  ETIQUETA_ORIGEN,
   OPCIONES_ORIGEN,
   POR_PAGINA,
   ejerciciosDisponibles,
@@ -21,6 +20,8 @@ import { FUENTE_CALIFICACIONES, type FuenteCalificaciones } from '../calificacio
 import { FUENTE_MANTENCION, type FuenteMantencion } from '../calificaciones/fuenteMantencion'
 import { estadoAcciones, seleccionVigente } from '../calificaciones/seleccion'
 import { DialogoEliminar } from '../calificaciones/DialogoEliminar'
+import { LeyendaOrigen } from '../calificaciones/LeyendaOrigen'
+import { etiquetasOrigen } from '../calificaciones/origen'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { Cargando } from '../componentes/Cargando'
@@ -29,6 +30,7 @@ import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../li
 /**
  * HU-05 · Consultar calificaciones con filtros (RF-03, D22; prototipo EV2 pantallas 05 a 07 y Figura 14).
  * HU-08 · D25 E-6: el analista selecciona una fila y la modifica o la elimina.
+ * HU-09 · D26 O-3 y O-4: el origen se lee con texto («Manual» + «Ajuste») y una leyenda única.
  * La RLS de la base decide qué filas ve cada rol; la página no decide permisos.
  */
 
@@ -312,6 +314,8 @@ export default function CalificacionesPage({
 
       {errorFiltro && !hojaAbierta && <Aviso tono="error">{errorFiltro}</Aviso>}
 
+      <LeyendaOrigen rol={perfil.rol} />
+
       <section className="tarjeta tabla-tarjeta" aria-busy={estado.tipo === 'cargando'}>
         <p className="sr-only" aria-live="polite" aria-atomic="true">
           {anuncio}
@@ -590,8 +594,15 @@ function Fila({
       </td>
       <td className="num tabular">{fila.secuencia}</td>
       <td>{fila.isfut ? 'Sí' : 'No'}</td>
-      <td>
-        <span className={`etiqueta origen-${fila.origen.toLowerCase()}`}>{ETIQUETA_ORIGEN[fila.origen] ?? fila.origen}</span>
+      <td className="col-origen">
+        {/* D26 O-3: texto, no solo color; un ajuste muestra «Manual» y «Ajuste» */}
+        <span className="etiquetas-origen">
+          {etiquetasOrigen(fila).map((e) => (
+            <span key={e.clave} className={`etiqueta origen-${e.clave}`}>
+              {e.texto}
+            </span>
+          ))}
+        </span>
       </td>
       <td className="num tabular nowrap">{celdaFactorActualizacion(fila.factorActualizacion)}</td>
       {fila.factores.map((v, i) => {

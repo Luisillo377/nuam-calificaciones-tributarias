@@ -97,7 +97,7 @@ describe.skipIf(!hayCredenciales)('HU-05 por la API real (consulta.ts con el JWT
     const porInstrumento = Object.fromEntries(r.filas.map((f) => [f.instrumento, f]))
     expect(porInstrumento.ADP).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
     expect(porInstrumento.ADPCL).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
-    expect(porInstrumento.AGG).toMatchObject({ origen: 'SISTEMA', corredorId: null })
+    // AGG: desde M2 de la HU-08 (D25 E-9) María tiene su ajuste; lo comprueba N2 (HU-09, Z-3).
     expect(porInstrumento.AIG).toMatchObject({ origen: 'SISTEMA', corredorId: null })
     for (const f of r.filas) expect(f.factores).toHaveLength(30)
     // Escenario 2: ADP aparece una sola vez, su versión local, nunca la oficial.
@@ -117,6 +117,23 @@ describe.skipIf(!hayCredenciales)('HU-05 por la API real (consulta.ts con el JWT
     const r = await consultarCalificaciones(andres, BASE, 1)
     if (!r.ok) throw new Error(r.mensaje)
     expect(r.filas.find((f) => f.instrumento === 'ADP')).toMatchObject({ corredorId: null, origen: 'SISTEMA' })
+  })
+
+  // ---------- N2 · HU-09: el origen y el ajuste con la consulta de la app (D26 O-3) ----------
+  it('N2 · María ve AGG como su ajuste (Manual + es_ajuste_local) y Andrés ve AGG como oficial (Sistema, sin ajuste)', async () => {
+    const m = await consultarCalificaciones(maria, BASE, 1)
+    if (!m.ok) throw new Error(m.mensaje)
+    const deMaria = m.filas.filter((f) => f.instrumento === 'AGG')
+    expect(deMaria).toHaveLength(1)
+    expect(deMaria[0]).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
+
+    const a = await consultarCalificaciones(andres, BASE, 1)
+    if (!a.ok) throw new Error(a.mensaje)
+    const deAndres = a.filas.filter((f) => f.instrumento === 'AGG')
+    expect(deAndres).toHaveLength(1)
+    expect(deAndres[0]).toMatchObject({ origen: 'SISTEMA', corredorId: null, esAjusteLocal: false })
+    // ninguna fila de Andrés es un ajuste de otra corredora
+    expect(a.filas.filter((f) => f.esAjusteLocal && f.corredorId !== cy)).toEqual([])
   })
 
   it('G5 · Escenario 3: origen Archivo sin datos devuelve 0 filas, sin error', async () => {

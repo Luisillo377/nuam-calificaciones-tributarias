@@ -612,6 +612,32 @@ Los advisors bajaron de 23 a 22, sin ninguno nuevo. **La HU-08 queda cerrada té
 
 **Fuera de alcance (no es deuda; son otras HU):** copiar (HU-10), publicar o mantener oficiales como administrador (HU-14) y la carga por CSV (HU-11).
 
+### D26: diseño de ver el origen de cada calificación · Decidida por el Tech Lead (30-nov-2026; RF-03, HU-09)
+
+**Contexto.** Las HU-05 a HU-08 están cerradas técnicamente y subidas (`b948996`, CI en verde). La HU-09 es la siguiente del Sprint 3 (Should, 2 puntos). Sigue la regla de una HU a la vez.
+
+Del informe diagnóstico:
+- **Historia (Anexo B):** *«Como analista tributario, quiero ver el origen de cada calificación en la grilla, para saber si el dato viene de la Bolsa, de un archivo o de un ingreso manual.»*
+- **Criterio:** *Dado que el usuario realiza una búsqueda, cuando se muestra la grilla, entonces la columna Origen indica Sistema, Archivo o Manual en cada fila.*
+- **Tarea:** T1, columna Origen en la grilla (NUAM-57).
+- **Plan de pruebas:** pruebas unitarias y manual.
+
+**Verificado (30-nov).**
+- La HU-05 ya muestra la columna **Origen**, con las etiquetas Sistema, Manual y Archivo (`ETIQUETA_ORIGEN`), y el filtro de origen (D22 C-4). D22 C-8 dejó **el detalle del origen** para la HU-09.
+- `v_grilla_calificaciones` no expone si una fila es un **ajuste local**. `v_calificaciones_vigentes` sí lo hace (`es_ajuste_local` y `calificacion_oficial_id`).
+- Por eso un ajuste de la corredora sobre la oficial, como AGG 71156 o ADP 170, aparece solo como «Manual», sin que el analista sepa que reemplaza la versión de la Bolsa únicamente para su corredora. Esa es la confusión que el diagnóstico identifica como causa raíz (*«el modelo de datos no distingue el origen de cada calificación»*).
+- En la nube no hay filas con origen `ARCHIVO`, porque la carga por CSV es la HU-11.
+
+| # | Tema | Decisión |
+|---|---|---|
+| O-1 | Alcance | El criterio ya se cumple desde la HU-05. La HU-09 **completa el detalle del origen** (D22 C-8) y **demuestra el criterio con pruebas**, incluido `ARCHIVO`. <br>No se agregan filtros nuevos: un ajuste es `MANUAL` y sale con el filtro Manual. |
+| O-2 | Base | `v_grilla_calificaciones` agrega **al final** la columna `es_ajuste_local boolean`, que es verdadera cuando `calificacion_oficial_id` no es null, con `CREATE OR REPLACE VIEW` y sin cambiar las columnas anteriores. <br>Se mantienen `security_invoker` y los permisos de Z-8 de D22: `authenticated` solo SELECT y `anon` nada (la prueba V1 debe seguir en verde). <br>El rendimiento de R4 no debe empeorar: se repite el `EXPLAIN ANALYZE` de la HU-05. |
+| O-3 | Grilla | En la columna Origen, cada fila muestra su etiqueta con texto, no solo color. Un ajuste muestra **«Manual»** y, al lado, una segunda etiqueta **«Ajuste»**. Nada se explica solo con color (WCAG 1.4.1). |
+| O-4 | Leyenda | Sobre la grilla va una **leyenda visible** y compacta (`<dl>`) con el significado de cada origen. No se usan globos de ayuda en cada fila, para no agregar decenas de paradas de tabulación (lección de la Z-7 de D23). Los textos son: <br>• **Sistema:** versión oficial publicada por la Bolsa. <br>• **Manual:** ingresada por tu corredora; para el auditor, «por una corredora». <br>• **Ajuste:** cambio de tu corredora sobre la versión oficial; solo lo ve tu corredora y la oficial no cambia. <br>• **Archivo:** cargada desde un archivo CSV. <br>La leyenda se puede ocultar, y esa preferencia se guarda solo en el navegador del usuario, con `try/catch`. |
+| O-5 | Pruebas | Se crea una fila `ARCHIVO` **dentro de una transacción revertida**, con su registro en `cargas_masivas`, para demostrar el criterio en la base sin dejar datos. En pantalla, Archivo se demuestra con los datos de prueba de `/_dev/peores-casos`, y eso se anota como tal: los datos reales llegan con la HU-11. |
+
+**Fuera de alcance (no es deuda; son otras HU):** el detalle de la carga (nombre del archivo y fecha), que pertenece a la HU-11, y copiar (HU-10).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

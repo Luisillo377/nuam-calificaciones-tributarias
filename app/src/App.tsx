@@ -11,6 +11,7 @@ import UsuariosPage from './paginas/UsuariosPage'
 import ActivarCuentaPage from './paginas/ActivarCuentaPage'
 import BitacoraPage from './paginas/BitacoraPage'
 import IngresoCalificacionPage from './paginas/IngresoCalificacionPage'
+import ModificarCalificacionPage from './paginas/ModificarCalificacionPage'
 import { Cargando } from './componentes/Cargando'
 
 // Solo en desarrollo (break-ui): no entra al build de producción.
@@ -52,6 +53,15 @@ function RutasConSesion() {
             element={
               <SoloRoles roles={['analista']}>
                 <IngresoCalificacionPage />
+              </SoloRoles>
+            }
+          />
+          {/* HU-08 · D25 E-7: solo el analista modifica (la base lo exige otra vez) */}
+          <Route
+            path="/calificaciones/:id/modificar"
+            element={
+              <SoloRoles roles={['analista']}>
+                <ModificarCalificacionPage />
               </SoloRoles>
             }
           />

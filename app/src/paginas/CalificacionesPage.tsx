@@ -18,6 +18,9 @@ import {
   type FiltrosCalificaciones,
 } from '../calificaciones/consulta'
 import { FUENTE_CALIFICACIONES, type FuenteCalificaciones } from '../calificaciones/fuente'
+import { FUENTE_MANTENCION, type FuenteMantencion } from '../calificaciones/fuenteMantencion'
+import { estadoAcciones, seleccionVigente } from '../calificaciones/seleccion'
+import { DialogoEliminar } from '../calificaciones/DialogoEliminar'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { Cargando } from '../componentes/Cargando'
@@ -25,7 +28,7 @@ import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../li
 
 /**
  * HU-05 · Consultar calificaciones con filtros (RF-03, D22; prototipo EV2 pantallas 05 a 07 y Figura 14).
- * Solo consulta: ingresar, modificar, eliminar y copiar son HU-06 a HU-10 (D22 C-8).
+ * HU-08 · D25 E-6: el analista selecciona una fila y la modifica o la elimina.
  * La RLS de la base decide qué filas ve cada rol; la página no decide permisos.
  */
 
@@ -52,16 +55,23 @@ function useAngosta(): boolean {
 const numero = (n: number) => n.toLocaleString('es-CL')
 
 /** `fuente` solo se reemplaza en la ruta de desarrollo (break-ui); en la app es Supabase. */
-export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: { fuente?: FuenteCalificaciones }) {
+export default function CalificacionesPage({
+  fuente = FUENTE_CALIFICACIONES,
+  mantencion = FUENTE_MANTENCION,
+}: {
+  fuente?: FuenteCalificaciones
+  mantencion?: FuenteMantencion
+}) {
   const { estado: auth } = useAuth()
   const ubicacion = useLocation()
   const navegar = useNavigate()
-  // HU-06: el aviso «Calificación grabada · secuencia N» llega en el estado de la navegación.
-  const [avisoGrabada] = useState<string | null>(() => (ubicacion.state as { aviso?: string } | null)?.aviso ?? null)
+  // HU-06 y HU-08: el aviso «Calificación grabada/modificada · secuencia N» llega en el estado de la navegación.
+  const [avisoGrabada, setAvisoGrabada] = useState<string | null>(() => (ubicacion.state as { aviso?: string } | null)?.aviso ?? null)
+  const avisoDeNavegacion = (ubicacion.state as { aviso?: string } | null)?.aviso
   useEffect(() => {
     // Se limpia el estado para que el aviso no vuelva al recargar o al volver atrás.
-    if (avisoGrabada) navegar(ubicacion.pathname, { replace: true, state: null })
-  }, [avisoGrabada, navegar, ubicacion.pathname])
+    if (avisoDeNavegacion) navegar(ubicacion.pathname, { replace: true, state: null })
+  }, [avisoDeNavegacion, navegar, ubicacion.pathname])
   const perfil = auth.tipo === 'listo' ? auth.perfil : null
   const angosta = useAngosta()
 
@@ -75,6 +85,10 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
   const [errorFiltro, setErrorFiltro] = useState<string | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [hojaAbierta, setHojaAbierta] = useState(false)
+  // HU-08 · E-6: una fila seleccionada a la vez (solo el analista).
+  const [seleccion, setSeleccion] = useState<number | null>(null)
+  const [eliminando, setEliminando] = useState<FilaCalificacion | null>(null)
+  const grupoSeleccion = useId()
   const esRecarga = useRef(false)
   const botonFiltros = useRef<HTMLButtonElement>(null)
   const hojaEstuvoAbierta = useRef(false)
@@ -122,6 +136,8 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
         return setEstado({ tipo: 'error', mensaje: r.mensaje })
       }
       setEstado({ tipo: 'listo', filas: r.filas, total: r.total })
+      // E-6: si la fila seleccionada ya no está (otro la eliminó), la selección se limpia.
+      setSeleccion((s) => seleccionVigente(s, r.filas))
       if (r.pagina !== pagina) setPagina(r.pagina)
       if (esRecarga.current) {
         esRecarga.current = false
@@ -179,6 +195,14 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
 
   if (!perfil) return null
   const esAuditor = perfil.rol === 'auditor'
+  const esAnalista = perfil.rol === 'analista'
+  const filaSeleccionada = estado.tipo === 'listo' ? (estado.filas.find((f) => f.id === seleccion) ?? null) : null
+  const acciones = estadoAcciones(filaSeleccionada)
+  const notaAcciones = filaSeleccionada
+    ? filaSeleccionada.corredorId === null
+      ? `${acciones.modificar.nota} ${acciones.eliminar.nota}`
+      : `Seleccionada: ${filaSeleccionada.instrumento} · ${filaSeleccionada.fechaPago} · secuencia ${filaSeleccionada.secuencia}.`
+    : acciones.modificar.nota
   const total = estado.tipo === 'listo' ? estado.total : 0
   const desdeN = total === 0 ? 0 : (pagina - 1) * POR_PAGINA + 1
   const hastaN = Math.min(pagina * POR_PAGINA, total)
@@ -209,15 +233,55 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
               : 'Administras la versión oficial de la Bolsa.'}
         </p>
         </div>
-        {/* HU-06 · D23 M-5: solo el analista ingresa; los demás roles no ven el botón */}
-        {perfil.rol === 'analista' && (
-          <Link to="/calificaciones/nueva" className="boton boton-primario">
-            Ingresar calificación
-          </Link>
+        {/* HU-06 · D23 M-5 y HU-08 · D25 E-6: solo el analista ingresa, modifica y elimina; los demás roles no ven los botones */}
+        {esAnalista && (
+          <div className="acciones-grilla">
+            <div className="acciones-grilla-botones">
+              <button
+                type="button"
+                className="boton boton-secundario"
+                disabled={!acciones.modificar.habilitado}
+                aria-describedby={`${grupoSeleccion}-nota`}
+                onClick={() => filaSeleccionada && navegar(`/calificaciones/${filaSeleccionada.id}/modificar`)}
+              >
+                Modificar
+              </button>
+              <button
+                type="button"
+                className="boton boton-secundario boton-texto-peligro"
+                disabled={!acciones.eliminar.habilitado}
+                aria-describedby={`${grupoSeleccion}-nota`}
+                onClick={() => filaSeleccionada && setEliminando(filaSeleccionada)}
+              >
+                Eliminar
+              </button>
+              <Link to="/calificaciones/nueva" className="boton boton-primario">
+                Ingresar calificación
+              </Link>
+            </div>
+            <p className="acciones-grilla-nota" id={`${grupoSeleccion}-nota`} aria-live="polite">
+              {notaAcciones}
+            </p>
+          </div>
         )}
       </header>
 
       {avisoGrabada && <Aviso tono="info">{avisoGrabada}</Aviso>}
+
+      {eliminando && (
+        <DialogoEliminar
+          fila={eliminando}
+          fuente={mantencion}
+          alCerrar={(secuencia) => {
+            setEliminando(null)
+            if (secuencia === null) return
+            setAvisoGrabada(`Calificación eliminada · secuencia ${secuencia}`)
+            setSeleccion(null)
+            esRecarga.current = true
+            setRecarga((n) => n + 1)
+          }}
+        />
+      )}
 
       {angosta ? (
         <>
@@ -276,7 +340,7 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
               Desliza la grilla hacia los lados para ver los factores 8 a 37.
             </p>
             <div className="tabla-desplazable" tabIndex={0} role="region" aria-label="Grilla de calificaciones">
-              <table className={`tabla tabla-calificaciones${esAuditor ? ' con-corredora' : ''}`}>
+              <table className={`tabla tabla-calificaciones${esAuditor ? ' con-corredora' : ''}${esAnalista ? ' con-seleccion' : ''}`}>
                 <caption className="sr-only">
                   {`${numero(estado.total)} ${estado.total === 1 ? 'calificación' : 'calificaciones'} · ${nombreMercado} · ${aplicados.ejercicio} · ${
                     aplicados.origen === 'TODOS' ? 'todos los orígenes' : `origen ${textoOrigen}`
@@ -284,6 +348,11 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
                 </caption>
                 <thead>
                   <tr>
+                    {esAnalista && (
+                      <th scope="col" className="col-seleccion">
+                        <span className="sr-only">Seleccionar</span>
+                      </th>
+                    )}
                     {esAuditor && <th scope="col">Corredora</th>}
                     <th scope="col">Ejercicio</th>
                     <th scope="col">Mercado</th>
@@ -310,7 +379,13 @@ export default function CalificacionesPage({ fuente = FUENTE_CALIFICACIONES }: {
                 </thead>
                 <tbody>
                   {estado.filas.map((f) => (
-                    <Fila key={f.id} fila={f} esAuditor={esAuditor} corredoras={catalogos.corredoras} />
+                    <Fila
+                      key={f.id}
+                      fila={f}
+                      esAuditor={esAuditor}
+                      corredoras={catalogos.corredoras}
+                      seleccion={esAnalista ? { grupo: grupoSeleccion, marcada: f.id === seleccion, alSeleccionar: () => setSeleccion(f.id) } : null}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -458,10 +533,43 @@ function HojaFiltros({ alCerrar, error, children }: { alCerrar: () => void; erro
   )
 }
 
-function Fila({ fila, esAuditor, corredoras }: { fila: FilaCalificacion; esAuditor: boolean; corredoras: Record<number, string> }) {
+function Fila({
+  fila,
+  esAuditor,
+  corredoras,
+  seleccion,
+}: {
+  fila: FilaCalificacion
+  esAuditor: boolean
+  corredoras: Record<number, string>
+  /** HU-08 · E-6: solo para el analista. Un grupo de radios: clic en la fila o flechas del teclado. */
+  seleccion: { grupo: string; marcada: boolean; alSeleccionar: () => void } | null
+}) {
   const corredora = fila.corredorId == null ? 'Bolsa' : (corredoras[fila.corredorId] ?? `Corredora #${fila.corredorId}`)
   return (
-    <tr>
+    <tr
+      className={seleccion?.marcada ? 'fila-seleccionada' : undefined}
+      onClick={
+        seleccion
+          ? (e) => {
+              // Un clic en la ayuda de una celda no cambia la selección.
+              if ((e.target as HTMLElement).closest('.ayuda')) return
+              seleccion.alSeleccionar()
+            }
+          : undefined
+      }
+    >
+      {seleccion && (
+        <td className="col-seleccion">
+          <input
+            type="radio"
+            name={seleccion.grupo}
+            checked={seleccion.marcada}
+            onChange={seleccion.alSeleccionar}
+            aria-label={`Seleccionar ${fila.instrumento}, ${fila.fechaPago}, secuencia ${fila.secuencia}${fila.corredorId === null ? ' (oficial)' : ''}`}
+          />
+        </td>
+      )}
       {esAuditor && (
         <td className="col-persona">
           <Ayuda texto={corredora} className="recorte" soloSiRecortado>

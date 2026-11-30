@@ -1739,3 +1739,132 @@ a.boton {
     animation-duration: 1.6s;
   }
 }
+
+/* ---------- Modificar y eliminar (HU-08, D25 E-6 a E-8) ------------------- */
+.acciones-grilla {
+  display: grid;
+  justify-items: end;
+  gap: 0.375rem;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.acciones-grilla-botones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.acciones-grilla-nota {
+  margin: 0;
+  max-width: 30rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--texto-suave);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 52rem) {
+  .acciones-grilla {
+    justify-items: stretch;
+    width: 100%;
+  }
+  .acciones-grilla-botones {
+    justify-content: stretch;
+  }
+  .acciones-grilla-botones > .boton {
+    flex: 1 1 auto;
+  }
+  .acciones-grilla-nota {
+    text-align: left;
+  }
+}
+
+/* E-6: una columna de selección fija a la izquierda; el instrumento queda fijo a su lado */
+.tabla-calificaciones .col-seleccion {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  padding-inline: 0;
+  text-align: center;
+  background: var(--superficie);
+}
+
+.tabla-calificaciones thead .col-seleccion {
+  z-index: 2;
+  background: var(--superficie-2);
+}
+
+.tabla-calificaciones.con-seleccion .col-fija {
+  left: 2.75rem;
+}
+
+.col-seleccion input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--marca);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tabla-calificaciones.con-seleccion tbody tr {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabla-calificaciones .fila-seleccionada > *,
+.tabla-calificaciones .fila-seleccionada > .col-fija,
+.tabla-calificaciones .fila-seleccionada > .col-seleccion {
+  background: var(--marca-suave);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tabla-calificaciones.con-seleccion tbody tr:not(.fila-seleccionada):hover > * {
+    background: var(--superficie-2);
+  }
+}
+
+/* E-8: datos de la calificación en el diálogo de eliminación */
+.dialogo-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.dialogo-datos dt {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+}
+
+.dialogo-datos dd {
+  margin: 0.125rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* E-7: la llave en modo lectura y la última modificación */
+.ingreso-llave-nota {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.ingreso-modificacion {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+/* break-ui HU-08: el aviso de error al grabar recibe el foco sin anillo (lo anuncia role="alert") */
+.ancla-aviso {
+  scroll-margin-block: 6rem;
+}
+
+.ancla-aviso:focus {
+  outline: none;
+}

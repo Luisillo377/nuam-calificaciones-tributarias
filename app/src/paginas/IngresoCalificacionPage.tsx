@@ -24,6 +24,19 @@ import {
   type Pestana,
 } from '../calificaciones/ingreso'
 import { FUENTE_INGRESO, type FuenteIngreso } from '../calificaciones/fuenteIngreso'
+import type { FuenteMantencion } from '../calificaciones/fuenteMantencion'
+import {
+  cabeceraDesde,
+  cambiosCabecera,
+  factoresCambiaron,
+  factoresCompletos,
+  factoresDesde,
+  hayCambiosCabecera,
+  montosCambiaron,
+  montosDesde,
+  textoUltimaModificacion,
+  type CalificacionCargada,
+} from '../calificaciones/mantencion'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { CampoFactor, CampoMonto } from '../calificaciones/CampoMonto'
@@ -39,6 +52,10 @@ import { celdaFactor, formatearFactor, formatearMonto } from '../lib/formato'
  * Factores: se escriben (o se copian con «Corregir factores»), se redondean a
  * 8 decimales al salir del campo y la suma 8 a 16 se calcula con BigInt.
  * Grabar sigue a la pestaña activa.
+ * HU-08 · D25 E-7: el mismo formulario modifica una calificación (`edicion`):
+ * la llave queda en modo lectura, las pestañas parten con lo guardado y Grabar
+ * se habilita solo si hay un cambio válido. La página no se duplica: la ruta
+ * /calificaciones/:id/modificar (ModificarCalificacionPage) carga la fila y usa esta.
  */
 
 /** Grupos de columnas de la DJ 1949 (prototipo, Figura 11). */
@@ -70,16 +87,25 @@ const ETIQUETAS: Record<CampoCabecera, string> = {
   factorActualizacion: 'Factor de actualización',
 }
 
+export interface Edicion {
+  calificacion: CalificacionCargada
+  mantencion: FuenteMantencion
+  /** Vuelve a leer la fila (después de CALIFICACION_DESACTUALIZADA). */
+  alRecargar: () => void
+}
+
 /** `fuente` solo se reemplaza en la ruta de desarrollo (break-ui); en la app es Supabase. */
-export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { fuente?: FuenteIngreso }) {
+export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edicion }: { fuente?: FuenteIngreso; edicion?: Edicion }) {
   const id = useId()
   const navegar = useNavigate()
+  const original = edicion?.calificacion ?? null
   const [catalogos, setCatalogos] = useState<CatalogosIngreso | null>(null)
   const [errorCatalogo, setErrorCatalogo] = useState(false)
-  const [cabecera, setCabecera] = useState<CabeceraIngreso>(() => cabeceraPorDefecto())
-  const [pestana, setPestana] = useState<Pestana>('montos')
-  const [montos, setMontos] = useState<Record<number, string>>({})
-  const [factores, setFactores] = useState<Record<number, string>>({})
+  const [cabecera, setCabecera] = useState<CabeceraIngreso>(() => (original ? cabeceraDesde(original) : cabeceraPorDefecto()))
+  // E-7: la pestaña Montos parte con los montos guardados; si la fila no tiene montos, se abre Factores.
+  const [pestana, setPestana] = useState<Pestana>(() => (original && Object.keys(original.montos).length === 0 ? 'factores' : 'montos'))
+  const [montos, setMontos] = useState<Record<number, string>>(() => (original ? montosDesde(original) : {}))
+  const [factores, setFactores] = useState<Record<number, string>>(() => (original ? factoresDesde(original) : {}))
   // Lo que respondió la base para un instrumento escrito (se ignora si el texto ya cambió).
   const [consultado, setConsultado] = useState<{ nemo: string; estado: EstadoInstrumento } | null>(null)
   const [tocados, setTocados] = useState<Partial<Record<string, boolean>>>({})
@@ -88,6 +114,14 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
   const [errorGrabar, setErrorGrabar] = useState<ErrorIngreso | null>(null)
   const [intentoEnviar, setIntentoEnviar] = useState(false)
   const resultados = useRef<HTMLElement>(null)
+  const avisoError = useRef<HTMLDivElement>(null)
+  // Cada error general al grabar cambia este número; el efecto lleva la vista y el foco al aviso ya pintado.
+  const [errorMostrado, setErrorMostrado] = useState(0)
+  useEffect(() => {
+    if (errorMostrado === 0) return
+    avisoError.current?.scrollIntoView({ block: 'center' })
+    avisoError.current?.focus({ preventScroll: true })
+  }, [errorMostrado])
 
   useEffect(() => {
     let vigente = true
@@ -96,23 +130,29 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
       .then((c) => {
         if (!vigente) return
         setCatalogos(c)
-        // Z-4 de D22: AC si está en el catálogo; si no, el primero.
-        setCabecera((cab) => ({ ...cab, mercado: mercadoPorDefecto(c.mercados) }))
+        // Z-4 de D22: AC si está en el catálogo; si no, el primero. Al modificar, el mercado es el de la fila.
+        if (!original) setCabecera((cab) => ({ ...cab, mercado: mercadoPorDefecto(c.mercados) }))
       })
       .catch(() => vigente && setErrorCatalogo(true))
     return () => {
       vigente = false
     }
-  }, [fuente])
+  }, [fuente, original])
 
   // El campo secuencia depende de si el instrumento está inscrito (D23 M-5).
   const nemoActual = cabecera.instrumento.trim()
   const instrumento = useMemo<EstadoInstrumento>(
-    () => (nemoActual !== '' && consultado?.nemo === nemoActual ? consultado.estado : { tipo: 'desconocido' }),
-    [nemoActual, consultado],
+    () =>
+      // Al modificar, la llave no cambia: no se consulta el instrumento ni se exige la secuencia.
+      original
+        ? { tipo: 'no_inscrito', mercado: original.mercado }
+        : nemoActual !== '' && consultado?.nemo === nemoActual
+          ? consultado.estado
+          : { tipo: 'desconocido' },
+    [nemoActual, consultado, original],
   )
   useEffect(() => {
-    if (nemoActual === '') return
+    if (nemoActual === '' || original) return
     let vigente = true
     const t = setTimeout(() => {
       fuente.instrumento(nemoActual).then((estado) => vigente && setConsultado({ nemo: nemoActual, estado }))
@@ -121,7 +161,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
       vigente = false
       clearTimeout(t)
     }
-  }, [nemoActual, fuente])
+  }, [nemoActual, fuente, original])
 
   const errores = useMemo(() => validarCabecera(cabecera, instrumento), [cabecera, instrumento])
   const { montos: montosBase, errores: erroresMontos } = useMemo(() => construirMontos(montos), [montos])
@@ -129,8 +169,13 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
   const firma = firmaFormulario(cabecera, montos)
   const cabeceraSinErrores = Object.keys(errores).length === 0
   const sinErrores = cabeceraSinErrores && Object.keys(erroresMontos).length === 0
-  const grabableMontos = puedeGrabar(calculo.tipo === 'listo' ? calculo.firma : null, firma, sinErrores)
-  const grabableFactores = puedeGrabarFactores(cabeceraSinErrores, estadoFactores)
+  // E-7: al modificar, Grabar exige además un cambio (en la cabecera o en los valores de la pestaña).
+  const cambios = original ? cambiosCabecera(original, cabecera) : null
+  const cambioCabecera = hayCambiosCabecera(cambios)
+  const sinCambioMontos = original !== null && cambios !== null && !cambioCabecera && !montosCambiaron(original, montosBase)
+  const sinCambioFactores = original !== null && cambios !== null && !cambioCabecera && !factoresCambiaron(original, estadoFactores.factores)
+  const grabableMontos = puedeGrabar(calculo.tipo === 'listo' ? calculo.firma : null, firma, sinErrores) && !sinCambioMontos
+  const grabableFactores = puedeGrabarFactores(cabeceraSinErrores, estadoFactores) && !sinCambioFactores
   const grabable = puedeGrabarEnPestana(pestana, grabableMontos, grabableFactores) && !grabando
   const calculoVigente = calculo.tipo === 'listo' && calculo.firma === firma
   const autoSecuencia = secuenciaAutomatica(instrumento)
@@ -195,22 +240,40 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
     irA('factores', true)
   }
 
+  // break-ui HU-08: un error general (red, duplicada, desactualizada) se muestra
+  // bajo los 30 campos; se lleva la vista y el foco al aviso para que se lea.
+  function mostrarErrorGrabar(e: ErrorIngreso) {
+    setErrorGrabar(e)
+    if (e.destino.tipo === 'general') setErrorMostrado((n) => n + 1)
+  }
+
   async function grabarCalificacion() {
     setIntentoEnviar(true)
     if (!grabable) return
     setGrabando(true)
     setErrorGrabar(null)
+    if (edicion && original && cambios) {
+      // E-3: la versión viaja tal como la entregó la base; los factores van las 30 columnas (Z-5).
+      const m = edicion.mantencion
+      const r =
+        pestana === 'montos'
+          ? await m.modificarPorMontos(original.id, cambios, montosBase)
+          : await m.modificarPorFactores(original.id, cambios, factoresCompletos(estadoFactores.factores))
+      setGrabando(false)
+      if (!r.ok) return mostrarErrorGrabar(r.error)
+      return navegar('/calificaciones', { state: { aviso: `Calificación modificada · secuencia ${original.secuencia}` } })
+    }
     const cab = cabeceraParaBase(cabecera, instrumento)
     const r = pestana === 'montos' ? await fuente.grabar(cab, montosBase) : await fuente.grabarPorFactores(cab, estadoFactores.factores)
     setGrabando(false)
-    if (!r.ok) return setErrorGrabar(r.error)
+    if (!r.ok) return mostrarErrorGrabar(r.error)
     navegar('/calificaciones', { state: { aviso: `Calificación grabada · secuencia ${r.secuencia}` } })
   }
 
   if (errorCatalogo) {
     return (
       <>
-        <Encabezado />
+        <Encabezado original={original} />
         <Aviso tono="error">No se pudieron cargar los mercados y las columnas. Revisa tu conexión y vuelve a entrar.</Aviso>
       </>
     )
@@ -235,6 +298,10 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
       </div>
     )
   }
+  // E-2 y E-7: al modificar, la llave de negocio se muestra en modo lectura.
+  const soloLectura = (c: CampoCabecera, valor: string) => (
+    <input id={`${id}-${c}`} value={valor} readOnly aria-readonly="true" className="campo-fijo" />
+  )
   const atributos = (c: CampoCabecera, ayuda?: boolean) => ({
     id: `${id}-${c}`,
     'aria-invalid': mostrar(c) ? true : undefined,
@@ -244,8 +311,11 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
 
   const sumaTexto = formatearFactor(estadoFactores.sumaTexto) ?? '0,00000000'
   const errorSuma = errorBase?.destino.tipo === 'suma' ? errorBase.mensaje : null
+  const sinCambio = pestana === 'montos' ? sinCambioMontos : sinCambioFactores
   const notaGrabar =
-    pestana === 'montos'
+    sinCambio && !grabando
+      ? 'No hay cambios que grabar: modifica algún dato.'
+      : pestana === 'montos'
       ? grabable
         ? 'Listo para grabar.'
         : 'Grabar se habilita después de calcular, y se deshabilita si cambias un dato.'
@@ -255,17 +325,26 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
 
   return (
     <>
-      <Encabezado />
+      <Encabezado original={original} />
 
-      <form className="ingreso" onSubmit={enviar} noValidate aria-label="Ingresar calificación">
+      {original?.esOficial && (
+        <Aviso tono="info">
+          Es una calificación oficial de la Bolsa: al grabar se crea un ajuste de tu corredora y la oficial no cambia.
+        </Aviso>
+      )}
+
+      <form className="ingreso" onSubmit={enviar} noValidate aria-label={original ? 'Modificar calificación' : 'Ingresar calificación'}>
         <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-cab`}>
           <h2 className="ingreso-subtitulo" id={`${id}-cab`}>
             Cabecera
           </h2>
+          {original && (
+            <p className="ingreso-llave-nota">La llave (mercado, ejercicio, instrumento, fecha de pago y secuencia) no se modifica.</p>
+          )}
           <div className="ingreso-cabecera">
             {campo(
               'mercado',
-              <select {...atributos('mercado', sinCalculo)} value={cabecera.mercado} onChange={(e) => cambiar('mercado', e.target.value)}>
+              original ? soloLectura('mercado', mercadoElegido?.texto ?? original.mercado) : <select {...atributos('mercado', sinCalculo)} value={cabecera.mercado} onChange={(e) => cambiar('mercado', e.target.value)}>
                 {catalogos.mercados.map((m) => (
                   <option key={m.valor} value={m.valor}>
                     {m.texto}
@@ -276,7 +355,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
             )}
             {campo(
               'ejercicio',
-              <select {...atributos('ejercicio')} value={cabecera.ejercicio} onChange={(e) => cambiar('ejercicio', e.target.value)}>
+              original ? soloLectura('ejercicio', original.ejercicio) : <select {...atributos('ejercicio')} value={cabecera.ejercicio} onChange={(e) => cambiar('ejercicio', e.target.value)}>
                 {ejerciciosDisponibles().map((a) => (
                   <option key={a} value={String(a)}>
                     {a}
@@ -286,7 +365,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
             )}
             {campo(
               'instrumento',
-              <input
+              original ? soloLectura('instrumento', original.instrumento) : <input
                 {...atributos('instrumento', true)}
                 value={cabecera.instrumento}
                 maxLength={20}
@@ -297,8 +376,9 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
                 onChange={(e) => cambiar('instrumento', e.target.value.toUpperCase().replace(/\s/g, ''))}
               />,
               {
-                ayuda:
-                  instrumento.tipo === 'nuevo'
+                ayuda: original
+                  ? undefined
+                  : instrumento.tipo === 'nuevo'
                     ? 'Instrumento no inscrito: se agrega al catálogo al grabar.'
                     : instrumento.tipo === 'no_inscrito'
                       ? 'Instrumento no inscrito (ya registrado).'
@@ -309,7 +389,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
             )}
             {campo(
               'fechaPago',
-              <input
+              original ? soloLectura('fechaPago', original.fechaPago) : <input
                 {...atributos('fechaPago', true)}
                 value={cabecera.fechaPago}
                 inputMode="numeric"
@@ -318,11 +398,11 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
                 autoComplete="off"
                 onChange={(e) => cambiar('fechaPago', e.target.value)}
               />,
-              { ayuda: 'Día, mes y año: DD-MM-AAAA.' },
+              { ayuda: original ? undefined : 'Día, mes y año: DD-MM-AAAA.' },
             )}
             {campo(
               'secuencia',
-              autoSecuencia ? (
+              original ? soloLectura('secuencia', original.secuencia) : autoSecuencia ? (
                 <input id={`${id}-secuencia`} value="Se asigna al grabar" readOnly aria-readonly="true" className="campo-fijo" tabIndex={-1} />
               ) : (
                 <input
@@ -336,7 +416,9 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
                 />
               ),
               {
-                ayuda: autoSecuencia
+                ayuda: original
+                  ? undefined
+                  : autoSecuencia
                   ? 'RF-04: mayor a 10.000 y sin repetirse, la asigna el sistema.'
                   : instrumento.tipo === 'desconocido'
                     ? 'Escribe primero el instrumento.'
@@ -405,6 +487,12 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
             <h2 className="ingreso-subtitulo" id={`${id}-montos`}>
               Montos
             </h2>
+            {original && Object.keys(original.montos).length === 0 && !sinCalculo && (
+              <Aviso tono="info">
+                Esta calificación no tiene montos guardados (se ingresó por factores). Para modificarla por montos, escríbelos y pulsa
+                Calcular.
+              </Aviso>
+            )}
             {sinCalculo ? (
               <Aviso tono="info">
                 El mercado {mercadoElegido?.texto} no tiene cálculo automático: no se puede calcular por montos. Ingresa los factores en la pestaña
@@ -560,7 +648,22 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
         {pestana === 'montos' && calculo.tipo === 'error' && calculo.error.destino.tipo === 'general' && (
           <Aviso tono="error">{calculo.error.mensaje}</Aviso>
         )}
-        {errorGrabar && errorGrabar.destino.tipo === 'general' && <Aviso tono="error">{errorGrabar.mensaje}</Aviso>}
+        {errorGrabar && errorGrabar.destino.tipo === 'general' && (
+          <div ref={avisoError} tabIndex={-1} className="ancla-aviso">
+          <Aviso tono="error">
+            {errorGrabar.mensaje}
+            {/* E-7: con CALIFICACION_DESACTUALIZADA se ofrece recargar la fila */}
+            {edicion && errorGrabar.codigo === 'CALIFICACION_DESACTUALIZADA' && (
+              <>
+                {' '}
+                <button type="button" className="boton-texto" onClick={edicion.alRecargar}>
+                  Recargar la calificación
+                </button>
+              </>
+            )}
+          </Aviso>
+          </div>
+        )}
         {errorBase && errorBase.destino.tipo !== 'general' && errorBase.destino.tipo !== 'suma' && (
           <Aviso tono="error">Revisa el campo marcado: {errorBase.mensaje}</Aviso>
         )}
@@ -597,7 +700,19 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO }: { f
   )
 }
 
-function Encabezado() {
+function Encabezado({ original }: { original: CalificacionCargada | null }) {
+  if (original) {
+    return (
+      <header className="contenido-encabezado">
+        <h1 className="contenido-titulo">Modificar calificación</h1>
+        <p className="contenido-texto">
+          {original.instrumento} · {original.fechaPago} · secuencia {original.secuencia}. Por montos, el sistema recalcula los factores; por
+          factores, los montos quedan vacíos.
+        </p>
+        <p className="contenido-texto ingreso-modificacion tabular">{textoUltimaModificacion(original.modificadoEn)}</p>
+      </header>
+    )
+  }
   return (
     <header className="contenido-encabezado">
       <h1 className="contenido-titulo">Ingresar calificación</h1>

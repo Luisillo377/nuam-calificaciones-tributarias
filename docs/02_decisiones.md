@@ -636,6 +636,19 @@ Del informe diagnóstico:
 | O-4 | Leyenda | Sobre la grilla va una **leyenda visible** y compacta (`<dl>`) con el significado de cada origen. No se usan globos de ayuda en cada fila, para no agregar decenas de paradas de tabulación (lección de la Z-7 de D23). Los textos son: <br>• **Sistema:** versión oficial publicada por la Bolsa. <br>• **Manual:** ingresada por tu corredora; para el auditor, «por una corredora». <br>• **Ajuste:** cambio de tu corredora sobre la versión oficial; solo lo ve tu corredora y la oficial no cambia. <br>• **Archivo:** cargada desde un archivo CSV. <br>La leyenda se puede ocultar, y esa preferencia se guarda solo en el navegador del usuario, con `try/catch`. |
 | O-5 | Pruebas | Se crea una fila `ARCHIVO` **dentro de una transacción revertida**, con su registro en `cargas_masivas`, para demostrar el criterio en la base sin dejar datos. En pantalla, Archivo se demuestra con los datos de prueba de `/_dev/peores-casos`, y eso se anota como tal: los datos reales llegan con la HU-11. |
 
+**Adenda del 30-nov: Z-1 de la revisión de la migración `20261130120000_grilla_origen_ajuste.sql` (commit `563bdb8`). Se descarta la migración.**
+
+El programador tiene razón y el error es de D26:
+- La grilla de la app no lee `v_grilla_calificaciones`, sino `v_calificaciones_vigentes`, que ya expone `es_ajuste_local`. El Tech Lead lo verificó en `consulta.ts`: `.from('v_calificaciones_vigentes')`, con `esAjusteLocal` desde la HU-05.
+- `consulta.apitest.ts` ya comprueba que ADP es un ajuste para María.
+- La migración no cambiaba nada visible y agregaba una columna sin uso, que es deuda en vez de valor. El ensayo (164/164) y el R4 (+4 ms, con el mismo plan) estaban bien, pero no justifican aplicarla.
+
+**Decisión:**
+- **O-2 se reemplaza:** la HU-09 **no cambia la base**. La migración `20261130120000` se borra del repositorio en un commit nuevo. Nunca se aplicó, así que no hay nada que revertir en la nube.
+- **HU09-N1 se conserva**, pero contra **`v_calificaciones_vigentes`**, la vista que usa la app. Se crean dentro de la transacción revertida una carga con su fila `ARCHIVO`, un ajuste y una oficial, y se comprueban `origen` y `es_ajuste_local` en esa vista. Se quitan las comprobaciones de la columna nueva de `v_grilla_calificaciones`.
+- **O-3, O-4 y O-5 se mantienen**: la etiqueta «Ajuste», la leyenda y Archivo con datos de prueba.
+- El paso del encargo «agregar `esAjusteLocal` a `consulta.ts`» ya estaba hecho y queda cumplido.
+
 **Fuera de alcance (no es deuda; son otras HU):** el detalle de la carga (nombre del archivo y fecha), que pertenece a la HU-11, y copiar (HU-10).
 
 ## Historial

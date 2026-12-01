@@ -74,7 +74,18 @@
    - no agregues otra función `SECURITY DEFINER`;
    - los temas y la privacidad de C-7 no cambian;
    - G4 se reescribe para contar avisos por sentencia, sin debilitar lo que prueba.
-4. **Permisos:** `REVOKE` a `PUBLIC` y `anon` y `GRANT EXECUTE` a `authenticated` en las funciones nuevas.
+4. **Adenda 2 de D27 (1-dic), cambios antes del `db push`:**
+   - **Z-5:** quita la marca `nuam.avisos_enviados` de `tg_calificaciones_aviso`, y su limpieza en G4 y Q4.
+   - **Z-6:**
+     - agrega `SET statement_timeout = '60s'` a `validar_carga_factores`;
+     - reescribe por dentro `privado.error_factores` para que haga una sola consulta por fila, con los mismos códigos, textos y orden;
+     - metas en la base: validación de 10.000 filas en **5 s o menos** y Q5 en **35 s o menos**.
+   - **Z-8:** agrega a Q1 un caso de instrumento no inscrito cargado dos veces sin duplicarse.
+   - **Medición por la API, después del `db push`:** `app/src/api/rendimiento_hu11.apitest.ts`, que solo corre con `NUAM_RENDIMIENTO_HU11=1`.
+     - Mide grabar 10.000 filas nuevas y una recarga; el umbral es **45 s o menos**.
+     - Limpia con `eliminar_calificacion` como María.
+     - En la auditoría anota lo que queda: 2 cargas, 2 objetos en Storage y la bitácora.
+5. **Permisos:** `REVOKE` a `PUBLIC` y `anon` y `GRANT EXECUTE` a `authenticated` en las funciones nuevas.
 
 ### T1 y T2 · Pantalla (NUAM-59 y NUAM-60) · D27 A-2, A-3, A-4 y A-7
 - **`app/src/lib/csv.ts`:**
@@ -98,7 +109,7 @@
 | HU11-Q1 | BD | **Escenario 1 + P5.** Como María, con una carga de 3 filas (una nueva, una que actualiza PRUEBAHU06 por su llave y otra sobre la llave de una oficial), dentro de una transacción revertida y con un objeto de Storage creado en la misma transacción: <br>• se crean y actualizan las filas correctas, con `ARCHIVO` y `carga_id`; <br>• la oficial no cambia y se crea su ajuste; <br>• la bitácora y `modificado_en` quedan bien; <br>• **grabar dos veces no duplica nada**; <br>• **paridad (Z-3):** el ajuste creado por la carga y uno creado por `modificar_por_montos` tienen iguales todas las columnas copiadas de la oficial. | `supabase/pruebas/pruebas_nube.sql` |
 | HU11-Q2 | BD | **Escenario 2.** `validar_carga_factores` con la fecha 31-02-2025 en la fila 15 devuelve `{fila: 15, columna: "FEC_PAGO", …}`. También cubre: NEMO inexistente, factor con 9 decimales, suma 1,05, todo en cero, llave repetida en el archivo, SEC_EVE 0 y una descripción de 201 caracteres. `grabar_carga_factores` con cualquiera de ellos responde `CARGA_CON_ERRORES` y no escribe **nada**. | ídem |
 | HU11-Q3 | BD | Seguridad: <br>• Jorge y Paula reciben `42501`; <br>• una ruta de otra corredora o inexistente da `ARCHIVO_NO_ENCONTRADO`; <br>• Andrés no ve nada de la carga de María (ni calificaciones ni `cargas_masivas`). | ídem |
-| HU11-Q4 | BD | Realtime por sentencia (Z-2): el número de avisos por tema es **constante**, el mismo para una carga de 3 filas y una de 100, y como máximo uno por tabla, operación y tema. La otra corredora no recibe nada. Las pruebas de Realtime de las HU-05 (G4 reescrita) y HU-08 siguen en verde. | ídem |
+| HU11-Q4 | BD | Realtime por sentencia (Z-2): el número de avisos por tema es **constante**, el mismo para una carga de 3 filas y una de 100, y no crece con N. Va sin marca de deduplicación (D27 adenda 2, Z-5). La otra corredora no recibe nada. Las pruebas de Realtime de las HU-05 (G4 reescrita) y HU-08 siguen en verde. | ídem |
 | HU11-Q5 | BD (rendimiento) | **10.000 filas** con `grabar_carga_factores`, como María y dentro de una transacción revertida. Mide el **total, sentencia más COMMIT** (los triggers diferidos), y anota el tiempo y el plan. <br>• **Menos de 8 s:** basta con Q6. <br>• **8 s o más (hasta 60 s):** repórtalo, y se hará una medición única por la API (D27 Z-1). | ídem, o un archivo de rendimiento aparte |
 | Q6 | API real | Con el token de María: <br>• sube un CSV pequeño a Storage, lo valida y lo graba; <br>• Andrés no lo ve; <br>• después se borran las calificaciones creadas. <br>Una ruta de otra carpeta y un archivo `.txt` se rechazan (S1). Si no hay credenciales, la prueba se omite. <br>Anota lo que queda por diseño en cada ejecución: **1 objeto en Storage y 1 registro en `cargas_masivas`**, que son inmutables (D27 A-7), además de la bitácora. | `app/src/api/carga.apitest.ts` |
 | Q7 | Unitaria | `csv.ts`: el encabezado (faltante, repetido, desconocido y con BOM); cada código de celda; la numeración de Excel; las fórmulas `=`, `+`, `-` y `@` leídas como texto; la suma con `BigInt`; y **10.000 filas en menos de 3 s** (D7). | `app/src/lib/csv.test.ts` |

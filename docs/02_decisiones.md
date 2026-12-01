@@ -726,6 +726,48 @@ También se borra de D27 una línea «Fuera de alcance» duplicada que se había
 | Z-3 | `privado.obtener_ajuste` trabaja de a una fila. Propone crear los ajustes con el mismo `INSERT … SELECT`, repitiendo la regla de copia de la cabecera. | **Se acepta trabajar por conjuntos, pero sin duplicar la regla** (cero deuda): <br>• Se crea `privado.crear_ajustes`, que recibe los ids de las oficiales y crea por conjuntos los ajustes de `mi_corredor()`. Es la **única** definición de qué se copia de la oficial. <br>• `obtener_ajuste` pasa a llamarla con un solo id, y mantiene su bloqueo y su manejo de CALIFICACION_DUPLICADA (D25 H-1). <br>• `grabar_carga_factores` la llama con todas las llaves oficiales del archivo que aún no tienen ajuste. Si la corredora ya tiene el ajuste, se **actualiza** como un registro propio (A-5). <br>• Las pruebas de la HU-08 siguen en verde, y se agrega a Q1 una comparación de paridad: un ajuste creado por la carga y otro creado por `modificar_por_montos` tienen iguales todas las columnas copiadas. |
 | Z-4 | Para devolver un error por celda sin duplicar reglas, propone sacar a `privado` una función por campo, que `preparar_calificacion` llamaría en el mismo orden. `validar_factores` informa solo el primer factor con error. | **Se acepta extraer una función por campo, con un cambio:** los validadores **devuelven** el texto del error ya formado (`CODIGO:campo: mensaje`) o `NULL`, en vez de lanzarlo. <br>• `preparar_calificacion` los llama en el mismo orden y lanza el primero que no sea `NULL`, con el mismo SQLSTATE 22023 y el mismo texto, así que los mensajes de las HU-06 a la HU-08 no cambian. <br>• `validar_carga_factores` los evalúa **por conjuntos** (`jsonb_to_recordset` + LATERAL), sin bloques `EXCEPTION`: 10.000 filas × 6 campos serían unas 60.000 subtransacciones, que son lentas y pueden desbordar la caché de subtransacciones. <br>• **Se acepta el límite** de un error de factor por fila en la base: la base es la guarda y no la experiencia de uso; el navegador marca todas las celdas, y Grabar queda bloqueado igual. La vista previa une los errores de las dos capas sin repetir pares (fila, columna). <br>• Las pruebas de las HU-06 a HU-08 que verifican códigos y mensajes siguen en verde. |
 
+**Adenda 2 (1-dic): revisión de la migración `20261201120000_carga_factores_csv.sql` (commit 5deddba), Q5 y Z-5 a Z-8.**
+
+Ensayo revertido: 168 de 168.
+
+Q5 con 10.000 filas, sentencia más COMMIT:
+
+| Caso | Total |
+|---|---|
+| Filas nuevas | **39,1 s**: 24,0 s de sentencia (11,3 s de validación) y 15,0 s de triggers diferidos en el COMMIT |
+| Recarga con otros factores | **36,0 s** |
+
+**Revisión del Tech Lead:**
+- **Correcto:** Z-3 y Z-4 están aplicados como se decidieron. La ruta se verifica bien: carpeta de la corredora, `.csv`, sin `..` y existente según la RLS. El upsert por llave busca primero la calificación propia o el ajuste, y después la oficial. Los ajustes se crean con `crear_ajustes`. Las propias sin cambios en los factores no reescriben nada. Los permisos están bien y no hay ningún `SECURITY DEFINER` nuevo.
+- **Etiqueta de un ajuste cargado:** un ajuste cargado por archivo queda con origen `ARCHIVO` y conserva `calificacion_oficial_id`. La grilla ya lo muestra como «Archivo» + «Ajuste», porque `etiquetasOrigen` (`origen.ts:21`) agrega «Ajuste» sin mirar el origen. O-3 de D26 se lee así: «Ajuste» va junto a la etiqueta de su origen.
+- **No se aprueba el `db push` todavía:** faltan los cambios de Z-5 y Z-6.
+
+| # | Reporte | Decisión del Tech Lead |
+|---|---|---|
+| Z-5 | Para cumplir «como máximo uno por tabla, operación y tema», la función de aviso guarda en `nuam.avisos_enviados` (clave con `statement_timestamp()`) los avisos que ya envió. Las pruebas tienen que limpiar esa marca. | **Se rechaza la marca; el error fue de mi redacción de Q4.** <br>• `realtime.send` entrega al hacer COMMIT, y el cliente recarga una sola vez con espera (`consulta.ts`). Un aviso repetido en la misma transacción no cambia nada para el usuario. <br>• La marca agrega estado oculto en una función `SECURITY DEFINER` y obliga a limpiar en las pruebas: es complejidad sin beneficio. <br>• **Se quita la marca.** Q4 queda: el número de avisos por tema es **constante**, el mismo con 3 y con 100 filas, y **no crece con N**. El total esperado de una carga se anota en la auditoría. <br>• G4 y Q4 dejan de limpiar la marca. |
+| Z-6 | Validar 10.000 filas toma 11,3 s, y `validar_carga_factores` no tiene el ajuste de 60 s, así que por la API se cortaría en 8 s. | **Se hacen las dos cosas, sin duplicar reglas:** <br>• `validar_carga_factores` también lleva `SET statement_timeout = '60s'`, porque el cliente la llama directo en la vista previa. <br>• `privado.error_factores` se reescribe **por dentro**, en una sola pasada, con los mismos códigos, textos y orden de detección. <br>&nbsp;&nbsp;– Hoy hace un ciclo y dos consultas por fila: 30.000 consultas en una carga. Debe quedar en una consulta por fila, que valide, sume F8–F16 (con `columnas_sii.en_suma_validacion`) y detecte todo en cero de una vez. <br>&nbsp;&nbsp;– No es duplicación: sigue siendo la única definición, y `validar_factores` y la carga la usan igual. <br>• Las pruebas de las HU-07 y HU-08 de factores siguen en verde, con los mismos textos. <br>• **Metas en la base:** validación de 10.000 filas **≤ 5 s** y Q5 **≤ 35 s**. Si no se alcanzan, se reporta sin bajar los límites. |
+| Z-7 | Q4 da 2 avisos por tema: el INSERT de calificaciones y el de factores. | **Correcto y aceptado.** Con Z-5 puede ser alguno más, porque la carga hace dos INSERT en calificaciones. Lo que se exige es que sea constante. |
+| Z-8 (del Tech Lead) | En el ingreso manual, si el instrumento no está inscrito, se ignora la secuencia del cliente y se usa `seq_evento_no_inscrito` (D23 M-4). La carga, en cambio, usa siempre el SEC_EVE del archivo, y la validación exige que sea mayor que 0. | **Se acepta y queda escrito:** en la carga, la llave sale completa del archivo, también para instrumentos no inscritos. <br>• Si se usara la secuencia automática, recargar el mismo archivo crearía filas nuevas y rompería P5. <br>• La carga no crea instrumentos, así que solo afecta a instrumentos no inscritos que ya existen. <br>• Q1 agrega un caso: una fila con un instrumento no inscrito, cargada dos veces, no se duplica. |
+
+**Medición única por la API (Z-1).**
+
+Q5 dio 8 s o más, así que corresponde la medición por la API. Va **después** del `db push`, que el usuario autoriza, y con la migración ya corregida por Z-5 y Z-6.
+- **Prueba:**
+  - archivo aparte, `app/src/api/rendimiento_hu11.apitest.ts`, que se omite salvo con `NUAM_RENDIMIENTO_HU11=1`;
+  - usa el token de María desde `app/.env.test.local`; el usuario corre el comando y nadie copia credenciales;
+  - 10.000 filas **ficticias**, con instrumentos existentes y llaves distintas por fecha y secuencia, y la descripción `PRUEBAHU11_RENDIMIENTO`.
+- **Mide de punta a punta, desde el cliente:**
+  - (a) subir el archivo, validar y grabar 10.000 filas nuevas;
+  - (b) recargar las mismas filas con otros factores.
+- **Umbral:** grabar ≤ **45 s**, que es el 75 % del límite. Si no se cumple, se reporta como Z antes de seguir.
+- **Limpieza en la misma corrida:**
+  - María elimina sus filas con `eliminar_calificacion`, el mismo camino de la HU-08, con una concurrencia de 8 como máximo;
+  - sin SQL directo, sin `service_role` y sin borrar la bitácora.
+- **Quedan por diseño y se anotan en la auditoría:**
+  - 2 registros en `cargas_masivas`;
+  - 2 objetos en Storage;
+  - las entradas de bitácora, que se distinguen por la descripción.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

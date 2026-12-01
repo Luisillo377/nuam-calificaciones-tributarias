@@ -26,6 +26,7 @@ export type Database = {
           valor_anterior: Json | null
           valor_nuevo: Json | null
         }
+        ComputedFields: never
         Insert: {
           accion: string
           calificacion_id?: number | null
@@ -84,6 +85,7 @@ export type Database = {
           origen: Database["public"]["Enums"]["origen_calif"]
           secuencia_evento: number
         }
+        ComputedFields: never
         Insert: {
           calificacion_oficial_id?: number | null
           carga_id?: number | null
@@ -192,6 +194,7 @@ export type Database = {
           tipo: string
           usuario_id: string
         }
+        ComputedFields: never
         Insert: {
           corredor_id?: number | null
           creado_en?: string
@@ -240,6 +243,7 @@ export type Database = {
           numero: number
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           en_suma_validacion?: boolean
           nombre_oficial: string
@@ -261,6 +265,7 @@ export type Database = {
           razon_social: string
           rut: string
         }
+        ComputedFields: never
         Insert: {
           activo?: boolean
           id?: number
@@ -282,6 +287,7 @@ export type Database = {
           factor: number
           monto: number | null
         }
+        ComputedFields: never
         Insert: {
           calificacion_id: number
           columna: number
@@ -332,6 +338,7 @@ export type Database = {
           nemo: string
           nombre: string | null
         }
+        ComputedFields: never
         Insert: {
           inscrito?: boolean
           mercado: string
@@ -361,6 +368,7 @@ export type Database = {
           declaracion: string
           nombre: string
         }
+        ComputedFields: never
         Insert: {
           calculo_automatico?: boolean
           codigo: string
@@ -383,6 +391,7 @@ export type Database = {
           ultima_actividad: string
           usuario_id: string
         }
+        ComputedFields: never
         Insert: {
           creada_en?: string
           navegador?: string | null
@@ -414,6 +423,7 @@ export type Database = {
           rol: Database["public"]["Enums"]["rol_usuario"]
           rut: string
         }
+        ComputedFields: never
         Insert: {
           activo?: boolean
           consentimiento_en?: string | null
@@ -486,6 +496,7 @@ export type Database = {
           valor_anterior: Json | null
           valor_nuevo: Json | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "bitacora_corredor_id_fkey"
@@ -550,6 +561,7 @@ export type Database = {
           origen: Database["public"]["Enums"]["origen_calif"] | null
           secuencia_evento: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "calificaciones_calificacion_oficial_id_fkey"
@@ -639,6 +651,7 @@ export type Database = {
           origen: Database["public"]["Enums"]["origen_calif"] | null
           secuencia_evento: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "calificaciones_corredor_id_fkey"
@@ -681,7 +694,10 @@ export type Database = {
       bitacora_llave_vigente: {
         Args: {
           p_campo: string
-          p_fila: Database["public"]["Tables"]["bitacora"]["Row"]
+          p_fila: Omit<
+            Database["public"]["Tables"]["bitacora"]["Row"],
+            Database["public"]["Tables"]["bitacora"]["ComputedFields"]
+          >
         }
         Returns: string
       }
@@ -697,10 +713,14 @@ export type Database = {
         Args: { p_id: number; p_version: string }
         Returns: undefined
       }
-      es_admin: { Args: never; Returns: boolean }
-      es_analista: { Args: never; Returns: boolean }
-      es_auditor: { Args: never; Returns: boolean }
+      es_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      es_analista: { Args: Record<PropertyKey, never>; Returns: boolean }
+      es_auditor: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_foto_calificacion: { Args: { p_id: number }; Returns: Json }
+      grabar_carga_factores: {
+        Args: { p_filas: Json; p_nombre_archivo: string; p_ruta: string }
+        Returns: Json
+      }
       ingresar_por_factores: {
         Args: { p_cabecera: Json; p_factores: Json }
         Returns: number
@@ -710,10 +730,10 @@ export type Database = {
         Returns: number
       }
       json_numeros_exactos: { Args: { p: Json }; Returns: Json }
-      limite_inactividad: { Args: never; Returns: string }
-      mi_corredor: { Args: never; Returns: number }
+      limite_inactividad: { Args: Record<PropertyKey, never>; Returns: string }
+      mi_corredor: { Args: Record<PropertyKey, never>; Returns: number }
       mi_rol: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["rol_usuario"]
       }
       modificar_por_factores: {
@@ -728,9 +748,13 @@ export type Database = {
         Args: { p_actividad?: boolean; p_navegador?: string }
         Returns: Json
       }
-      registrar_consentimiento: { Args: never; Returns: string }
+      registrar_consentimiento: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       rut_valido: { Args: { p_rut: string }; Returns: boolean }
-      sesion_vigente: { Args: never; Returns: boolean }
+      sesion_vigente: { Args: Record<PropertyKey, never>; Returns: boolean }
+      validar_carga_factores: { Args: { p_filas: Json }; Returns: Json }
       validar_factores: { Args: { p_factores: Json }; Returns: undefined }
       validar_montos: { Args: { p_montos: Json }; Returns: undefined }
     }

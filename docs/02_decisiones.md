@@ -768,6 +768,31 @@ Q5 dio 8 s o más, así que corresponde la medición por la API. Va **después**
   - 2 objetos en Storage;
   - las entradas de bitácora, que se distinguen por la descripción.
 
+**Adenda 3 (1-dic): migración aprobada para el `db push` (commit 25c1a23).**
+
+Revisé el diff `5deddba..25c1a23` de la migración y de `pruebas_nube.sql`. Ensayo revertido: 168 de 168.
+
+- **Z-5:** la marca se quitó de la función y de G4 y Q4. Q4 exige el mismo número de avisos, al menos uno, con 3 y con 100 filas, y nada a la oficial ni a la otra corredora. Una carga envía 2 avisos al tema de la corredora.
+- **Z-6:** `validar_carga_factores` lleva su límite de 60 s, y `error_factores` es una sola consulta. Revisé que conserve el orden de detección: primero el formato, en el orden de `jsonb_each`; después todo en cero, incluido el objeto vacío; y al final la suma. Ninguna conversión a número se hace antes de validar el formato.
+- **Hallazgo del programador, aceptado:** el costo real estaba en la RLS de `columnas_sii` y `mercados`, que se evaluaba en cada fila.
+  - La corrección no duplica reglas. `error_factores` acepta como parámetro opcional las columnas de la suma, que la carga lee una sola vez; si no vienen, la función las lee como antes. El mercado se valida una vez por cada mercado distinto del archivo.
+  - Envolver `mi_rol()` en un `SELECT` en las políticas no resolvería esto, porque cada validador ejecuta su propia consulta.
+  - Las políticas no cambian.
+- **Z-8:** Q1 carga dos veces la fila de un instrumento no inscrito; no se duplica y conserva la secuencia del archivo.
+- **Tiempos en la base, con 10.000 filas como María:**
+
+| Medición | Tiempo | Meta |
+|---|---|---|
+| Validar | 3,0 s | 5 s o menos |
+| Q5 (a), filas nuevas | 31,7 s | 35 s o menos |
+| Q5 (b), recarga | 30,1 s | 35 s o menos |
+
+  Las tres metas se cumplen. Como Q5 sigue sobre 8 s, se mantiene la medición única por la API, con umbral de 45 s.
+- **Para subir a Supabase:**
+  - primero `npx supabase db push --remote --dry-run`, que debe listar **solo** `20261201120000`;
+  - después `npm run db:push`, solo con el OK explícito del usuario;
+  - luego: advisors sin hallazgos nuevos (hoy hay 22), tipos regenerados y `db:test` en la nube.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

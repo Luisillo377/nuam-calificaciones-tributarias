@@ -793,6 +793,36 @@ Revisé el diff `5deddba..25c1a23` de la migración y de `pruebas_nube.sql`. Ens
   - después `npm run db:push`, solo con el OK explícito del usuario;
   - luego: advisors sin hallazgos nuevos (hoy hay 22), tipos regenerados y `db:test` en la nube.
 
+**Adenda 4 (1-dic): migración aplicada y medición única por la API (Z-1 cerrada).**
+
+**Migración.** `20261201120000` quedó aplicada (commit 8e7c1bc). El Tech Lead lo verificó con SQL de solo lectura:
+- las dos funciones tienen `statement_timeout=60s`;
+- están los 6 triggers de aviso.
+
+Advisors: bajaron de 22 a 19, sin hallazgos nuevos. Pruebas: `db:test` 168/168, `test:api` 45/45 y `npm test` 269/269.
+
+**Medición.** La corrió el usuario con `rendimiento_hu11.apitest.ts` (commit f4a5dfd), con el token de María desde su `.env.test.local`:
+
+| Caso | Subir | Validar | Grabar | Total | Umbral de grabar |
+|---|---|---|---|---|---|
+| (a) 10.000 nuevas, 1,38 MB | 1,5 s | 3,7 s | **34,0 s** | 39,2 s | 45 s ✓ |
+| (b) recarga | 0,9 s | 2,7 s | **24,7 s** | 28,3 s | 45 s ✓ |
+
+- **El límite de 60 s funciona por la API.** Los dos grabados pasaron de 8 s y terminaron, lo que confirma lo que se decidió en Z-1.
+- **Límite de 8 s del rol:** sigue igual, sin cambios.
+- **Validar** tarda menos de 4 s.
+- **La limpieza la hizo María** con `eliminar_calificacion`: 10.000 de 10.000 filas en 242,7 s, y quedaron 0.
+
+**Estado de la nube después** (verificado):
+- 8 calificaciones y 0 filas `PRUEBAHU11_RENDIMIENTO`;
+- 0 sesiones abiertas, tanto en `auth.sessions` como en `sesiones_actividad`;
+- **quedan por diseño:**
+  - las cargas 44 y 45, con estado GRABADA;
+  - 2 archivos en `cargas-csv`;
+  - **60.000 registros nuevos en la bitácora**, que pasó de 195 a 60.195.
+
+**Corrección del Tech Lead:** yo había estimado unas 30.000 entradas en la bitácora; fueron 60.000. La bitácora registra los cambios campo por campo y factor por factor (D3), así que la carga, la recarga y la eliminación dejan más de una entrada por fila. Todas se distinguen por la descripción `PRUEBAHU11_RENDIMIENTO` y por las cargas 44 y 45. No se borran, porque la bitácora es inmutable (RNF-05). La auditoría de la HU-11 lo deja anotado para el auditor y para la defensa.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

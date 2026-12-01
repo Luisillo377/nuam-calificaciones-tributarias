@@ -812,6 +812,8 @@ BEGIN
   INSERT INTO instrumentos (nemo, mercado, nombre) VALUES
     ('TQ1N', 'AC', 'PRUEBA Q1 N'), ('TQ1P', 'AC', 'PRUEBA Q1 P'), ('TQ1O', 'AC', 'PRUEBA Q1 O'), ('TQ1Q', 'AC', 'PRUEBA Q1 Q'),
     ('TQ4', 'AC', 'PRUEBA Q4');
+  -- Z-8 (adenda 2 de D27): un instrumento no inscrito ya registrado; la llave sale entera del archivo
+  INSERT INTO instrumentos (nemo, mercado, nombre, inscrito) VALUES ('TQ1X', 'AC', 'PRUEBA Q1 X NO INSCRITO', false);
   PERFORM t_como(PAULA, 'aal2');
   INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, isfut,
                               factor_actualizacion, origen, creado_por)
@@ -834,7 +836,8 @@ BEGIN
   -- ---------- HU11-Q1 · Escenario 1 + P5: nueva, propia por llave y oficial → ajuste ---
   v_filas := '[{"fila":"2","ejercicio":"2025","mercado":"AC","nemo":"TQ1N","fec_pago":"03-01-2025","sec_eve":"141000","descripcion":"NUEVA Q1","factores":{"8":"0.5","11":"0.5"}},
                {"fila":"3","ejercicio":"2025","mercado":"AC","nemo":"tq1p","fec_pago":"02-01-2025","sec_eve":"141001","descripcion":"PROPIA Q1 POR ARCHIVO","factores":{"8":"0.3","9":"0.7"}},
-               {"fila":"4","ejercicio":"2025","mercado":"AC","nemo":"TQ1O","fec_pago":"01-07-2025","sec_eve":"141002","descripcion":"AJUSTE Q1 POR ARCHIVO","factores":{"8":"0.25","11":"0.75"}}]';
+               {"fila":"4","ejercicio":"2025","mercado":"AC","nemo":"TQ1O","fec_pago":"01-07-2025","sec_eve":"141002","descripcion":"AJUSTE Q1 POR ARCHIVO","factores":{"8":"0.25","11":"0.75"}},
+               {"fila":"5","ejercicio":"2025","mercado":"AC","nemo":"TQ1X","fec_pago":"03-01-2025","sec_eve":"141004","descripcion":"NO INSCRITO Q1","factores":{"8":"1"}}]';
   SELECT count(*) INTO f8_b FROM bitacora WHERE calificacion_id = v_id;
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
@@ -843,9 +846,12 @@ BEGIN
   SELECT id INTO v_k FROM calificaciones WHERE instrumento = 'TQ1N' AND corredor_id = cx;
   SELECT id INTO v_k2 FROM calificaciones WHERE calificacion_oficial_id = v_ofi AND corredor_id = cx;
   v_txt := concat_ws(' · ',
-    CASE WHEN (v_q ->> 'insertadas')::int <> 2 OR (v_q ->> 'actualizadas')::int <> 1 THEN format('resultado %s', v_q) END,
+    CASE WHEN (v_q ->> 'insertadas')::int <> 3 OR (v_q ->> 'actualizadas')::int <> 1 THEN format('resultado %s', v_q) END,
+    CASE WHEN NOT EXISTS (SELECT 1 FROM calificaciones WHERE instrumento = 'TQ1X' AND corredor_id = cx AND secuencia_evento = 141004
+                            AND origen = 'ARCHIVO' AND carga_id = (v_q ->> 'carga_id')::bigint)
+         THEN 'no inscrito con la secuencia del archivo' END,
     CASE WHEN NOT EXISTS (SELECT 1 FROM cargas_masivas WHERE id = (v_q ->> 'carga_id')::bigint AND tipo = 'FACTOR' AND estado = 'GRABADA'
-                            AND filas_total = 3 AND filas_error = 0 AND corredor_id = cx AND usuario_id = MARIA::uuid AND ruta_storage = v_ruta)
+                            AND filas_total = 4 AND filas_error = 0 AND corredor_id = cx AND usuario_id = MARIA::uuid AND ruta_storage = v_ruta)
          THEN 'cargas_masivas' END,
     CASE WHEN NOT EXISTS (SELECT 1 FROM calificaciones WHERE id = v_k AND origen = 'ARCHIVO' AND carga_id = (v_q ->> 'carga_id')::bigint
                             AND creado_por = MARIA::uuid AND descripcion = 'NUEVA Q1' AND calificacion_oficial_id IS NULL)
@@ -882,16 +888,16 @@ BEGIN
   SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id2;
   v_ajuste2 := modificar_por_montos(v_id2, jsonb_build_object('version', v_ver), '{"8":"40","11":"60"}');
   RESET ROLE;
-  SELECT count(*) INTO n FROM calificaciones WHERE corredor_id = cx AND instrumento IN ('TQ1N', 'TQ1P', 'TQ1O');
+  SELECT count(*) INTO n FROM calificaciones WHERE corredor_id = cx AND instrumento IN ('TQ1N', 'TQ1P', 'TQ1O', 'TQ1X');
   SELECT count(*) INTO v_n2 FROM calificaciones a JOIN calificaciones o ON o.id = a.calificacion_oficial_id
    WHERE a.id IN (v_k2, v_ajuste2) AND a.corredor_id = cx AND a.creado_por = MARIA::uuid
      AND (a.ejercicio, a.mercado, a.instrumento, a.fecha_pago, a.secuencia_evento, a.isfut, a.factor_actualizacion)
        = (o.ejercicio, o.mercado, o.instrumento, o.fecha_pago, o.secuencia_evento, o.isfut, o.factor_actualizacion)
      AND o.isfut AND o.factor_actualizacion = 1.5;
-  r := r || CASE WHEN v_txt = '' AND (v_q2 ->> 'insertadas')::int = 0 AND (v_q2 ->> 'actualizadas')::int = 3 AND n = 3
+  r := r || CASE WHEN v_txt = '' AND (v_q2 ->> 'insertadas')::int = 0 AND (v_q2 ->> 'actualizadas')::int = 4 AND n = 4
                       AND (SELECT count(*) FROM cargas_masivas WHERE corredor_id = cx AND nombre_archivo = 'prueba_q1.csv') = 2
                       AND v_n2 = 2 AND v_ajuste2 <> v_k2
-                 THEN 'OK    HU11-Q1 la carga inserta la nueva y actualiza la propia por su llave (ARCHIVO, carga_id, montos en null, modificado_en y bitácora) y crea el ajuste de la oficial sin tocarla; grabar dos veces no duplica (P5) y el ajuste de la carga y el de modificar_por_montos copian lo mismo de su oficial (Z-3)'
+                 THEN 'OK    HU11-Q1 la carga inserta la nueva y actualiza la propia por su llave (ARCHIVO, carga_id, montos en null, modificado_en y bitácora) y crea el ajuste de la oficial sin tocarla; grabar dos veces no duplica (P5), tampoco la fila de un instrumento no inscrito (Z-8), y el ajuste de la carga y el de modificar_por_montos copian lo mismo de su oficial (Z-3)'
                  ELSE format('FALLA HU11-Q1 %s · segunda vez %s · filas %s · paridad %s', v_txt, v_q2, n, v_n2) END;
 
   -- ---------- HU11-Q2 · Escenario 2: errores por fila y columna, sin escribir ---
@@ -972,7 +978,6 @@ BEGIN
                                                       'fec_pago', '06-01-2025', 'sec_eve', (v_b.base + g)::text, 'descripcion', 'Q4 ' || g,
                                                       'factores', '{"8":"0.5","11":"0.5"}'::jsonb))
                     FROM generate_series(1, v_b.filas) g);
-      PERFORM set_config('nuam.avisos_enviados', '', true);
       SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial'), count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx),
              count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy)
         INTO f8, f9, f10 FROM realtime.messages;
@@ -983,14 +988,14 @@ BEGIN
       SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial') - f8, count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx) - f9,
              count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy) - f10
         INTO n, v_n2, f11 FROM realtime.messages;
-      -- como máximo uno por tabla, operación y tema
-      SELECT count(*) - count(DISTINCT (m.payload ->> 'tabla') || (m.payload ->> 'op')) INTO f8_b
-        FROM (SELECT payload FROM realtime.messages WHERE topic = 'calificaciones:corredor:' || cx ORDER BY inserted_at DESC LIMIT v_n2::int) m;
-      v_txt := v_txt || format('%s:%s/%s/%s/%s ', v_b.filas, n, v_n2, f11, f8_b);
+      v_txt := v_txt || format('%s:%s/%s/%s ', v_b.filas, n, v_n2, f11);
     END LOOP;
-    r := r || CASE WHEN v_txt = '3:0/2/0/0 100:0/2/0/0 '
-                   THEN 'OK    HU11-Q4 una carga avisa lo mismo con 3 filas que con 100: 2 avisos a calificaciones:corredor:<X> (INSERT de calificaciones y de factores), ninguno a la oficial ni a la otra corredora, y como máximo uno por tabla y operación'
-                   ELSE format('FALLA HU11-Q4 filas:oficial/X/Y/repetidos %s', v_txt) END;
+    -- mismo número de avisos a la corredora con 3 y con 100 filas, y ninguno a la oficial ni a la otra corredora
+    r := r || CASE WHEN v_txt ~ '^3:0/[1-9][0-9]*/0 100:0/[1-9][0-9]*/0 $'
+                        AND substring(v_txt FROM '^3:0/([0-9]+)/') = substring(v_txt FROM ' 100:0/([0-9]+)/')
+                   THEN format('OK    HU11-Q4 una carga avisa el mismo número de veces a calificaciones:corredor:<X> con 3 filas que con 100 (%s por carga: no crece con las filas), y nada a la oficial ni a la otra corredora',
+                               substring(v_txt FROM '^3:0/([0-9]+)/'))
+                   ELSE format('FALLA HU11-Q4 filas:oficial/X/Y %s', v_txt) END;
   END IF;
 
 
@@ -1622,7 +1627,6 @@ BEGIN
   -- (realtime.send agrega su propio «id», el uuid del mensaje).
   -- Lo que se prueba no cambia: el tema correcto, que la otra corredora no reciba nada y que el DELETE avise.
   -- INSERT de 2 oficiales en UNA sentencia: un solo aviso, en calificaciones:oficial.
-  PERFORM set_config('nuam.avisos_enviados', '', true);
   SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial'), count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx),
          count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy)
     INTO f8, f9, f10 FROM realtime.messages;
@@ -1638,7 +1642,6 @@ BEGIN
                  THEN 'OK    G4 un INSERT de 2 oficiales en una sentencia avisa una vez a calificaciones:oficial, privado y solo {op, tabla, n} (más el uuid del mensaje); las corredoras no reciben nada'
                  ELSE format('FALLA G4 avisos del INSERT: oficial %s, X %s, Y %s, contenido %s', n, v_n2, f11, v_json) END;
   -- Un DELETE de X avisa solo a su corredora (lo que Postgres Changes filtraba a todos).
-  PERFORM set_config('nuam.avisos_enviados', '', true);
   SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial'), count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx),
          count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy)
     INTO f8, f9, f10 FROM realtime.messages;

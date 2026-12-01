@@ -134,43 +134,52 @@ BEGIN
   RETURN NULL;
 END $$;
 
--- Las reglas de validar_factores (D24 F-4), devolviendo el primer error o NULL
-CREATE OR REPLACE FUNCTION privado.error_factores(p_factores jsonb)
+-- Las reglas de validar_factores (D24 F-4), devolviendo el primer error o NULL.
+-- Una sola consulta (adenda 2 de D27, Z-6), con el mismo orden de detección que
+-- el ciclo anterior: el primer factor mal escrito en el orden de jsonb_each
+-- (columna, tipo y formato, en ese orden), luego todo en cero y luego la suma
+-- de las columnas con en_suma_validacion. Ningún texto se convierte a número
+-- antes de pasar su formato.
+-- p_columnas_suma: las columnas con en_suma_validacion, si quien llama ya las
+-- leyó de columnas_sii (la carga lo hace una vez para todas las filas, en vez de
+-- una consulta con RLS por fila); si no, se leen aquí.
+CREATE OR REPLACE FUNCTION privado.error_factores(p_factores jsonb, p_columnas_suma smallint[] DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql STABLE SET search_path = public AS $$
 DECLARE
-  v_clave text;
-  v_valor jsonb;
-  v_texto text;
-  v_suma  numeric;
+  v_error text;
+  v_suma  text[] := coalesce(p_columnas_suma,
+                             (SELECT array_agg(numero ORDER BY numero) FROM columnas_sii WHERE en_suma_validacion))::text[];
 BEGIN
   IF p_factores IS NULL OR jsonb_typeof(p_factores) <> 'object' THEN
     RETURN 'FACTOR_INVALIDO:factores: se espera un objeto {"columna": "factor"}';
   END IF;
-  FOR v_clave, v_valor IN SELECT key, value FROM jsonb_each(p_factores) LOOP
-    IF v_clave !~ '^(8|9|[12][0-9]|3[0-7])$' THEN
-      RETURN format('FACTOR_INVALIDO:%s: la columna no existe (8 a 37)', left(v_clave, 10));
-    END IF;
-    IF jsonb_typeof(v_valor) NOT IN ('string', 'number') THEN
-      RETURN format('FACTOR_INVALIDO:%s: el factor debe ser un número', v_clave);
-    END IF;
-    v_texto := btrim(v_valor #>> '{}');
-    IF v_texto !~ '^(0(\.[0-9]{1,8})?|1(\.0{1,8})?)$' THEN
-      RETURN format('FACTOR_INVALIDO:%s: entre 0 y 1, con hasta 8 decimales', v_clave);
-    END IF;
-  END LOOP;
 
-  IF NOT EXISTS (SELECT 1 FROM jsonb_each_text(p_factores) WHERE btrim(value)::numeric <> 0) THEN
-    RETURN 'FACTORES_EN_CERO: todos los factores están en cero';
-  END IF;
-
-  SELECT coalesce(sum(btrim(f.value)::numeric), 0) INTO v_suma
-    FROM jsonb_each_text(p_factores) f
-    JOIN columnas_sii c ON c.numero = f.key::smallint
-   WHERE c.en_suma_validacion;
-  IF v_suma > 1 THEN
-    RETURN format('SUMA_FACTORES_EXCEDE:%s: la suma de los factores 8 a 16 supera 1', v_suma::numeric(18,8));
-  END IF;
-  RETURN NULL;
+  WITH e AS (
+    SELECT x.ord, x.key,
+           CASE WHEN x.key !~ '^(8|9|[12][0-9]|3[0-7])$'
+                  THEN format('FACTOR_INVALIDO:%s: la columna no existe (8 a 37)', left(x.key, 10))
+                WHEN jsonb_typeof(x.value) NOT IN ('string', 'number')
+                  THEN format('FACTOR_INVALIDO:%s: el factor debe ser un número', x.key)
+                WHEN btrim(x.value #>> '{}') !~ '^(0(\.[0-9]{1,8})?|1(\.0{1,8})?)$'
+                  THEN format('FACTOR_INVALIDO:%s: entre 0 y 1, con hasta 8 decimales', x.key)
+           END AS error,
+           x.value
+      FROM jsonb_each(p_factores) WITH ORDINALITY AS x(key, value, ord)
+  ),
+  n AS (
+    SELECT e.ord, e.key, e.error,
+           CASE WHEN e.error IS NULL THEN btrim(e.value #>> '{}')::numeric END AS valor
+      FROM e
+  )
+  SELECT coalesce(
+           (SELECT n2.error FROM n n2 WHERE n2.error IS NOT NULL ORDER BY n2.ord LIMIT 1),
+           CASE WHEN NOT coalesce(bool_or(n.valor <> 0), false) THEN 'FACTORES_EN_CERO: todos los factores están en cero' END,
+           CASE WHEN coalesce(sum(n.valor) FILTER (WHERE n.key = ANY (v_suma)), 0) > 1
+                THEN format('SUMA_FACTORES_EXCEDE:%s: la suma de los factores 8 a 16 supera 1',
+                            (coalesce(sum(n.valor) FILTER (WHERE n.key = ANY (v_suma)), 0))::numeric(18,8)) END)
+    INTO v_error
+    FROM n;
+  RETURN v_error;
 END $$;
 
 -- ---------------------------------------------------------------------
@@ -421,13 +430,17 @@ RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SET search_path = public
+SET statement_timeout = '60s'   -- el cliente la llama directo en la vista previa (adenda 2 de D27, Z-6)
 AS $$
 DECLARE
   v_errores jsonb;
+  v_suma    smallint[];
 BEGIN
   IF mi_corredor() IS NULL OR NOT coalesce(es_analista(), false) THEN
     RAISE EXCEPTION 'SOLO_ANALISTA: solo un analista de corredora puede cargar calificaciones' USING ERRCODE = '42501';
   END IF;
+  -- Las columnas de la suma F8–F16 se leen una vez para todas las filas (Z-6)
+  SELECT array_agg(numero ORDER BY numero) INTO v_suma FROM columnas_sii WHERE en_suma_validacion;
   IF p_filas IS NULL OR jsonb_typeof(p_filas) <> 'array' OR jsonb_array_length(p_filas) = 0 THEN
     RAISE EXCEPTION 'CARGA_INVALIDA:filas: se espera un arreglo con al menos una fila' USING ERRCODE = '22023';
   END IF;
@@ -455,15 +468,21 @@ BEGIN
            privado.error_fecha_pago(f.fec_pago) AS e_fecha,
            privado.error_secuencia(f.sec_eve) AS e_sec,
            privado.error_descripcion(f.descripcion) AS e_desc,
-           privado.error_factores(f.factores) AS e_factores
+           privado.error_factores(f.factores, v_suma) AS e_factores
       FROM f
   ),
   -- lo que solo sabe la base: el mercado y el instrumento existen (sin crear instrumentos)
+  -- una vez por cada mercado distinto del archivo, no por fila (Z-6)
+  mercados_archivo AS (
+    SELECT m.mercado, privado.error_mercado_existe(m.mercado, false) AS e_mercado_existe
+      FROM (SELECT DISTINCT btrim(c.mercado) AS mercado FROM celdas c WHERE c.e_mercado IS NULL) m
+  ),
   base AS (
     SELECT c.*,
-           CASE WHEN c.e_mercado IS NULL THEN privado.error_mercado_existe(c.mercado, false) END AS e_mercado_existe,
+           ma.e_mercado_existe,
            i.mercado AS mercado_instrumento
       FROM celdas c
+      LEFT JOIN mercados_archivo ma ON c.e_mercado IS NULL AND ma.mercado = btrim(c.mercado)
       LEFT JOIN instrumentos i ON c.e_nemo IS NULL AND i.nemo = upper(btrim(c.nemo))
   ),
   -- llaves repetidas dentro del archivo (solo entre filas con la llave válida)
@@ -632,10 +651,9 @@ END $$;
 -- y factores. Envía {op, tabla, n} una vez por tema.
 --  · Ignora lo que viene de otro trigger (pg_trigger_depth() > 1), como el
 --    modificado_en que pone el trigger de factores.
---  · Una sentencia del cliente que ejecuta varias del mismo tipo (la carga
---    crea ajustes e inserta filas nuevas) avisa una sola vez por tabla,
---    operación y tema: se recuerda en la transacción, con la hora de inicio
---    de la sentencia del cliente.
+--  · Sin marca de deduplicación (adenda 2 de D27, Z-5): realtime.send entrega
+--    al hacer COMMIT y el cliente recarga una vez con espera, así que una carga
+--    avisa un número constante de veces por tema, que no crece con las filas.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.tg_calificaciones_aviso()
 RETURNS trigger
@@ -647,8 +665,6 @@ DECLARE
   v_temas  text[];
   v_n      bigint[];
   i        integer;
-  v_clave  text;
-  v_hechos text;
 BEGIN
   IF pg_trigger_depth() > 1 THEN
     RETURN NULL;
@@ -684,10 +700,6 @@ BEGIN
   END IF;
 
   FOR i IN 1 .. coalesce(array_length(v_temas, 1), 0) LOOP
-    v_clave := statement_timestamp()::text || '|' || TG_TABLE_NAME || '|' || TG_OP || '|' || v_temas[i];
-    v_hechos := coalesce(current_setting('nuam.avisos_enviados', true), '');
-    CONTINUE WHEN position(v_clave IN v_hechos) > 0;
-    PERFORM set_config('nuam.avisos_enviados', v_hechos || ';' || v_clave, true);
     BEGIN
       PERFORM realtime.send(jsonb_build_object('op', TG_OP, 'tabla', TG_TABLE_NAME, 'n', v_n[i]), 'cambio', v_temas[i], true);
     EXCEPTION WHEN OTHERS THEN
@@ -727,7 +739,7 @@ REVOKE ALL ON FUNCTION
   privado.error_factor_actualizacion(text),
   privado.error_mercado_existe(text, boolean),
   privado.error_instrumento_otro_mercado(text, text, text),
-  privado.error_factores(jsonb),
+  privado.error_factores(jsonb, smallint[]),
   privado.validar_campos_editables(jsonb, boolean),
   privado.preparar_calificacion(jsonb, boolean),
   privado.crear_ajustes(bigint[]),
@@ -747,7 +759,7 @@ GRANT EXECUTE ON FUNCTION
   privado.error_factor_actualizacion(text),
   privado.error_mercado_existe(text, boolean),
   privado.error_instrumento_otro_mercado(text, text, text),
-  privado.error_factores(jsonb),
+  privado.error_factores(jsonb, smallint[]),
   privado.validar_campos_editables(jsonb, boolean),
   privado.preparar_calificacion(jsonb, boolean),
   privado.crear_ajustes(bigint[]),

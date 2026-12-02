@@ -20,6 +20,13 @@ describe('N3 · etiquetas de la columna Origen (O-3)', () => {
     ])
   })
 
+  it('HU-11 · un ajuste que llegó por archivo muestra «Archivo» y, al lado, «Ajuste»', () => {
+    expect(etiquetasOrigen({ origen: 'ARCHIVO', esAjusteLocal: true })).toEqual([
+      { clave: 'archivo', texto: 'Archivo' },
+      { clave: 'ajuste', texto: 'Ajuste' },
+    ])
+  })
+
   it('la grilla pinta cada etiqueta con su texto, sin globo de ayuda por fila (Z-7 de D23)', () => {
     const celda = grilla.slice(grilla.indexOf('<td className="col-origen">'), grilla.indexOf('</td>', grilla.indexOf('<td className="col-origen">')))
     expect(celda).toContain('etiquetasOrigen(fila).map')

@@ -1938,3 +1938,234 @@ a.boton {
   color: var(--texto-suave);
   overflow-wrap: anywhere;
 }
+
+/* ---------- Carga x Factor (HU-11, D27 A-7) ----------------------------- */
+.carga-elegir {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.carga-encabezado {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie-2);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  overscroll-behavior-x: contain;
+}
+
+.carga-encabezado:focus-visible {
+  outline: none;
+  box-shadow: var(--foco);
+}
+
+.carga-elegir-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* el input de archivo queda accesible con teclado; su foco se ve en la etiqueta-botón */
+.carga-elegir-fila input[type='file']:focus-visible + label {
+  box-shadow: var(--foco);
+}
+
+.boton-deshabilitado {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.carga-archivo {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+
+.carga-archivo-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.carga-archivo-resumen {
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.carga-estado {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radio);
+  background: var(--info-fondo);
+  color: var(--info);
+  font-weight: 500;
+}
+
+.carga-girador {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: carga-girar 700ms linear infinite;
+}
+
+@keyframes carga-girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carga-girador {
+    animation-duration: 2s;
+  }
+}
+
+.carga-vista-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding: 1rem 1rem 0.5rem;
+}
+
+.carga-vista-encabezado .ingreso-subtitulo {
+  margin: 0;
+}
+
+.carga-resumen {
+  margin: 0;
+  flex: 1 1 auto;
+  color: var(--texto-suave);
+}
+
+.carga-resumen-error strong:last-child {
+  color: var(--error);
+}
+
+.carga-errores {
+  margin: 0 1rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.carga-errores summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--error);
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+}
+
+.carga-errores ul {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.carga-errores li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--borde);
+}
+
+.carga-errores li span {
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+/* La tabla se desplaza dentro de su caja (en el celular, solo ella se mueve hacia los lados) */
+.carga-tabla-caja {
+  max-height: min(32rem, 65dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.carga-tabla {
+  min-width: max-content;
+}
+
+.carga-tabla thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--superficie-2);
+}
+
+.carga-tabla tbody tr {
+  height: 40px;
+}
+
+.carga-tabla td,
+.carga-tabla th {
+  white-space: nowrap;
+}
+
+.carga-col-fila {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--superficie);
+  box-shadow: 1px 0 0 var(--borde);
+}
+
+.carga-tabla thead .carga-col-fila {
+  z-index: 3;
+  background: var(--superficie-2);
+}
+
+.carga-col-descripcion {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.carga-col-estado {
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.carga-estado-error {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.carga-tabla .fila-con-error > * {
+  background: var(--error-fondo);
+}
+
+.carga-tabla .fila-con-error > .carga-col-fila {
+  background: var(--error-fondo);
+}
+
+.carga-tabla .celda-error {
+  color: var(--error);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 2px var(--error);
+}
+
+.carga-tabla td:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--marca);
+}
+
+.carga-vacio {
+  color: var(--texto-suave);
+}

@@ -1,0 +1,30 @@
+/**
+ * HU-11 · La fuente de datos de «Carga x Factor» (D20 G-10). Liga las funciones
+ * de carga.ts al cliente único de la app; la ruta de desarrollo de break-ui la
+ * reemplaza por datos de prueba.
+ */
+import { supabase } from '../lib/supabase'
+import {
+  grabarCarga,
+  miCorredora,
+  subirArchivo,
+  validarEnBase,
+  type FilaCarga,
+  type ResultadoGrabarCarga,
+  type ResultadoSubir,
+  type ResultadoValidar,
+} from './carga'
+
+export interface FuenteCarga {
+  miCorredora: () => Promise<number | null>
+  validar: (filas: ReadonlyArray<FilaCarga>) => Promise<ResultadoValidar>
+  subir: (ruta: string, contenido: Blob) => Promise<ResultadoSubir>
+  grabar: (nombre: string, ruta: string, filas: ReadonlyArray<FilaCarga>) => Promise<ResultadoGrabarCarga>
+}
+
+export const FUENTE_CARGA: FuenteCarga = {
+  miCorredora: () => miCorredora(supabase),
+  validar: (filas) => validarEnBase(supabase, filas),
+  subir: (ruta, contenido) => subirArchivo(supabase, ruta, contenido),
+  grabar: (nombre, ruta, filas) => grabarCarga(supabase, nombre, ruta, filas),
+}

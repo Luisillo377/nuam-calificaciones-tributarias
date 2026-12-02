@@ -262,7 +262,8 @@ function VistaPrevia({
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const celda = document.getElementById(`${id}-${destino.fila}-${COLUMNAS_FILA.has(destino.columna) ? destino.columna : 'ESTADO'}`)
-        celda?.scrollIntoView({ block: 'nearest', inline: 'center' })
+        // «center», no «nearest»: con «nearest» la celda queda al borde de la ventana, tapada por la barra fija de Grabar
+        celda?.scrollIntoView({ block: 'center', inline: 'center' })
         celda?.focus({ preventScroll: true })
       }),
     )

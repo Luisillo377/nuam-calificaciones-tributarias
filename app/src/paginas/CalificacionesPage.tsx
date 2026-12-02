@@ -257,6 +257,10 @@ export default function CalificacionesPage({
               >
                 Eliminar
               </button>
+              {/* HU-11 · D27 A-1 */}
+              <Link to="/calificaciones/carga" className="boton boton-secundario">
+                Carga x Factor
+              </Link>
               <Link to="/calificaciones/nueva" className="boton boton-primario">
                 Ingresar calificación
               </Link>

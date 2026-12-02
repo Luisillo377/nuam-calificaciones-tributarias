@@ -12,6 +12,7 @@ import ActivarCuentaPage from './paginas/ActivarCuentaPage'
 import BitacoraPage from './paginas/BitacoraPage'
 import IngresoCalificacionPage from './paginas/IngresoCalificacionPage'
 import ModificarCalificacionPage from './paginas/ModificarCalificacionPage'
+import CargaFactoresPage from './paginas/CargaFactoresPage'
 import { Cargando } from './componentes/Cargando'
 
 // Solo en desarrollo (break-ui): no entra al build de producción.
@@ -53,6 +54,15 @@ function RutasConSesion() {
             element={
               <SoloRoles roles={['analista']}>
                 <IngresoCalificacionPage />
+              </SoloRoles>
+            }
+          />
+          {/* HU-11 · D27 A-1: solo el analista carga por CSV (la base lo exige otra vez) */}
+          <Route
+            path="/calificaciones/carga"
+            element={
+              <SoloRoles roles={['analista']}>
+                <CargaFactoresPage />
               </SoloRoles>
             }
           />

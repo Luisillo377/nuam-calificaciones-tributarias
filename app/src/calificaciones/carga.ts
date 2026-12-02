@@ -47,10 +47,9 @@ export interface ErrorCelda {
 
 /** «Mi carga (1).CSV» → «Mi_carga_1_.csv»: solo letras, números, punto, guion y guion bajo. */
 export function nombreSeguro(nombre: string): string {
-  const base = nombre.normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  const limpio = base.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+/, '').slice(-120)
-  const sinExtension = limpio.replace(/\.csv$/i, '')
-  return `${sinExtension || 'carga'}.csv`
+  const base = nombre.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\.csv$/i, '')
+  const limpio = base.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+/, '').replace(/_+$/, '').slice(-120)
+  return `${limpio || 'carga'}.csv`
 }
 
 /** `{corredor}/{AAAA-MM-DD}_{uuid8}_{nombre}`: única, en la carpeta de la corredora. */

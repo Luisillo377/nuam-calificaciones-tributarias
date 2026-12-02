@@ -69,6 +69,8 @@ const WORST_PRIMERAS: FilaCalificacion[] = [
   fila({ id: 900002, instrumento: 'A', descripcion: 'X', secuencia: 1, origen: 'MANUAL', corredorId: 8, factorActualizacion: null, factores: COLUMNAS_FACTOR.map(() => null) }),
   fila({ id: 900003, instrumento: 'ADPCL', origen: 'MANUAL', corredorId: 7, esAjusteLocal: true, factores: factores('-0.25000000', '1.25000000') }),
   fila({ id: 900004, instrumento: 'SQM-B', descripcion: 'DIVIDENDO EVENTUAL US$ 1,234567 (AJUSTE ÑANDÚ & CÍA. "ESPECIAL")', corredorId: null }),
+  // HU-11: un ajuste que llegó por la carga CSV (Archivo + Ajuste en la misma celda)
+  fila({ id: 900005, instrumento: 'PRUEBAHU06', descripcion: 'AJUSTE CARGADO POR CSV', secuencia: 100000897, origen: 'ARCHIVO', corredorId: 7, esAjusteLocal: true }),
 ]
 
 const CATALOGOS: CatalogosGrilla = {

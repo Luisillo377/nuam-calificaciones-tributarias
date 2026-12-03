@@ -12,6 +12,7 @@ import ActivarCuentaPage from './paginas/ActivarCuentaPage'
 import BitacoraPage from './paginas/BitacoraPage'
 import IngresoCalificacionPage from './paginas/IngresoCalificacionPage'
 import ModificarCalificacionPage from './paginas/ModificarCalificacionPage'
+import CopiarCalificacionPage from './paginas/CopiarCalificacionPage'
 import CargaFactoresPage from './paginas/CargaFactoresPage'
 import { Cargando } from './componentes/Cargando'
 
@@ -72,6 +73,15 @@ function RutasConSesion() {
             element={
               <SoloRoles roles={['analista']}>
                 <ModificarCalificacionPage />
+              </SoloRoles>
+            }
+          />
+          {/* HU-10 · D28 C-1 y C-7: solo el analista copia (la base lo exige otra vez al grabar) */}
+          <Route
+            path="/calificaciones/:id/copiar"
+            element={
+              <SoloRoles roles={['analista']}>
+                <CopiarCalificacionPage />
               </SoloRoles>
             }
           />

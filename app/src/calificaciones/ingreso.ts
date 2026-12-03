@@ -270,6 +270,9 @@ function columnaDe(detalle: string | undefined): number | null {
 
 export const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
 export const MENSAJE_SERVIDOR = 'No se pudo completar la operación. Intenta de nuevo en unos minutos.'
+/** D28 C-6, texto exacto. */
+export const MENSAJE_OFICIAL_EXISTE =
+  'Ya existe una calificación oficial de la Bolsa con ese ejercicio, instrumento, fecha de pago y secuencia. Para ajustarla, selecciónala en la grilla y usa Modificar.'
 
 /**
  * Traduce el error de la base a un mensaje que dice qué corregir. El mensaje
@@ -294,6 +297,9 @@ export function traducirError(error: { code?: string; message?: string } | null,
       return { codigo, destino: { tipo: 'cabecera', campo: 'instrumento' }, mensaje: 'Este instrumento pertenece a otro mercado.' }
     case 'CALIFICACION_DUPLICADA':
       return general('Ya existe una calificación con ese ejercicio, instrumento, fecha de pago y secuencia.')
+    // HU-10 · D28 C-6: general, como CALIFICACION_DUPLICADA (la llave son cinco campos, no solo la secuencia)
+    case 'CALIFICACION_OFICIAL_EXISTE':
+      return general(MENSAJE_OFICIAL_EXISTE)
     case 'MONTO_INVALIDO': {
       const col = columnaDe(detalle)
       return col !== null

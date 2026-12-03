@@ -1,6 +1,7 @@
 /**
  * HU-08 · D25 E-6: selección de una fila de la grilla y el estado de los
  * botones Modificar y Eliminar. Solo el analista los ve (la base lo exige otra vez).
+ * HU-10 · D28 C-2: Copiar se habilita con cualquier fila seleccionada, también una oficial.
  */
 import type { FilaCalificacion } from './consulta'
 
@@ -13,30 +14,35 @@ export interface EstadoBoton {
 export interface EstadoAcciones {
   modificar: EstadoBoton
   eliminar: EstadoBoton
+  copiar: EstadoBoton
 }
 
 export const NOTA_SIN_SELECCION = 'Selecciona una calificación de la grilla.'
 export const NOTA_OFICIAL_MODIFICAR = 'Es oficial de la Bolsa: al grabar se creará un ajuste de tu corredora.'
 export const NOTA_OFICIAL_ELIMINAR = 'Las calificaciones oficiales de la Bolsa no se eliminan.'
 
-/** E-6: sin selección, ambos deshabilitados; con una oficial, Eliminar deshabilitado y Modificar avisa el ajuste. */
+/** E-6: sin selección, los tres deshabilitados; con una oficial, Eliminar deshabilitado y Modificar avisa el ajuste. */
 export function estadoAcciones(fila: FilaCalificacion | null): EstadoAcciones {
   if (!fila) {
     return {
       modificar: { habilitado: false, nota: NOTA_SIN_SELECCION },
       eliminar: { habilitado: false, nota: NOTA_SIN_SELECCION },
+      copiar: { habilitado: false, nota: NOTA_SIN_SELECCION },
     }
   }
   const nombre = `${fila.instrumento} · ${fila.fechaPago}`
+  const copiar = { habilitado: true, nota: `Copiar ${nombre} como base de una calificación nueva.` }
   if (fila.corredorId === null) {
     return {
       modificar: { habilitado: true, nota: NOTA_OFICIAL_MODIFICAR },
       eliminar: { habilitado: false, nota: NOTA_OFICIAL_ELIMINAR },
+      copiar,
     }
   }
   return {
     modificar: { habilitado: true, nota: `Modificar ${nombre}.` },
     eliminar: { habilitado: true, nota: `Eliminar ${nombre}.` },
+    copiar,
   }
 }
 

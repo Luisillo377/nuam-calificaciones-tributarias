@@ -37,6 +37,7 @@ import {
   textoUltimaModificacion,
   type CalificacionCargada,
 } from '../calificaciones/mantencion'
+import { textoCopiaDe, valoresParaCopia } from '../calificaciones/copia'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { CampoFactor, CampoMonto } from '../calificaciones/CampoMonto'
@@ -56,6 +57,10 @@ import { celdaFactor, formatearFactor, formatearMonto } from '../lib/formato'
  * la llave queda en modo lectura, las pestañas parten con lo guardado y Grabar
  * se habilita solo si hay un cambio válido. La página no se duplica: la ruta
  * /calificaciones/:id/modificar (ModificarCalificacionPage) carga la fila y usa esta.
+ * HU-10 · D28 C-4, C-5 y C-7: en modo `copia` el formulario es un ingreso normal
+ * que parte con los datos de otra fila (valoresParaCopia): la llave se puede
+ * editar, la secuencia llega vacía y Grabar crea una calificación nueva.
+ * La ruta /calificaciones/:id/copiar (CopiarCalificacionPage) carga la fila y usa esta.
  */
 
 /** Grupos de columnas de la DJ 1949 (prototipo, Figura 11). */
@@ -95,17 +100,35 @@ export interface Edicion {
 }
 
 /** `fuente` solo se reemplaza en la ruta de desarrollo (break-ui); en la app es Supabase. */
-export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edicion }: { fuente?: FuenteIngreso; edicion?: Edicion }) {
+export default function IngresoCalificacionPage({
+  fuente = FUENTE_INGRESO,
+  edicion,
+  copia,
+}: {
+  fuente?: FuenteIngreso
+  edicion?: Edicion
+  /** HU-10: fila que se copia como base (nunca junto con `edicion`). */
+  copia?: CalificacionCargada
+}) {
   const id = useId()
   const navegar = useNavigate()
   const original = edicion?.calificacion ?? null
+  // D28 C-4: valores iniciales de la copia; se calculan una vez, al montar.
+  const [inicialCopia] = useState(() => (!original && copia ? valoresParaCopia(copia) : null))
   const [catalogos, setCatalogos] = useState<CatalogosIngreso | null>(null)
   const [errorCatalogo, setErrorCatalogo] = useState(false)
-  const [cabecera, setCabecera] = useState<CabeceraIngreso>(() => (original ? cabeceraDesde(original) : cabeceraPorDefecto()))
+  const [cabecera, setCabecera] = useState<CabeceraIngreso>(() =>
+    original ? cabeceraDesde(original) : (inicialCopia?.cabecera ?? cabeceraPorDefecto()),
+  )
   // E-7: la pestaña Montos parte con los montos guardados; si la fila no tiene montos, se abre Factores.
-  const [pestana, setPestana] = useState<Pestana>(() => (original && Object.keys(original.montos).length === 0 ? 'factores' : 'montos'))
-  const [montos, setMontos] = useState<Record<number, string>>(() => (original ? montosDesde(original) : {}))
-  const [factores, setFactores] = useState<Record<number, string>>(() => (original ? factoresDesde(original) : {}))
+  // D28 C-4: la copia abre Montos si la fila tiene montos; si no, Factores.
+  const [pestana, setPestana] = useState<Pestana>(() =>
+    original ? (Object.keys(original.montos).length === 0 ? 'factores' : 'montos') : (inicialCopia?.pestana ?? 'montos'),
+  )
+  const [montos, setMontos] = useState<Record<number, string>>(() => (original ? montosDesde(original) : (inicialCopia?.montos ?? {})))
+  const [factores, setFactores] = useState<Record<number, string>>(() =>
+    original ? factoresDesde(original) : (inicialCopia?.factores ?? {}),
+  )
   // Lo que respondió la base para un instrumento escrito (se ignora si el texto ya cambió).
   const [consultado, setConsultado] = useState<{ nemo: string; estado: EstadoInstrumento } | null>(null)
   const [tocados, setTocados] = useState<Partial<Record<string, boolean>>>({})
@@ -130,14 +153,14 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edici
       .then((c) => {
         if (!vigente) return
         setCatalogos(c)
-        // Z-4 de D22: AC si está en el catálogo; si no, el primero. Al modificar, el mercado es el de la fila.
-        if (!original) setCabecera((cab) => ({ ...cab, mercado: mercadoPorDefecto(c.mercados) }))
+        // Z-4 de D22: AC si está en el catálogo; si no, el primero. Al modificar o copiar, el mercado es el de la fila.
+        if (!original && !inicialCopia) setCabecera((cab) => ({ ...cab, mercado: mercadoPorDefecto(c.mercados) }))
       })
       .catch(() => vigente && setErrorCatalogo(true))
     return () => {
       vigente = false
     }
-  }, [fuente, original])
+  }, [fuente, original, inicialCopia])
 
   // El campo secuencia depende de si el instrumento está inscrito (D23 M-5).
   const nemoActual = cabecera.instrumento.trim()
@@ -273,7 +296,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edici
   if (errorCatalogo) {
     return (
       <>
-        <Encabezado original={original} />
+        <Encabezado original={original} copia={inicialCopia ? copia : undefined} />
         <Aviso tono="error">No se pudieron cargar los mercados y las columnas. Revisa tu conexión y vuelve a entrar.</Aviso>
       </>
     )
@@ -325,7 +348,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edici
 
   return (
     <>
-      <Encabezado original={original} />
+      <Encabezado original={original} copia={inicialCopia ? copia : undefined} />
 
       {original?.esOficial && (
         <Aviso tono="info">
@@ -333,7 +356,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edici
         </Aviso>
       )}
 
-      <form className="ingreso" onSubmit={enviar} noValidate aria-label={original ? 'Modificar calificación' : 'Ingresar calificación'}>
+      <form className="ingreso" onSubmit={enviar} noValidate aria-label={original ? 'Modificar calificación' : inicialCopia ? 'Copiar calificación' : 'Ingresar calificación'}>
         <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-cab`}>
           <h2 className="ingreso-subtitulo" id={`${id}-cab`}>
             Cabecera
@@ -700,7 +723,7 @@ export default function IngresoCalificacionPage({ fuente = FUENTE_INGRESO, edici
   )
 }
 
-function Encabezado({ original }: { original: CalificacionCargada | null }) {
+function Encabezado({ original, copia }: { original: CalificacionCargada | null; copia?: CalificacionCargada }) {
   if (original) {
     return (
       <header className="contenido-encabezado">
@@ -710,6 +733,15 @@ function Encabezado({ original }: { original: CalificacionCargada | null }) {
           factores, los montos quedan vacíos.
         </p>
         <p className="contenido-texto ingreso-modificacion tabular">{textoUltimaModificacion(original.modificadoEn)}</p>
+      </header>
+    )
+  }
+  // D28 C-7: título y texto de la copia
+  if (copia) {
+    return (
+      <header className="contenido-encabezado">
+        <h1 className="contenido-titulo">Copiar calificación</h1>
+        <p className="contenido-texto">{textoCopiaDe(copia)}</p>
       </header>
     )
   }

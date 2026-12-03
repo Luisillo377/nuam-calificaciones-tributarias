@@ -18,6 +18,7 @@ import CalificacionesPage from '../paginas/CalificacionesPage'
 import IngresoCalificacionPage from '../paginas/IngresoCalificacionPage'
 import { fuenteIngresoDePrueba } from './ingresoFixtures'
 import ModificarCalificacionPage from '../paginas/ModificarCalificacionPage'
+import CopiarCalificacionPage from '../paginas/CopiarCalificacionPage'
 import { fuenteMantencionDePrueba } from './mantencionFixtures'
 import CargaFactoresPage from '../paginas/CargaFactoresPage'
 import { fuenteCargaDePrueba } from './cargaFixtures'
@@ -26,7 +27,7 @@ import { fuenteCuentasDePrueba, ID_ADMIN_DEMO } from './cuentasFixtures'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
 
 type Caso = 'demo' | 'worst' | 'one' | 'admin' | 'empty' | 'error'
-type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones' | 'ingreso' | 'modificar' | 'carga'
+type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones' | 'ingreso' | 'modificar' | 'copiar' | 'carga'
 
 const AUDITOR: Perfil = {
   id: 'auditor',
@@ -97,7 +98,7 @@ export default function PeoresCasos() {
     setParamsState(nuevos)
   }
   const caso = (['demo', 'worst', 'one', 'admin', 'empty', 'error'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
-  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones', 'ingreso', 'modificar', 'carga'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
+  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones', 'ingreso', 'modificar', 'copiar', 'carga'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
   // Calificaciones: el peor caso lo ve el auditor, para mostrar también la columna Corredora.
   const perfil =
     pantalla === 'bitacora' || (pantalla === 'calificaciones' && caso === 'worst')
@@ -150,8 +151,24 @@ export default function PeoresCasos() {
             </Routes>
           </MemoryRouter>
         </Contexto.Provider>
+      ) : pantalla === 'copiar' ? (
+        // HU-10 · break-ui: el formulario en modo copia, directo sobre una fila con montos (70876; en el peor caso, la de llave al límite)
+        <Contexto.Provider value={valor}>
+          <MemoryRouter initialEntries={[`/calificaciones/${caso === 'worst' ? 900001 : 70876}/copiar`]}>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route
+                  path="/calificaciones/:id/copiar"
+                  element={<CopiarCalificacionPage key={caso} fuente={fuenteIngreso} mantencion={fuenteMantencion} />}
+                />
+                <Route path="/calificaciones" element={<CalificacionesPage key={caso} fuente={fuenteCalificaciones} mantencion={fuenteMantencion} />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </Contexto.Provider>
       ) : pantalla === 'modificar' ? (
         // HU-08: grilla del analista con selección, diálogo de eliminación y /calificaciones/:id/modificar
+        // HU-10: también Copiar → /calificaciones/:id/copiar
         <Contexto.Provider value={valor}>
           <MemoryRouter initialEntries={['/calificaciones']}>
             <Routes>
@@ -161,6 +178,11 @@ export default function PeoresCasos() {
                   path="/calificaciones/:id/modificar"
                   element={<ModificarCalificacionPage key={caso} fuente={fuenteIngreso} mantencion={fuenteMantencion} />}
                 />
+                <Route
+                  path="/calificaciones/:id/copiar"
+                  element={<CopiarCalificacionPage key={caso} fuente={fuenteIngreso} mantencion={fuenteMantencion} />}
+                />
+                <Route path="/calificaciones/nueva" element={<IngresoCalificacionPage key={caso} fuente={fuenteIngreso} />} />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -311,6 +333,7 @@ function Selector({
       {boton(pantalla === 'calificaciones', 'Calificaciones', () => onCambio(caso, 'calificaciones'))}
       {boton(pantalla === 'ingreso', 'Ingreso', () => onCambio(caso, 'ingreso'))}
       {boton(pantalla === 'modificar', 'Modificar', () => onCambio(caso, 'modificar'))}
+      {boton(pantalla === 'copiar', 'Copiar', () => onCambio(caso, 'copiar'))}
       {boton(pantalla === 'carga', 'Carga', () => onCambio(caso, 'carga'))}
     </div>
   )

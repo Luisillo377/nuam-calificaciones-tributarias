@@ -235,7 +235,7 @@ export default function CalificacionesPage({
               : 'Administras la versión oficial de la Bolsa.'}
         </p>
         </div>
-        {/* HU-06 · D23 M-5 y HU-08 · D25 E-6: solo el analista ingresa, modifica y elimina; los demás roles no ven los botones */}
+        {/* HU-06 · D23 M-5, HU-08 · D25 E-6 y HU-10 · D28 C-1: solo el analista ingresa, modifica, copia y elimina; los demás roles no ven los botones */}
         {esAnalista && (
           <div className="acciones-grilla">
             <div className="acciones-grilla-botones">
@@ -247,6 +247,16 @@ export default function CalificacionesPage({
                 onClick={() => filaSeleccionada && navegar(`/calificaciones/${filaSeleccionada.id}/modificar`)}
               >
                 Modificar
+              </button>
+              {/* HU-10 · D28 C-2: cualquier fila seleccionada, también una oficial; su nota se anuncia aparte */}
+              <button
+                type="button"
+                className="boton boton-secundario"
+                disabled={!acciones.copiar.habilitado}
+                aria-describedby={`${grupoSeleccion}-copiar-nota`}
+                onClick={() => filaSeleccionada && navegar(`/calificaciones/${filaSeleccionada.id}/copiar`)}
+              >
+                Copiar
               </button>
               <button
                 type="button"
@@ -268,6 +278,9 @@ export default function CalificacionesPage({
             <p className="acciones-grilla-nota" id={`${grupoSeleccion}-nota`} aria-live="polite">
               {notaAcciones}
             </p>
+            <span className="sr-only" id={`${grupoSeleccion}-copiar-nota`}>
+              {acciones.copiar.nota}
+            </span>
           </div>
         )}
       </header>

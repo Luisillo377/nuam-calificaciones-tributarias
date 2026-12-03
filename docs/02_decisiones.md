@@ -856,6 +856,44 @@ Resultados:
 
 Estado de la nube: 0 sesiones, 10 calificaciones, 7 cargas y 60.380 registros en la bitácora. NUAM-31 pasa a *En revisión*. El `git push` espera el OK del usuario.
 
+### D28: diseño de copiar una calificación como base · Decidida por el Tech Lead (3-dic-2026; HU-10, RF-04, RF-06, RF-09, D23, D24, D25)
+
+**Contexto.**
+- La HU-11 quedó cerrada técnicamente y subida el 3-dic, así que la HU-10 puede partir (D27).
+- La HU dice: *«Como analista tributario, quiero copiar una calificación existente como base de una nueva, para no ingresar de nuevo los mismos datos.»* Es Could, de 3 puntos.
+- El plan de pruebas (§4, fila HU-10) espera un «formulario con los datos copiados y secuencia nueva».
+- El cliente no ha definido la regla de Copiar (hallazgo 9). En el informe EV2, el botón quedó visible pero deshabilitado mientras tanto.
+- Por eso esta decisión usa una **regla propuesta por el equipo**. Queda anotada como **supuesto S-10 para el cliente** y debe confirmarse en la próxima revisión.
+
+**Hallazgo del Tech Lead al diseñar (SQL de solo lectura del 3-dic):** el ingreso manual no rechaza una llave igual a la de una oficial.
+- `privado.preparar_calificacion` solo busca la llave repetida dentro de la propia corredora (`corredor_id = mi_corredor()`).
+- Si un analista ingresa a mano la misma llave de una oficial, se graba una fila **sin vínculo** (`calificacion_oficial_id` nulo).
+- `v_calificaciones_vigentes` solo oculta la oficial cuando existe un ajuste vinculado. Por eso la grilla mostraría **las dos filas** con la misma llave, y eso rompe la prioridad de lo local sobre la Bolsa (RF-09).
+- Hoy no hay ningún caso en la nube: la consulta de cruce dio 0 filas.
+- Copiar lo haría probable, porque el formulario llega con la llave de la oficial ya escrita.
+- La carga por CSV no tiene este problema: busca la oficial y crea el ajuste (D27, Z-3).
+- Por cero deuda técnica, **se corrige dentro de esta HU** (C-6).
+
+| # | Tema | Decisión |
+|---|---|---|
+| C-1 | Quién | Solo el **analista**, como Modificar y Eliminar (D25 E-6). El auditor y el administrador no ven el botón, y la base lo exige otra vez, porque se graba con `ingresar_por_montos` o `ingresar_por_factores`, que piden `es_analista()`. |
+| C-2 | Qué se copia | **Cualquier fila que el analista ve en la grilla:** una propia, un ajuste o una oficial, de cualquier origen. Copiar necesita una fila seleccionada. Sin selección, el botón queda deshabilitado con la nota de siempre. Con selección, la nota dice «Copiar `<instrumento · fecha>` como base de una calificación nueva.». |
+| C-3 | Resultado | Copiar **no graba nada**: abre el formulario de ingreso con los datos copiados. Recién al presionar Grabar se crea una **calificación nueva**:<br>• de la corredora del analista y con origen **MANUAL**;<br>• **sin vínculo con la fila copiada**: nunca es un ajuste;<br>• la fila copiada no cambia.<br>Para ajustar una oficial sigue existiendo Modificar (D25). |
+| C-4 | Campos | **Se copian:** mercado, ejercicio, instrumento, fecha de pago, descripción, ISFUT y factor de actualización.<br>**Si la fila tiene montos** (algún monto no nulo), el formulario abre en la pestaña **Montos** con esos montos, y Grabar exige Calcular, igual que en D23 M-5.<br>**Si no tiene montos** (se ingresó por factores, viene de un archivo o es una oficial sin montos), abre en la pestaña **Factores** con los 30 factores (D24).<br>**No se copian:** id, secuencia, origen, corredora, `carga_id`, `calificacion_oficial_id`, la versión ni las fechas de creación y modificación. |
+| C-5 | Secuencia | **Siempre llega vacía** («secuencia nueva», plan de pruebas).<br>• Instrumento **inscrito**: el analista escribe una secuencia, y es obligatoria.<br>• Instrumento **no inscrito**: el campo dice «Se asigna al grabar» y la base asigna una nueva (D23 M-4), así que nunca choca.<br>Cualquier campo de la cabecera se puede cambiar antes de grabar. |
+| C-6 | Llave repetida (corrige el hallazgo) | Una migración cambia `privado.preparar_calificacion` con `CREATE OR REPLACE`, sin cambiar su firma ni su modo `SECURITY INVOKER`. Después de la búsqueda de duplicado en la propia corredora, que se mantiene igual, agrega otra:<br>• si existe una **oficial** (`corredor_id IS NULL`) con la misma llave, se rechaza con `CALIFICACION_OFICIAL_EXISTE` y SQLSTATE `22023`;<br>• el mensaje es: «Ya existe una calificación oficial de la Bolsa con ese ejercicio, instrumento, fecha de pago y secuencia. Para ajustarla, selecciónala en la grilla y usa Modificar.».<br>La regla vale para todo ingreso manual (HU-06, HU-07 y HU-10), porque las tres usan la misma función.<br>**No cambia:** `ingresar_por_*` (solo heredan la regla), la carga por CSV ni las funciones de modificar.<br>El programador debe verificar, y dejar escrito, que ninguna otra función llama a `preparar_calificacion`. |
+| C-7 | Pantalla | Ruta **`/calificaciones/:id/copiar`**, solo para el analista (`SoloRoles ['analista']`).<br>• Igual que en D25 E-7, carga la fila con `cargarCalificacion` y **reutiliza el formulario** de `IngresoCalificacionPage`, sin duplicar la página. Se agrega un modo `copia` al formulario: los valores iniciales salen de C-4 y C-5, y Grabar usa el ingreso normal.<br>• Si `cargarCalificacion` devuelve `ajusteId`, se copia ese ajuste, que es lo que el analista ve en la grilla.<br>• Si el id no es válido, se vuelve a la grilla. Si la fila no existe o no se puede ver, aparece el aviso de siempre.<br>• **Título:** «Copiar calificación».<br>• **Bajo el título:** «Copia de `<instrumento · fecha · secuencia>`. Se grabará como una calificación nueva de tu corredora.».<br>• El botón **Copiar** va junto a Modificar y Eliminar.<br>• Al grabar o cancelar, el comportamiento es el mismo del ingreso. |
+| C-8 | Bitácora | El alta queda en la bitácora como un INSERT normal, con origen MANUAL (RF-10 del informe U1). No se guarda de qué fila se copió, porque haría falta una columna nueva y la HU no lo pide. Queda como **propuesta para el cliente**, no como deuda. |
+| C-9 | Datos de las pruebas manuales | Hoy ninguna calificación de la nube tiene montos (verificado el 3-dic), así que para probar la pestaña Montos, M1 primero ingresa una por montos. Todas las filas que se creen en M1 a M3 **se eliminan al final con Eliminar**, por María en la pantalla, y la eliminación se captura. Así no vuelve a pasar lo de Z-13 de D27. Las pruebas automáticas buscan por id o por la llave completa, nunca solo por instrumento. |
+
+**Escenarios (propuestos por el equipo; supuesto S-10):**
+1. **Copiar:** un analista selecciona una calificación y presiona Copiar. Se abre el formulario con los datos copiados y la secuencia vacía, o con «Se asigna al grabar» si el instrumento no está inscrito.
+2. **Grabar la copia:** con una secuencia nueva, se crea una calificación nueva de origen Manual y la original no cambia.
+3. **Llave repetida:** si la llave queda igual a la de una calificación propia o a la de una oficial, no se graba y se explica por qué.
+4. **Permisos:** sin selección, Copiar queda deshabilitado. El auditor y el administrador no ven el botón.
+
+**Fuera de alcance (no es deuda; son otras HU o propuestas para el cliente):** copiar varias filas a la vez, copiar para otra corredora, guardar el origen de la copia en la bitácora (C-8) y la publicación oficial (HU-14).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

@@ -55,7 +55,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-07 Ingresar o corregir factores con validación | E2 | Must | 5 | T14 | S3 | Matías Cerda | 2–4 dic (inicio el 25-nov, D24) | En revisión (cerrada técnicamente 26-nov) | encargo `HU-07_ingreso_factores.md` |
 | HU-08 Modificar y eliminar una calificación | E2 | Must | 5 | T15 | S3 | Luis Muñoz | 7–8 dic (inicio el 27-nov, D25) | En revisión (cerrada técnicamente 30-nov) | encargo `HU-08_modificar_eliminar.md` |
 | HU-09 Ver el origen de cada calificación | E2 | Should | 2 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio el 30-nov, D26) | En revisión (cerrada técnicamente 30-nov) | encargo `HU-09_ver_origen.md` |
-| HU-10 Copiar una calificación como base | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
+| HU-10 Copiar una calificación como base | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic (inicio el 3-dic, D28) | En progreso | encargo `HU-10_copiar_calificacion.md` |
 | HU-11 Carga masiva de factores por CSV | E2 | Must | 8 | T16 | S3 | Matías Cerda | 7–10 dic (inicio el 30-nov, D27) | En revisión (cerrada técnicamente 3-dic) | encargo `HU-11_carga_factores_csv.md` |
 | HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
 | HU-13 Carga masiva de montos (DJ 1948) | E2 | Should | 8 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
@@ -99,7 +99,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-27 | HU-07 | S3 | En revisión desde el 26-nov (cerrada técnicamente; subtareas NUAM-53, 54 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-28 | HU-08 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtareas NUAM-55, 56 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-29 | HU-09 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtarea NUAM-57 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-30 | HU-10 | S3 | Por hacer: va después de la HU-11 (D27) |
+| NUAM-30 | HU-10 | S3 | En progreso desde el 3-dic (D28; subtareas NUAM-58 y NUAM-68) |
 | NUAM-31 | HU-11 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-59, 60, 61 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
@@ -162,3 +162,8 @@ E1 completa técnicamente (HU-01 a HU-04 en *En revisión*). Ninguna pasa a *Hec
 - NUAM-59, 60 y 61 pasan a *Hecho*.
 
 La HU-10 parte solo cuando el Tech Lead emita su encargo.
+
+**Actualización (3-dic, noche):** el push de la HU-11 quedó hecho con el OK del usuario (`c63efd2..4f14ad8`). La **HU-10** parte hoy con D28.
+- La regla de Copiar la propuso el equipo y queda como supuesto S-10 para el cliente: Copiar abre el ingreso con los datos y la secuencia vacía, y graba una calificación nueva de origen Manual, nunca un ajuste.
+- Al diseñarla, el Tech Lead encontró que el ingreso manual acepta la llave de una oficial. Se corrige en esta HU con la subtarea nueva **NUAM-68** (D28 C-6).
+- NUAM-30 pasa a *En progreso*. Encargo: `HU-10_copiar_calificacion.md`.

@@ -941,6 +941,12 @@ El Tech Lead verificó con SQL de solo lectura que las 4 oficiales de la nube (A
 
 El guion de M2 cambia igual que C2 (a): María escribe F8 = 1,00000000 y la secuencia 900010 antes de grabar.
 
+**Adenda 4 (3-dic): C2 en verde y decisión de Z-6.** Commits revisados: `08fce9a` y `a4f5d54`. Resultados: `test:api` 52 en verde y 2 omitidas, y `npm test` 303/303. El Tech Lead verificó en la nube 10 calificaciones, ninguna fila con la secuencia 900010 y 0 sesiones.
+
+| # | Reporte | Decisión del Tech Lead |
+|---|---|---|
+| Z-6 | El guion de M2 pedía ver el mensaje de C-6 antes de escribir F8. Pero con los factores en cero, Grabar está deshabilitado (HU-07), así que el mensaje no puede aparecer en la pantalla. | **Se acepta la propuesta del programador.** El error fue del orden que fijé en la adenda 3. El guion queda así: <br>1. María copia AIG y comprueba que el formulario abre en Factores con los factores de la oficial; <br>2. escribe F8 = 1,00000000 y la secuencia 134636, presiona Grabar y ve el mensaje de C-6, sin que se grabe nada; <br>3. cambia la secuencia a 900010 y graba. <br>Lo que se prueba no cambia: el mensaje de C-6 se ve en la pantalla, y C2 (c) ya lo prueba por la API. |
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

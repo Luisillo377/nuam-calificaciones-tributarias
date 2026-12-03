@@ -25,7 +25,8 @@ const fila = (f: Partial<FilaCalificacion>): FilaCalificacion => ({
 
 describe('K8 · estados de Modificar y Eliminar', () => {
   it('sin selección: los dos deshabilitados (escenario 3 de la versión U1)', () => {
-    expect(estadoAcciones(null)).toEqual({
+    // HU-10 agregó `copiar` (se prueba en copia.test.ts); aquí se revisan los dos de la HU-08, igual que antes.
+    expect(estadoAcciones(null)).toMatchObject({
       modificar: { habilitado: false, nota: NOTA_SIN_SELECCION },
       eliminar: { habilitado: false, nota: NOTA_SIN_SELECCION },
     })

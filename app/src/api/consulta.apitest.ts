@@ -56,6 +56,20 @@ async function miCorredora(c: Cliente): Promise<number> {
 
 const ANIO = 2025
 const BASE: FiltrosCalificaciones = { mercado: 'AC', origen: 'TODOS', ejercicio: ANIO }
+/**
+ * Llave completa (instrumento + fecha de pago + secuencia) de las oficiales que usan G5 y G7.
+ * Desde M3 de HU-11 la Corredora X tiene además una AIG y una ADP cargadas por CSV con otra
+ * fecha y secuencia (D27 adenda 5, Z-13): buscar solo por instrumento ya no identifica la fila.
+ * fechaPago va como la entrega la vista (texto DD-MM-AAAA); la tabla la guarda como date.
+ */
+const LLAVE = {
+  ADP: { instrumento: 'ADP', fechaPago: '01-04-2025', secuencia: 133947 },
+  ADPCL: { instrumento: 'ADPCL', fechaPago: '01-04-2025', secuencia: 133948 },
+  AIG: { instrumento: 'AIG', fechaPago: '31-03-2025', secuencia: 134636 },
+} as const
+const FECHA_ADP_TABLA = '2025-04-01'
+type LlaveFila = { instrumento: string; fechaPago: string; secuencia: number }
+const llave = (f: LlaveFila) => `${f.instrumento}|${f.fechaPago}|${f.secuencia}`
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Espera a que cada tema llegue a un estado final (SUBSCRIBED, CHANNEL_ERROR, TIMED_OUT o CLOSED). */
@@ -94,14 +108,14 @@ describe.skipIf(!hayCredenciales)('HU-05 por la API real (consulta.ts con el JWT
   it('G5 · Escenario 1: María ve sus ajustes de ADP y ADPCL y las oficiales AGG y AIG, con F8 a F37 y el origen', async () => {
     const r = await consultarCalificaciones(maria, BASE, 1)
     if (!r.ok) throw new Error(r.mensaje)
-    const porInstrumento = Object.fromEntries(r.filas.map((f) => [f.instrumento, f]))
-    expect(porInstrumento.ADP).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
-    expect(porInstrumento.ADPCL).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
+    const porLlave = Object.fromEntries(r.filas.map((f) => [llave(f), f]))
+    expect(porLlave[llave(LLAVE.ADP)]).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
+    expect(porLlave[llave(LLAVE.ADPCL)]).toMatchObject({ origen: 'MANUAL', corredorId: cx, esAjusteLocal: true })
     // AGG: desde M2 de la HU-08 (D25 E-9) María tiene su ajuste; lo comprueba N2 (HU-09, Z-3).
-    expect(porInstrumento.AIG).toMatchObject({ origen: 'SISTEMA', corredorId: null })
+    expect(porLlave[llave(LLAVE.AIG)]).toMatchObject({ origen: 'SISTEMA', corredorId: null })
     for (const f of r.filas) expect(f.factores).toHaveLength(30)
-    // Escenario 2: ADP aparece una sola vez, su versión local, nunca la oficial.
-    expect(r.filas.filter((f) => f.instrumento === 'ADP')).toHaveLength(1)
+    // Escenario 2: la ADP oficial aparece una sola vez, su versión local, nunca la oficial.
+    expect(r.filas.filter((f) => llave(f) === llave(LLAVE.ADP))).toHaveLength(1)
     expect(r.total).toBe(r.filas.length)
   })
 
@@ -137,7 +151,9 @@ describe.skipIf(!hayCredenciales)('HU-05 por la API real (consulta.ts con el JWT
   })
 
   it('G5 · Escenario 3: origen Archivo sin datos devuelve 0 filas, sin error', async () => {
-    const r = await consultarCalificaciones(maria, { ...BASE, origen: 'ARCHIVO' }, 1)
+    // Desde M3 de HU-11 María sí tiene filas de origen Archivo (carga 47, D27 adenda 5, Z-13);
+    // Andrés (Corredora Y) no tiene ninguna, así que es él quien consulta el caso «sin datos».
+    const r = await consultarCalificaciones(andres, { ...BASE, origen: 'ARCHIVO' }, 1)
     expect(r).toEqual({ ok: true, filas: [], total: 0, pagina: 1 })
   })
 
@@ -173,7 +189,9 @@ describe.skipIf(!hayCredenciales)('HU-05 por la API real (consulta.ts con el JWT
     const { data: ajuste, error } = await maria
       .from('calificaciones')
       .select('id, descripcion')
-      .eq('instrumento', 'ADP')
+      .eq('instrumento', LLAVE.ADP.instrumento)
+      .eq('fecha_pago', FECHA_ADP_TABLA)
+      .eq('secuencia_evento', LLAVE.ADP.secuencia)
       .eq('corredor_id', cx)
       .single()
     expect(error).toBeNull()

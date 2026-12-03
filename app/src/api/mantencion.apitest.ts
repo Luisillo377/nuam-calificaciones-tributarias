@@ -164,7 +164,13 @@ describe.skipIf(!hayCredenciales)('HU-08 por la API real (mantencion.ts con el J
     // Limpieza: María elimina su ajuste y vuelve a ver la oficial.
     expect(await eliminar(maria, ajuste, delAjuste.version)).toEqual({ ok: true })
     ajuste = null
-    const vuelve = await maria.from('v_calificaciones_vigentes').select('id').eq('instrumento', 'AIG')
+    // Llave completa de la oficial AIG: María tiene además la AIG 800001 cargada en M3 de HU-11 (D27 adenda 5, Z-13).
+    const vuelve = await maria
+      .from('v_calificaciones_vigentes')
+      .select('id')
+      .eq('instrumento', 'AIG')
+      .eq('fecha_pago', '31-03-2025') // la vista entrega la fecha como texto DD-MM-AAAA
+      .eq('secuencia_evento', 134636)
     expect(vuelve.data).toEqual([{ id: OFICIAL_AIG }])
   })
 })

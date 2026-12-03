@@ -19,6 +19,7 @@ const Y = { email: process.env.PRUEBA_Y_CORREO ?? '', password: process.env.PRUE
 const hayCredenciales = Boolean(url && clave && X.email && X.password && Y.email && Y.password)
 
 type Fila = { id: number; instrumento: string; origen: string; corredor_id: number | null; f08: number | null; es_ajuste_local: boolean }
+type Llave = { instrumento: string; fecha_pago: string; secuencia_evento: number }
 
 async function entrar(cred: { email: string; password: string }): Promise<SupabaseClient> {
   const cliente = createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -40,6 +41,18 @@ describe.skipIf(!hayCredenciales)('HU-02 por la API real (JWT de Supabase + RLS)
   let y: SupabaseClient
   let oficialAdp: number
   let ajusteX: number
+  // Llave completa de la oficial ADP (instrumento + fecha + secuencia): la Corredora X tiene además
+  // otra ADP cargada por CSV en M3 de HU-11 (D27 adenda 5, Z-13), así que el instrumento solo no basta.
+  let llaveAdp: Llave
+  // La tabla guarda fecha_pago como date (AAAA-MM-DD); la vista la entrega como texto DD-MM-AAAA.
+  const aVista = (fecha: string) => fecha.split('-').reverse().join('-')
+  const porLlave = (c: SupabaseClient, k: Llave) =>
+    c
+      .from('v_calificaciones_vigentes')
+      .select('*')
+      .eq('instrumento', k.instrumento)
+      .eq('fecha_pago', aVista(k.fecha_pago))
+      .eq('secuencia_evento', k.secuencia_evento)
 
   beforeAll(async () => {
     x = await entrar(X)
@@ -54,12 +67,14 @@ describe.skipIf(!hayCredenciales)('HU-02 por la API real (JWT de Supabase + RLS)
   it('Escenario 1: la Corredora X ajusta la oficial ADP y ve su propia versión con origen Manual', async () => {
     const { data: oficial, error } = await x
       .from('calificaciones')
-      .select('id')
+      .select('id, instrumento, fecha_pago, secuencia_evento')
       .eq('instrumento', 'ADP')
       .is('corredor_id', null)
       .single()
     expect(error).toBeNull()
-    oficialAdp = (oficial as { id: number }).id
+    const { id, ...llave } = oficial as { id: number } & Llave
+    oficialAdp = id
+    llaveAdp = llave
 
     const ajuste = await x.rpc('ajustar_calificacion_oficial', {
       p_oficial_id: oficialAdp,
@@ -68,7 +83,7 @@ describe.skipIf(!hayCredenciales)('HU-02 por la API real (JWT de Supabase + RLS)
     expect(ajuste.error).toBeNull()
     ajusteX = ajuste.data as number
 
-    const { data, error: e } = await x.from('v_calificaciones_vigentes').select('*').eq('instrumento', 'ADP')
+    const { data, error: e } = await porLlave(x, llaveAdp)
     expect(e).toBeNull()
     const filas = data as Fila[]
     expect(filas).toHaveLength(1)
@@ -77,7 +92,7 @@ describe.skipIf(!hayCredenciales)('HU-02 por la API real (JWT de Supabase + RLS)
   })
 
   it('Escenario 1: la Corredora Y sigue viendo la versión de la Bolsa', async () => {
-    const { data, error } = await y.from('v_calificaciones_vigentes').select('*').eq('instrumento', 'ADP')
+    const { data, error } = await porLlave(y, llaveAdp)
     expect(error).toBeNull()
     const filas = data as Fila[]
     expect(filas).toHaveLength(1)

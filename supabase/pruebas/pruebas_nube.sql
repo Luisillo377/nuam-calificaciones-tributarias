@@ -93,6 +93,13 @@ DECLARE
   v_q2   jsonb;
   v_ruta text;
   v_filas jsonb;
+  c_ofi  bigint;     -- HU-10
+  c_id   bigint;
+  c_id2  bigint;
+  c_sec  integer;
+  c_n    bigint;
+  c_md5  text;
+  c_md5b text;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -631,7 +638,14 @@ BEGIN
                  THEN 'OK    HU08-K3 (H-1) con el ajuste ya creado, modificar la oficial responde CALIFICACION_DESACTUALIZADA y no escribe nada en el ajuste'
                  ELSE format('FALLA HU08-K3 (H-1) %s · ajuste cambiado %s', v_txt, v_txt2 IS DISTINCT FROM v_md5) END;
   -- Adenda de D25, H-2: la llave de la oficial ya la ocupa una calificación propia (no ajuste)
+  -- HU-10 (D28 C-6): el ingreso manual ya no acepta la llave de una oficial, así
+  -- que la fila propia se graba ANTES de que la Bolsa publique la oficial.
   INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TK3D', 'AC', 'PRUEBA K3D');
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_ajuste2 := ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TK3D","fecha_pago":"02-07-2025","secuencia_evento":"138301","descripcion":"PROPIA K3D"}',
+                                 '{"8":"1"}');
+  RESET ROLE;
   PERFORM t_como(PAULA, 'aal2');
   INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
   VALUES (2025, 'AC', 'TK3D', '2025-07-02', 138301, NULL, 'OFICIAL K3D', 'SISTEMA', PAULA::uuid)
@@ -640,8 +654,6 @@ BEGIN
   SELECT f8_b, s.numero, CASE s.numero WHEN 8 THEN 1 ELSE 0 END FROM columnas_sii s;
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  v_ajuste2 := ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TK3D","fecha_pago":"02-07-2025","secuencia_evento":"138301","descripcion":"PROPIA K3D"}',
-                                 '{"8":"1"}');
   SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = f8_b;
   v_txt := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"0.5"}')$q$, f8_b, jsonb_build_object('version', v_ver)));
   RESET ROLE;
@@ -764,6 +776,75 @@ BEGIN
                       AND v_id2 = v_k AND n = 1 AND v_k2 = v_ofi
                  THEN 'OK    HU08-K5 María elimina una propia: desaparecen solo esa fila y sus 30 factores, y la bitácora guarda el DELETE con la foto completa; la oficial responde OFICIAL_NO_SE_ELIMINA; al eliminar el ajuste, María vuelve a ver la oficial'
                  ELSE format('FALLA HU08-K5 filas %s→%s · oficial %s · antes ve %s · después ve %s (%s)', v_n2, f8_b, v_txt, v_id2, n, v_k2) END;
+
+  -- =================================================================
+  -- HU-10 · Copiar como base (D28) · HU10-C1 (a) a (e)
+  -- Usa la oficial AIG real de la nube (31-03-2025, secuencia 134636), que
+  -- toda analista ve por calif_select. Busca siempre por la llave completa o
+  -- por id (Z-13 de D27). La fila propia de (c) es la que graba (e).
+  -- =================================================================
+  SELECT id INTO c_ofi FROM calificaciones
+   WHERE ejercicio = 2025 AND mercado = 'AC' AND instrumento = 'AIG' AND fecha_pago = '2025-03-31'
+     AND secuencia_evento = 134636 AND corredor_id IS NULL;
+  SELECT md5(string_agg(columna || '=' || coalesce(factor::text, '-') || '/' || coalesce(monto::text, '-'), ',' ORDER BY columna))
+    INTO c_md5 FROM factores WHERE calificacion_id = c_ofi;
+  SELECT count(*) INTO c_n FROM calificaciones;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  -- (a) y (b) · la llave exacta de la oficial, por montos y por factores
+  v_txt  := t_codigo($q$SELECT ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"AIG","fecha_pago":"31-03-2025","descripcion":"COPIA AIG","secuencia_evento":"134636"}',
+                                                  '{"8":"1000"}')$q$);
+  v_txt2 := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"aig","fecha_pago":"31-03-2025","descripcion":"COPIA AIG","secuencia_evento":" 134636 "}',
+                                                    '{"8":"0.6","11":"0.4"}')$q$);
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN v_txt = '22023|CALIFICACION_OFICIAL_EXISTE' AND v_txt2 = '22023|CALIFICACION_OFICIAL_EXISTE' AND n = c_n
+                 THEN 'OK    HU10-C1a/b la llave de la oficial AIG es rechazada con CALIFICACION_OFICIAL_EXISTE (22023) por montos y por factores (también en minúsculas y con espacios), sin filas nuevas'
+                 ELSE format('FALLA HU10-C1a/b montos %s · factores %s · filas %s→%s', v_txt, v_txt2, c_n, n) END;
+  BEGIN
+    PERFORM t_como(MARIA);
+    SET LOCAL ROLE authenticated;
+    PERFORM ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"AIG","fecha_pago":"31-03-2025","descripcion":"COPIA AIG","secuencia_evento":"134636"}',
+                                  '{"8":"0.6","11":"0.4"}');
+    RESET ROLE;
+    r := r || 'FALLA HU10-C1a el mensaje de C-6 no se pudo leer: la llave de la oficial se grabó'::text;
+  EXCEPTION WHEN OTHERS THEN
+    RESET ROLE;
+    r := r || CASE WHEN SQLERRM = 'CALIFICACION_OFICIAL_EXISTE: Ya existe una calificación oficial de la Bolsa con ese ejercicio, instrumento, fecha de pago y secuencia. Para ajustarla, selecciónala en la grilla y usa Modificar.'
+                   THEN 'OK    HU10-C1a el mensaje es el de D28 C-6'
+                   ELSE format('FALLA HU10-C1a mensaje: %s', SQLERRM) END;
+  END;
+
+  -- (e) · AIG con una secuencia nueva: fila propia, MANUAL y sin vínculo
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  c_id := ingresar_por_factores(
+    '{"ejercicio":"2025","mercado":"AC","instrumento":"AIG","fecha_pago":"31-03-2025","descripcion":"DIVIDENDO US$ 0,4","secuencia_evento":"900010"}',
+    '{"8":"0.6","11":"0.4"}');
+  -- (c) · la llave de una calificación propia sigue respondiendo CALIFICACION_DUPLICADA
+  v_txt := t_codigo($q$SELECT ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"AIG","fecha_pago":"31-03-2025","descripcion":"OTRA","secuencia_evento":"900010"}',
+                                                   '{"8":"1"}')$q$);
+  -- (d) · un instrumento no inscrito, con la secuencia de la oficial, se graba con una secuencia nueva
+  c_id2 := ingresar_por_factores(
+    '{"ejercicio":"2025","mercado":"AC","instrumento":"TCOPIA10","fecha_pago":"31-03-2025","descripcion":"PRUEBA HU10 C1d","secuencia_evento":"134636"}',
+    '{"8":"1"}');
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones
+   WHERE id = c_id AND ejercicio = 2025 AND mercado = 'AC' AND instrumento = 'AIG' AND fecha_pago = '2025-03-31'
+     AND secuencia_evento = 900010 AND corredor_id = cx AND origen = 'MANUAL' AND calificacion_oficial_id IS NULL
+     AND carga_id IS NULL AND creado_por = MARIA::uuid;
+  SELECT md5(string_agg(columna || '=' || coalesce(factor::text, '-') || '/' || coalesce(monto::text, '-'), ',' ORDER BY columna))
+    INTO c_md5b FROM factores WHERE calificacion_id = c_ofi;
+  r := r || CASE WHEN c_ofi IS NOT NULL AND n = 1 AND c_md5b = c_md5
+                 THEN 'OK    HU10-C1e AIG con la secuencia 900010 se graba: Corredora X, MANUAL, sin calificacion_oficial_id ni carga; los 30 factores de la oficial no cambian'
+                 ELSE format('FALLA HU10-C1e oficial %s · fila %s · factores de la oficial %s', c_ofi, n, CASE WHEN c_md5b = c_md5 THEN 'iguales' ELSE 'cambiaron' END) END;
+  r := r || CASE WHEN v_txt = '22023|CALIFICACION_DUPLICADA'
+                 THEN 'OK    HU10-C1c la llave de una calificación propia sigue respondiendo CALIFICACION_DUPLICADA (la regla nueva va después)'
+                 ELSE format('FALLA HU10-C1c %s', v_txt) END;
+  SELECT secuencia_evento INTO c_sec FROM calificaciones WHERE id = c_id2 AND corredor_id = cx AND instrumento = 'TCOPIA10';
+  r := r || CASE WHEN c_sec > 10000 AND c_sec <> 134636
+                 THEN format('OK    HU10-C1d un instrumento no inscrito ignora la secuencia de la oficial y recibe una nueva (%s)', c_sec)
+                 ELSE format('FALLA HU10-C1d secuencia %s', c_sec) END;
 
   -- =================================================================
   -- HU-09 · Ver el origen (D26) · HU09-N1
@@ -1066,7 +1147,13 @@ BEGIN
     format($q$SELECT ajustar_calificacion_oficial(%s, '{"08": 0.5}'::jsonb)$q$, v_copec)]);
   RESET ROLE;
   -- H13 · adenda de D25, H-2: la llave de la oficial ya la ocupa una calificación propia de X (no ajuste)
+  -- HU-10 (D28 C-6): la fila propia se graba ANTES de que la Bolsa publique la oficial.
   INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TH13', 'AC', 'PRUEBA H13');
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  PERFORM ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TH13","fecha_pago":"01-08-2025","secuencia_evento":"139300","descripcion":"PROPIA H13"}',
+                                '{"8":"1"}');
+  RESET ROLE;
   PERFORM t_como(PAULA, 'aal2');
   INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
   VALUES (2025, 'AC', 'TH13', '2025-08-01', 139300, NULL, 'OFICIAL H13', 'SISTEMA', PAULA::uuid)
@@ -1075,8 +1162,6 @@ BEGIN
   SELECT v_id, s.numero, CASE s.numero WHEN 8 THEN 1 ELSE 0 END FROM columnas_sii s;
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  PERFORM ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TH13","fecha_pago":"01-08-2025","secuencia_evento":"139300","descripcion":"PROPIA H13"}',
-                                '{"8":"1"}');
   v_txt := t_codigo(format($q$SELECT ajustar_calificacion_oficial(%s, '{"8": 0.5, "11": 0.5}'::jsonb)$q$, v_id));
   RESET ROLE;
   r := r || CASE WHEN v_txt = '22023|CALIFICACION_DUPLICADA' AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE calificacion_oficial_id = v_id)

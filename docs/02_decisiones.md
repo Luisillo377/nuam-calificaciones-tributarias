@@ -823,6 +823,24 @@ Advisors: bajaron de 22 a 19, sin hallazgos nuevos. Pruebas: `db:test` 168/168, 
 
 **Corrección del Tech Lead:** yo había estimado unas 30.000 entradas en la bitácora; fueron 60.000. La bitácora registra los cambios campo por campo y factor por factor (D3), así que la carga, la recarga y la eliminación dejan más de una entrada por fila. Todas se distinguen por la descripción `PRUEBAHU11_RENDIMIENTO` y por las cargas 44 y 45. No se borran, porque la bitácora es inmutable (RNF-05). La auditoría de la HU-11 lo deja anotado para el auditor y para la defensa.
 
+**Adenda 5 (3-dic): decisiones Z-9 a Z-13 y B-4, con la HU-11 ya construida y M1 a M3 hechas.**
+
+Estado verificado por el Tech Lead con SQL de solo lectura: 10 calificaciones. Las 3 que se agregan a las 8 del 1-dic son de la carga 47 de M1 a M3:
+- PRUEBAHU06 (70876), actualizada por archivo;
+- AIG 800001 (132080), nueva;
+- ADP 800002 (132081), nueva.
+
+| # | Reporte | Decisión del Tech Lead |
+|---|---|---|
+| B-4 | La prueba B4 de la HU-03 comparaba dos consultas sin límite. Con más de 1.000 registros en la bitácora, el máximo de PostgREST las cortaba en lugares distintos. Se corrigió en 6ac4751 con páginas de tamaño explícito. | **Se acepta.** Era un defecto de la prueba, no del cursor, y la prueba sigue comprobando lo mismo. Es válido corregir la prueba de una HU cerrada cuando el defecto es de la prueba; queda anotado en la auditoría. |
+| Z-9 | Una carga dejó 31 UPDATE en la bitácora de PRUEBAHU06: 1 de la descripción y 30 de montos que pasan de 0 a null. | **(a) Se acepta como está.** <br>• A-5 dice que la carga por factores deja los montos en null. Pasar de 0 a null es un cambio real del dato, y D3 y RF-10 exigen registrar cada cambio. <br>• Registrar solo una parte haría la bitácora menos completa. <br>• Es el mismo criterio que Z-10 de la HU-08. |
+| Z-10 | La skill `pick-ui-library` no existe en el entorno. | Informativa, igual que en las HU-05 a HU-09. La única dependencia nueva es PapaParse, que pide D27. |
+| Z-11 | La vista previa no dice si cada fila será nueva o actualizará una existente. | **Se acepta así para la HU-11:** <br>• Los escenarios no lo piden. <br>• Al grabar, el resultado informa «N nuevas · M actualizadas» (A-7). <br>• Mostrarlo por fila exige cambiar `validar_carga_factores`. <br>Queda como **propuesta para el cliente**, no como deuda: no es un defecto ni falta nada del criterio. |
+| Z-12 | La grilla no tiene la columna de fecha de modificación que menciona el escenario 3. | Informativa. La fecha queda guardada (`modificado_en`, verificado en la base) y se ve en «Modificar» como «Última modificación». La grilla de D22 no cambia. |
+| Z-13 | Seis pruebas anteriores (HU-02, HU-05 G5 y G7, HU-08 K6) buscan la calificación de María por instrumento y esperan una sola. M3 dejó AIG 132080 y ADP 132081, así que `test:api` da 42/50. | **(b) Las pruebas se corrigen y los datos de M3 se quedan.** <br>• Es el mismo defecto que B-4: una prueba que supone que nadie más tiene datos. <br>• Borrar las filas (opción a) solo escondería el problema. <br>• Cada prueba busca por la **llave completa** (instrumento + fecha + secuencia) o por `calificacion_oficial_id` / id conocido, nunca solo por instrumento. <br>• Lo que prueba cada una no cambia; la auditoría lista cada prueba tocada con su antes y después. <br>• G7 (d) se revisa sola, una vez corregida G7 (a). Si sigue fallando, se reporta. <br>• Las filas 132080 y 132081 quedan como datos de demostración de la carga 47. |
+
+**Cierre de la HU-11:** cuando `test:api` esté completo y en verde, se haya actualizado la auditoría y queden 0 sesiones abiertas, la HU-11 queda **cerrada técnicamente** y NUAM-31 pasa a *En revisión*. El `git push` se pide aparte, con el OK del usuario.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

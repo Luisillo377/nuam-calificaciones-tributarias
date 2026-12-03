@@ -929,6 +929,18 @@ Verificación en la nube con SQL de solo lectura:
 
 NUAM-68 pasa a *Hecho*. La prueba C2 por la API real ya se puede correr.
 
+**Adenda 3 (3-dic): pantalla construida y decisión de Z-4.** Commits revisados: `4551279`, `7711212` y `fa94c47`. Resultados: `npm test` 303/303, `test:api` 49 en verde, 3 en rojo y 2 omitidas, y advisors 19.
+
+El Tech Lead verificó con SQL de solo lectura que las 4 oficiales de la nube (ADP, ADPCL, AGG y AIG) tienen sus 30 factores en 0. En cambio, el ajuste ADP 170 suma 1.
+
+| # | Reporte | Decisión del Tech Lead |
+|---|---|---|
+| Z-4 | C2 (a) y M2 copian la oficial AIG, pero sus factores están en 0. La base responde `FACTORES_EN_CERO`, la pantalla deja Grabar deshabilitado, y C2 (a), (b) y (d) fallan. | **(a) María escribe un factor antes de grabar** (F8 = 1,00000000), además de la secuencia 900010. <br>• Es justo el uso de la HU: copiar como **base** y corregir lo que cambia. <br>• Se sigue probando la copia de una oficial (C-2), que es el caso más delicado. <br>• Antes de escribir el factor, C2 (a) comprueba que el formulario llegó con los 30 factores de la oficial: hoy son ceros. <br>• Después de grabar, comprueba que la oficial AIG no cambió. <br>• La opción (b) se rechaza, porque copiar un ajuste ya lo cubre M1 con una fila propia, y dejaría sin probar la copia de una oficial. |
+| Z-4b | Que las oficiales de la nube tengan los factores en 0 | Informativa. Son datos de demostración de la carga inicial, y publicar oficiales con factores reales es de la HU-14. No es deuda de la HU-10, porque la regla `FACTORES_EN_CERO` (HU-07) funciona como debe. |
+| Z-5 | K8 (HU-08) comparaba el objeto completo de botones y fallaba al agregar `copiar`; ahora usa `toMatchObject`. | **Se acepta.** Lo que revisa de Modificar y Eliminar no cambia, y `copiar` se prueba en `copia.test.ts`. |
+
+El guion de M2 cambia igual que C2 (a): María escribe F8 = 1,00000000 y la secuencia 900010 antes de grabar.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

@@ -894,6 +894,29 @@ Estado de la nube: 0 sesiones, 10 calificaciones, 7 cargas y 60.380 registros en
 
 **Fuera de alcance (no es deuda; son otras HU o propuestas para el cliente):** copiar varias filas a la vez, copiar para otra corredora, guardar el origen de la copia en la bitácora (C-8) y la publicación oficial (HU-14).
 
+**Adenda 1 (3-dic): revisión de la migración `20261203120000` (commit `bfc7e16`).**
+
+**Se aprueba la migración.** El Tech Lead la revisó completa:
+- El cuerpo de la función es idéntico al que está desplegado en la nube, que leyó con `pg_get_functiondef` el mismo día. La única diferencia es el segundo `IF EXISTS` de C-6, que va después del duplicado propio.
+- La firma, `SECURITY INVOKER`, el `search_path` y los permisos no cambian.
+- La búsqueda de la oficial usa el índice `uq_calificacion_llave`, que es `NULLS NOT DISTINCT`, así que no agrega costo apreciable.
+- Solo `ingresar_por_montos` e `ingresar_por_factores` llaman a la función.
+
+**Ensayo revertido:** 173 de 173, es decir, las 168 previas más 5 de HU10-C1. Sin la migración, el mismo ensayo da 171 de 173, así que las pruebas sí detectan el problema.
+
+| # | Reporte | Decisión del Tech Lead |
+|---|---|---|
+| Z-1 | HU08-K3 (H-2) y H13 armaban su escenario ingresando a mano la llave de una oficial, que C-6 ahora prohíbe. El programador cambió el orden: primero graba la fila propia y después publica la oficial. | **Se acepta.** <br>• Lo que comprueban las dos pruebas no cambia: con la llave ocupada por una fila propia, ajustar la oficial responde `CALIFICACION_DUPLICADA` y no crea nada. <br>• El nuevo orden es el único camino real que queda para llegar a ese estado. <br>• Es válido cambiar la preparación de una prueba de una HU cerrada si no se debilita lo que prueba (el mismo criterio de B-4 de D27). |
+| Z-2 | El caso del orden inverso sigue siendo posible: la Bolsa publica una oficial con la misma llave que una fila que la corredora ya había ingresado. | **No es deuda de la HU-10.** Publicar oficiales es de la HU-14. **Su diseño deberá decidir qué hacer en ese caso:** vincular la fila como ajuste o avisar. Queda como entrada obligatoria para el encargo de la HU-14. |
+| Z-3 | HU10-C1 usa la María ficticia del archivo de pruebas, y la «llave propia» de (c) es la fila que graba (e). El bloque va después de la HU-08 y usa variables propias. | **Se acepta.** Prueba lo mismo que pide el encargo, dentro de la transacción revertida. |
+
+**Comandos para el usuario:**
+1. `npx supabase db push --remote --dry-run`, que solo debe listar `20261203120000`;
+2. `npm run db:push`;
+3. `npm run db:test`, que debe dar 173 de 173.
+
+**La pantalla (NUAM-58) puede empezar ya:** es la misma HU y no depende del push, salvo la prueba C2, que se corre después.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

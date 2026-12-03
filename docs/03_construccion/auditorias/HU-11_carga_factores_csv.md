@@ -6,9 +6,9 @@
 | Jira | **NUAM-31** (subtareas NUAM-59 T1 lectura del CSV y vista previa, NUAM-60 T2 validación por fila y columna y NUAM-61 T3 función SQL que graba en una transacción) |
 | Épica / Sprint | E2 · Sprint 3 · 8 pts · Must |
 | Requisitos | **RF-11** · **D5** (formato y llave) · **D7** (vista previa < 3 s) · **RNF-02** · **RNF-03** · escenarios 1 a 3 de la HU-11 · informe EV2: Figura 5, ruta en Storage, matriz OWASP (CSV), P5 y S1 |
-| Encargo / decisiones | `docs/03_construccion/encargos/HU-11_carga_factores_csv.md` · **D27** y sus adendas 1 a 4 (Z-1 a Z-8) · D22 C-7 y Z-7 · D23 M-3 · D24 F-4 · D25 E-4 · D26 O-3 |
+| Encargo / decisiones | `docs/03_construccion/encargos/HU-11_carga_factores_csv.md` · **D27** y sus adendas 1 a 5 (Z-1 a Z-13) · D22 C-7 y Z-7 · D23 M-3 · D24 F-4 · D25 E-4 · D26 O-3 |
 | Fecha | 3-dic-2026 |
-| Estado | **T3 aplicada en Supabase el 1-dic** (migración `20261201120000`, revisada y aprobada por el Tech Lead en la adenda 3 de D27, con el OK del usuario). **Medición única por la API hecha** (adenda 4: 34,0 s y 24,7 s, umbral 45 s). **T1 y T2 construidas**, con break-ui y **M1 a M3 hechas el 2 y 3-dic** con el inicio de sesión del usuario (§3b). **`test:api` 42/50 por Z-13** (los datos de M3 rompen 6 pruebas previas que buscan por instrumento). Quedan abiertas las decisiones de **Z-13** y **Z-9** (bitácora de una carga sobre una calificación con montos), la revisión de pares de la E2 (D15) y el `git push`. |
+| Estado | **T3 aplicada en Supabase el 1-dic** (migración `20261201120000`, revisada y aprobada por el Tech Lead en la adenda 3 de D27, con el OK del usuario). **Medición única por la API hecha** (adenda 4: 34,0 s y 24,7 s, umbral 45 s). **T1 y T2 construidas**, con break-ui y **M1 a M3 hechas el 2 y 3-dic** con el inicio de sesión del usuario (§3b). **Z-9 a Z-13 decididas en la adenda 5 de D27**; por Z-13 (b), 6 pruebas de API buscan ahora por la llave completa y **`test:api` da 48/50** (las 2 omitidas son la medición única). Quedan la revisión de pares de la E2 (D15) y el `git push`. |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -39,7 +39,7 @@
 | **P5** Recargar el mismo archivo no duplica | Llave de negocio, también para no inscritos (Z-8) | **HU11-Q1** · medición (b) por la API | ✅ |
 | **S1** Un archivo que no es CSV se rechaza | Pantalla, política `csv_insert` y `ARCHIVO_NO_ENCONTRADO` | **Q6** (`.txt` y ruta ajena) · break-ui (`.txt`) | ✅ |
 | RF-08 Una llave oficial crea el ajuste; la oficial no cambia | `crear_ajustes` | **HU11-Q1** (con paridad contra `modificar_por_montos`, Z-3) | ✅ |
-| RF-10 Bitácora de cada cambio | Triggers existentes | **HU11-Q1** · M3 (+33, ver Z-9) | ✅ (Z-9 abierta) |
+| RF-10 Bitácora de cada cambio | Triggers existentes | **HU11-Q1** · M3 (+33, ver Z-9) | ✅ (Z-9 aceptada, adenda 5) |
 | Matriz OWASP: `.csv`, bucket privado, 10 MB, 10.000 filas, fórmulas como texto | Pantalla + bucket `cargas-csv` + `csv.ts` | **Q6** · **Q7** (`=`, `+`, `-`, `@`; > 10.000 filas) · break-ui (> 10 MB) | ✅ |
 | Solo el analista, para su corredora; la otra no ve nada | RLS sin cambios + `SOLO_ANALISTA` + ruta solo para analista | **HU11-Q3** · **Q6** · **M3** (Andrés) | ✅ |
 | D7 Vista previa de 10.000 filas en menos de 3 s | `csv.ts` + tabla virtualizada | **Q7** (282 ms) · break-ui (402 ms en el navegador) | ✅ |
@@ -55,11 +55,11 @@
 | Ensayo revertido | migración + `pruebas_nube.sql` | ✅ **168/168** (adendas 2 y 3) |
 | Despliegue (1-dic; aprobado en la adenda 3, con el OK del usuario) | `db push --remote --dry-run` (solo `20261201120000`) → `db push --remote` | ✅ aplicada · las dos funciones con `statement_timeout=60s` · 6 triggers de aviso |
 | Advisors | `db advisors --remote --type all --level info` | ✅ **19** (antes 22), ninguno nuevo |
-| Base real | `npm run db:test` | ✅ **168/168** |
+| Base real | `npm run db:test` | ✅ **168/168** (repetido el 3-dic tras Z-13) |
 | Tipos | `npm run db:types` | ✅ +33 / −9 |
-| Pruebas de la app | `npm test` | ✅ **289/289** (269 previas + Q7, Q8 y Archivo + Ajuste) |
-| Lint · tipos · build | `npm run lint` · `npm run typecheck` · `npm run build` | ✅ sin advertencias |
-| Pruebas de API | `npm run test:api` | ❌ **42/50**, 6 fallan y 2 omitidas (la medición única, que exige `NUAM_RENDIMIENTO_HU11=1`). Q6 pasa. Las 6 fallas son de pruebas de las HU-02, HU-05 y HU-08 que buscan la calificación de María **por instrumento** y esperan una sola: M3 dejó AIG 132080 y ADP 132081 en su corredora (**Z-13**). Sesiones 0 antes y después |
+| Pruebas de la app | `npm test` | ✅ **289/289** (269 previas + Q7, Q8 y Archivo + Ajuste; repetido el 3-dic tras Z-13) |
+| Lint · tipos · build | `npm run lint` · `npm run typecheck` · `npm run build` | ✅ sin advertencias (repetidos el 3-dic tras Z-13) |
+| Pruebas de API | `npm run test:api` | ✅ **48/50** (3-dic, tras Z-13 (b)): 8 archivos pasan y 2 pruebas omitidas, la medición única que exige `NUAM_RENDIMIENTO_HU11=1`. Q6 pasa. Antes de Z-13 daba 42/50 (§3c). Sesiones 0 antes y después |
 | `npm audit` | `npm audit` | ✅ 0 vulnerabilidades (PapaParse 5.7.1 y `@types/papaparse` 5.5.2 exactas) |
 | gitleaks | `gitleaks dir` en cada archivo nuevo o cambiado, los CSV y las capturas | ✅ «no leaks found». gitleaks no analiza el contenido de los JPG: las 5 capturas se revisaron a ojo (solo nombres de personas de prueba y corredoras; sin correos, tokens ni claves) |
 | break-ui | `/_dev/peores-casos?pantalla=carga` en escritorio y 375 px, tema oscuro | ✅ tras corregir B-1 a B-3 (§4) · sin errores en consola |
@@ -95,28 +95,45 @@ El usuario inició y cerró las sesiones de María y Andrés; el programador sol
 
 **Después del `test:api` del 3-dic** (con las fallas de Z-13): 5 cargas (la 48 es de Q6), 5 archivos, bitácora en **60.278** (+46) y las mismas 10 calificaciones; las pruebas que fallaron no dejaron filas sueltas.
 
+## 3c. Z-13 (b): las 6 pruebas tocadas (adenda 5 de D27)
+
+Lo que comprueba cada prueba no cambia. Las filas 132080 y 132081 de M3 **no se borraron**: quedan como datos de demostración. La llave completa es instrumento + fecha de pago + secuencia; la tabla `calificaciones` guarda `fecha_pago` como `date` (`2025-04-01`) y la vista `v_calificaciones_vigentes` la entrega como texto `DD-MM-AAAA` (`01-04-2025`), así que cada filtro usa el formato de la fuente que consulta.
+
+| # | Prueba (archivo) | Antes buscaba | Ahora busca |
+|---|---|---|---|
+| 1 | HU-02 Escenario 1: X ajusta ADP y la ve con origen Manual; Y sigue viendo la de la Bolsa (`aislamiento.apitest.ts`, 2 `it`) | `v_calificaciones_vigentes` con `instrumento = 'ADP'` (con X traía el ajuste 170 y la ADP 132081 de M3) | La oficial ADP en `calificaciones` (`corredor_id is null`) entrega su llave; la vista se filtra por `instrumento`, `fecha_pago` (en `DD-MM-AAAA`) y `secuencia_evento` de esa llave |
+| 2 | HU-05 G5 Escenario 1 (`consulta.apitest.ts`) | Las filas de `consultarCalificaciones` indexadas por `instrumento` (la ADP de M3 pisaba el ajuste y la AIG de M3 la oficial) | Indexadas por instrumento + fecha + secuencia: ADP 01-04-2025 133947, ADPCL 01-04-2025 133948 y AIG 31-03-2025 134636; «la ADP aparece una sola vez» cuenta por esa llave |
+| 3 | HU-05 G5 Escenario 3: origen Archivo sin datos (`consulta.apitest.ts`) | María con `origen = 'ARCHIVO'` en 2025, esperando 0 filas | **Andrés** con el mismo filtro, esperando el mismo resultado `{ ok: true, filas: [], total: 0, pagina: 1 }`. Desde M3 María sí tiene filas Archivo, y la consulta de la app solo filtra por mercado, origen y ejercicio: no hay llave que buscar (ver §5.1) |
+| 4 | HU-05 G7 (a): María cambia la descripción de su ajuste (`consulta.apitest.ts`) | `calificaciones` con `instrumento = 'ADP'` y `corredor_id = cx`; `.single()` → PGRST116 (2 filas) | Además `fecha_pago = '2025-04-01'` y `secuencia_evento = 133947`: solo el ajuste 170 |
+| 5 | HU-05 G7 (d): María crea un ajuste de AIG y lo elimina (`consulta.apitest.ts`) | La oficial AIG con `corredor_id is null` | **Sin tocar.** Falló solo en cascada de G7 (a), que no cerraba sus canales; pasa tras corregir G7 (a) |
+| 6 | HU-08 K6: la oficial no se elimina y la carrera H-1 (`mantencion.apitest.ts`) | `v_calificaciones_vigentes` con `instrumento = 'AIG'`, esperando `[{ id: 44 }]` (traía 132080 y 44) | Además `fecha_pago = '31-03-2025'` y `secuencia_evento = 134636`: solo la oficial 44 |
+
+**Ejecuciones del 3-dic con sesiones 0** (`auth.sessions` = 0 y `sesiones_actividad` = 0 antes de cada una):
+- **Intermedia:** 44/50. 4 fallas porque la primera versión filtraba la vista con la fecha en `AAAA-MM-DD`; se corrigió el formato (párrafo de arriba).
+- **Final:** ✅ **48/50**, 2 omitidas (la medición única), 71 s. Después: `auth.sessions` = **0** y `sesiones_actividad` = **0**; 7 cargas (49 y 50 son de Q6), 7 archivos, bitácora en **60.380** (+102 entre las dos ejecuciones) y las mismas **10 calificaciones**.
+
 ## 4. Hallazgos
 
 | # | Severidad | Hallazgo | Resolución |
 |---|---|---|---|
 | B-1 | Baja (break-ui) | Un archivo de 10,04 MB decía «pesa 10 MB; el máximo es 10 MB» por el redondeo. | Se redondea hacia arriba con un decimal: «pesa 10,1 MB y el máximo es 10 MB». |
 | B-2 | Media (break-ui, accesibilidad) | La región `role="status"` se montaba ya con su texto, y un lector de pantalla podía no anunciar «Leyendo / Validando / Grabando». | La región queda siempre montada y solo cambia su contenido. |
-| B-4 | Media (`test:api`, prueba de la HU-03) | B4 (paginación por cursor de la bitácora) comparaba dos consultas sin límite: con más de 1.000 registros, el máximo de PostgREST las cortaba en lugares distintos (1.000 contra 999) y fallaba sin que el cursor estuviera mal. La medición de la HU-11 dejó 60.000. | Las dos consultas piden una página explícita (200 y 199). Lo que prueba no cambia. Commit 6ac4751. |
+| B-4 | Media (`test:api`, prueba de la HU-03) | B4 (paginación por cursor de la bitácora) comparaba dos consultas sin límite: con más de 1.000 registros, el máximo de PostgREST las cortaba en lugares distintos (1.000 contra 999) y fallaba sin que el cursor estuviera mal. La medición de la HU-11 dejó 60.000. | Las dos consultas piden una página explícita (200 y 199). Lo que prueba no cambia. Commit 6ac4751. **Aceptada en la adenda 5 de D27.** |
 | B-3 | Media (M2 en la app real) | «Ir al primer error» enfocaba la celda de la fila 15 pero la dejaba bajo la barra fija Cancelar / Grabar (`block: 'nearest'`). | `scrollIntoView({ block: 'center', inline: 'center' })` y foco sin desplazar. Verificado en pantalla (commit 802ef9a). |
 
 Lo que break-ui no rompió: 10.000 filas con descripciones de 200 caracteres (2,8 MB) listas en 402 ms con 26 `tr` en el DOM y desplazamiento hasta la fila 10.001; descripciones largas truncadas con `title`; `INSTRUMENTO_NO_EXISTE` marcado en NEMO; rechazos claros de `.txt`, archivo vacío, encabezado incompleto y > 10 MB; 375 px en tema oscuro sin desplazamiento horizontal de la página (solo dentro de la tabla); orden de teclado y anillo de foco visibles; grabado de demostración «2 nuevas · 1 actualizada» y la fila «Archivo + Ajuste» en la grilla. Sin errores en consola.
 
 ## 5. Contradicciones reportadas
 
-Las de la migración (Z-1 a Z-8) están decididas en las adendas 1 a 3 de D27.
+Las de la migración (Z-1 a Z-8) están decididas en las adendas 1 a 3 de D27; **Z-9 a Z-13 y B-4, en la adenda 5**.
 
 | # | Contradicción | Qué hice | Qué se necesita |
 |---|---|---|---|
-| **Z-9** | En M3, la carga dejó **31 UPDATE** en la bitácora para PRUEBAHU06: uno de su descripción y **30 de montos** que pasan de `0.00000000` a null con el factor sin cambio. La migración (líneas 634 a 641) pone `monto = NULL` en toda línea con monto no nulo, y PRUEBAHU06 se había ingresado por montos (HU-06/HU-08). Una modificación manual de la HU-08 dejó 3. Es el mismo patrón que Z-10 de la HU-08 (aceptado como informativo). | Nada: lo reporto. | Decidir: **(a)** aceptarlo (una carga por factores descarta los montos y cada uno queda auditado) o **(b)** limpiar solo las líneas cuyo factor cambia o cuyo monto no es 0, con una migración nueva, revisión y OK del usuario para el `db push`. |
-| Z-10 | La skill `pick-ui-library` no existe en el entorno (igual que en las HU-05 a HU-09). | Sin componentes de terceros: `<input type="file">`, `<table>` virtualizada propia y `role="status"`. La única dependencia nueva es PapaParse, que pide D27. | Informativa. |
-| Z-11 | La vista previa no dice si cada fila será **nueva** o **actualizará** una existente; solo «Lista» o el error. `validar_carga_factores` no lo devuelve. | El resultado «N nuevas · M actualizadas» lo da el grabado (A-7, paso 6). | Confirmar, o pedir que la validación lo informe (cambio de base). |
-| **Z-13** | El encargo pide `test:api` en verde con las pruebas previas, y M3 pide grabar un archivo con filas nuevas que quedan en la nube. Las filas nuevas de M3 son AIG 800001 (132080) y ADP 800002 (132081) de la Corredora X, y **6 pruebas previas** buscan la calificación de María por instrumento y esperan una sola: HU-02 Escenario 1, HU-05 G5 Escenario 1 y 3, G7 (a) (`.single()` → PGRST116) y G7 (d) (probable cascada de G7 (a), que no cerró sus canales) y HU-08 K6. La medición no las afectó porque María borró sus filas. | Nada: lo reporto. No borré datos ni cambié pruebas de HU cerradas. | Decidir: **(a)** María elimina 132080 y 132081 con `eliminar_calificacion` (camino de la HU-08; deja 2 DELETE en la bitácora) y las pruebas vuelven a verde sin cambios, o **(b)** las 6 pruebas buscan por la llave completa (instrumento y secuencia, o `calificacion_oficial_id`) y los datos de M3 quedan como demostración. Recomiendo **(b)**: es el mismo defecto que B-4, una prueba que depende de que nadie más tenga datos. |
-| Z-12 | El escenario 3 pide ver la «nueva fecha de modificación»; la grilla no tiene esa columna. | Se verificó en la base (`modificado_en`); también se ve en «Modificar» («Última modificación»). | Informativa. |
+| **Z-9** | En M3, la carga dejó **31 UPDATE** en la bitácora para PRUEBAHU06: uno de su descripción y **30 de montos** que pasan de `0.00000000` a null con el factor sin cambio. La migración (líneas 634 a 641) pone `monto = NULL` en toda línea con monto no nulo, y PRUEBAHU06 se había ingresado por montos (HU-06/HU-08). Una modificación manual de la HU-08 dejó 3. Es el mismo patrón que Z-10 de la HU-08 (aceptado como informativo). | Nada: lo reporto. | ✅ **Decidida (a), adenda 5:** se acepta como está; una carga por factores descarta los montos y cada uno queda auditado. Sin migración. |
+| Z-10 | La skill `pick-ui-library` no existe en el entorno (igual que en las HU-05 a HU-09). | Sin componentes de terceros: `<input type="file">`, `<table>` virtualizada propia y `role="status"`. La única dependencia nueva es PapaParse, que pide D27. | ✅ **Decidida, adenda 5:** informativa. |
+| Z-11 | La vista previa no dice si cada fila será **nueva** o **actualizará** una existente; solo «Lista» o el error. `validar_carga_factores` no lo devuelve. | El resultado «N nuevas · M actualizadas» lo da el grabado (A-7, paso 6). | ✅ **Decidida, adenda 5:** se acepta así; queda como propuesta para el cliente. |
+| **Z-13** | El encargo pide `test:api` en verde con las pruebas previas, y M3 pide grabar un archivo con filas nuevas que quedan en la nube. Las filas nuevas de M3 son AIG 800001 (132080) y ADP 800002 (132081) de la Corredora X, y **6 pruebas previas** buscan la calificación de María por instrumento y esperan una sola: HU-02 Escenario 1, HU-05 G5 Escenario 1 y 3, G7 (a) (`.single()` → PGRST116) y G7 (d) (probable cascada de G7 (a), que no cerró sus canales) y HU-08 K6. La medición no las afectó porque María borró sus filas. | Nada: lo reporto. No borré datos ni cambié pruebas de HU cerradas. | Decidir: **(a)** María elimina 132080 y 132081 con `eliminar_calificacion` (camino de la HU-08; deja 2 DELETE en la bitácora) y las pruebas vuelven a verde sin cambios, o **(b)** las 6 pruebas buscan por la llave completa (instrumento y secuencia, o `calificacion_oficial_id`) y los datos de M3 quedan como demostración. Recomiendo **(b)**: es el mismo defecto que B-4, una prueba que depende de que nadie más tenga datos. **✅ Decidida (b), adenda 5:** las 6 pruebas buscan por la llave completa (§3c) y 132080 y 132081 quedan como demostración. |
+| Z-12 | El escenario 3 pide ver la «nueva fecha de modificación»; la grilla no tiene esa columna. | Se verificó en la base (`modificado_en`); también se ve en «Modificar» («Última modificación»). | ✅ **Decidida, adenda 5:** informativa. |
 
 ### 5.1 Notas y desviaciones del prototipo
 
@@ -127,13 +144,14 @@ Las de la migración (Z-1 a Z-8) están decididas en las adendas 1 a 3 de D27.
 | Los CSV de prueba se guardan con fin de línea LF en el repositorio (git normaliza el CRLF). | PapaParse lee los dos; Q7 cubre ambos. |
 | En desarrollo, `StrictMode` (`main.tsx`) pide dos veces los catálogos de la grilla. | Comportamiento de React en desarrollo; no ocurre en el build ni es de esta HU. |
 | `npm run db:types` cambió el formato de algunas líneas del archivo generado. | Lo produce el generador de la CLI; sin cambios a mano. |
+| Z-13 (b): G5 Escenario 3 no busca por llave; cambia de usuario (María → Andrés). | El escenario es una consulta por filtros (mercado, origen, ejercicio), no la búsqueda de una calificación. Desde M3 María tiene filas Archivo, así que el caso «sin datos» lo consulta Andrés, que no tiene ninguna. El filtro y el resultado esperado no cambian. Lo reporto para que el Tech Lead lo confirme. |
 
 ## 6. Pendientes
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
 | P-1 | ~~M1 a M3 con el inicio de sesión del usuario.~~ **Cerrado el 3-dic** (§3b). | Usuario + programador | — |
-| P-2 | Decidir Z-9, Z-11 y **Z-13**. | Tech Lead | **Z-13 sí** (test:api en rojo); Z-9 sí, si se elige (b) |
+| P-2 | ~~Decidir Z-9, Z-11 y Z-13.~~ **Cerrado el 3-dic** con la adenda 5 de D27 (§3c y §5). | Tech Lead | — |
 | P-3 | Revisión de pares de la E2 (D15). | Equipo | Al cierre de E2 |
 | P-4 | `git push`, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
 
@@ -142,7 +160,7 @@ Las de la migración (Z-1 a Z-8) están decididas en las adendas 1 a 3 de D27.
 | Criterio | Estado |
 |---|---|
 | Escenarios 1 a 3, P5 y S1 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3) |
-| HU11-Q1 a Q5, Q6 a Q8 y M1 a M3 en verde, sin regresiones | ✅ db:test 168/168 · test 289/289 · M1 a M3 · ❌ test:api 42/50 (Z-13, por los datos de M3) |
+| HU11-Q1 a Q5, Q6 a Q8 y M1 a M3 en verde, sin regresiones | ✅ db:test 168/168 · test 289/289 · M1 a M3 · ✅ test:api 48/50 (2 omitidas: la medición única) |
 | Vista previa de 10.000 filas < 3 s y grabado de 10.000 filas < 60 s | ✅ 282 ms (Q7) y 402 ms (navegador) · 34,0 s y 24,7 s por la API |
 | Un aviso de Realtime por sentencia y tema; el aislamiento entre corredoras no cambia | ✅ (Q4, G4, Q3 y M3.3) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |

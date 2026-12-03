@@ -14,7 +14,7 @@
     "m2:ajuste": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.test.local scripts/m2-ajuste-camila.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.119.0",
+    "@supabase/supabase-js": "2.120.0",
     "papaparse": "5.7.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

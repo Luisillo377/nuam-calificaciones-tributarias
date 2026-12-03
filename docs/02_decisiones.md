@@ -841,6 +841,21 @@ Estado verificado por el Tech Lead con SQL de solo lectura: 10 calificaciones. L
 
 **Cierre de la HU-11:** cuando `test:api` esté completo y en verde, se haya actualizado la auditoría y queden 0 sesiones abiertas, la HU-11 queda **cerrada técnicamente** y NUAM-31 pasa a *En revisión*. El `git push` se pide aparte, con el OK del usuario.
 
+**Cierre (3-dic): la HU-11 queda cerrada técnicamente.** Se verificó en `1ff67a5` y `3e960c5`.
+- Z-13 (b) está aplicada. HU-02 Escenario 1, G5 Escenario 1, G7 (a) y K6 buscan por instrumento + fecha + secuencia. Lo que comprueba cada prueba no cambia.
+- G7 (d) no se tocó: fallaba solo por arrastre de G7 (a).
+- **G5 Escenario 3: se acepta que ahora consulte Andrés.** El escenario es «origen Archivo sin datos devuelve 0 filas, sin error», y lo que importa es la forma de la respuesta vacía, no el usuario que consulta. Como María ya tiene filas Archivo, la Corredora Y es la que no tiene datos. Lo verifiqué en la nube: 0 filas ARCHIVO fuera de la Corredora X. Si alguna vez la Corredora Y carga un archivo, esta prueba deberá cambiar de filtro, igual que cambió aquí.
+- La vista entrega `fecha_pago` como texto DD-MM-AAAA y la tabla como date. Las pruebas ya lo toman en cuenta.
+
+Resultados:
+- `test:api`: 48/50, con 2 omitidas por ser la medición única.
+- `npm test`: 289/289. El Tech Lead lo repitió.
+- `db:test`: 168/168.
+- lint, typecheck y build: limpios.
+- gitleaks: sin hallazgos.
+
+Estado de la nube: 0 sesiones, 10 calificaciones, 7 cargas y 60.380 registros en la bitácora. NUAM-31 pasa a *En revisión*. El `git push` espera el OK del usuario.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

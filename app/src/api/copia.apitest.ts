@@ -78,24 +78,37 @@ describe.skipIf(!hayCredenciales)('HU-10 por la API real (copia con las funcione
   })
 
   /** Cabecera y factores tal como los enviaría el formulario en modo copia. */
-  async function envioDeCopia(secuencia: string) {
+  async function envioDeCopia(secuencia: string, escritos: Record<number, string> = {}) {
     const v = valoresParaCopia(oficialAntes)
     const instrumento = await consultarInstrumento(maria, v.cabecera.instrumento)
     expect(instrumento).toEqual({ tipo: 'inscrito', mercado: 'AC' })
     return {
       pestana: v.pestana,
+      // Lo que el formulario trae de la oficial, tal cual (texto exacto, RNF-02).
+      deLaOficial: construirFactores(v.factores).factores,
       cabecera: cabeceraParaBase({ ...v.cabecera, secuencia }, instrumento),
-      factores: construirFactores(v.factores).factores,
+      // Lo que María escribe encima antes de grabar (adenda 3 de D28, Z-4 (a)).
+      factores: construirFactores({ ...v.factores, ...escritos }).factores,
     }
   }
 
-  it('(a) María copia la oficial AIG con la secuencia 900010: fila nueva de Corredora X, MANUAL y sin vínculo; la oficial no cambia', async () => {
+  it('(a) María copia la oficial AIG, escribe F8 = 1 y la secuencia 900010: fila nueva de Corredora X, MANUAL y sin vínculo; la oficial no cambia', async () => {
     oficialAntes = await cargada(maria, OFICIAL_AIG)
     expect(oficialAntes).toMatchObject({ instrumento: 'AIG', fechaPago: '31-03-2025', secuencia: '134636', esOficial: true })
     expect(Object.keys(oficialAntes.factores)).toHaveLength(30)
 
-    const envio = await envioDeCopia(SECUENCIA_COPIA)
+    const envio = await envioDeCopia(SECUENCIA_COPIA, { 8: '1' })
     expect(envio.pestana).toBe('factores') // la oficial no tiene montos (D28 C-4)
+
+    // El formulario llega con los 30 factores de la oficial: se comparan con lo
+    // que hay en la base para la fila 44, no con un valor fijo (hoy son ceros, Z-4b).
+    const enBase = await maria.from('factores').select('columna, factor::text').eq('calificacion_id', OFICIAL_AIG).order('columna')
+    expect(enBase.error).toBeNull()
+    const factoresEnBase = Object.fromEntries((enBase.data ?? []).map((f) => [f.columna, f.factor]))
+    expect(Object.keys(factoresEnBase)).toHaveLength(30)
+    expect(envio.deLaOficial).toEqual(factoresEnBase)
+    // Lo enviado es lo de la oficial con F8 = 1 escrito por María.
+    expect(envio.factores).toEqual({ ...factoresEnBase, 8: '1.00000000' })
     const r = await grabarPorFactores(maria, envio.cabecera, envio.factores)
     if (!r.ok) throw new Error(`La copia no se grabó: ${JSON.stringify(r.error)}`)
     expect(r.secuencia).toBe(SECUENCIA_COPIA)
@@ -121,9 +134,9 @@ describe.skipIf(!hayCredenciales)('HU-10 por la API real (copia con las funcione
     })
     expect(perfil.data?.corredor_id).not.toBeNull()
 
-    // Los 30 factores de la copia son los de la oficial.
+    // Los 30 factores de la copia son los de la oficial, salvo F8 = 1 que escribió María.
     const nueva = await cargada(maria, copia)
-    expect(nueva.factores).toEqual(oficialAntes.factores)
+    expect(nueva.factores).toEqual({ ...oficialAntes.factores, 8: '1.00000000' })
     expect(nueva.montos).toEqual({})
 
     // La oficial sigue igual: los mismos 30 factores y la misma versión.

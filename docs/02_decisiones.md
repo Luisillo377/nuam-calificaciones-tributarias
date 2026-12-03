@@ -917,6 +917,18 @@ Estado de la nube: 0 sesiones, 10 calificaciones, 7 cargas y 60.380 registros en
 
 **La pantalla (NUAM-58) puede empezar ya:** es la misma HU y no depende del push, salvo la prueba C2, que se corre después.
 
+**Adenda 2 (3-dic): migración `20261203120000` aplicada.** El usuario dio su OK («Sí, autorizo») y el Tech Lead la aplicó:
+1. El ensayo en seco listó solo `20261203120000`.
+2. `npm run db:push` se detuvo porque el CLI pide confirmación en modo agente y no cambió nada. Con el OK ya dado, se aplicó con `npx supabase db push --remote --yes`.
+3. `npm run db:test` dio **173 de 173 OK**, todo revertido.
+
+Verificación en la nube con SQL de solo lectura:
+- `preparar_calificacion` tiene la regla de C-6, sigue en `SECURITY INVOKER` y `anon` no la puede ejecutar;
+- la última migración es `20261203120000`;
+- hay 10 calificaciones y 0 sesiones abiertas.
+
+NUAM-68 pasa a *Hecho*. La prueba C2 por la API real ya se puede correr.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

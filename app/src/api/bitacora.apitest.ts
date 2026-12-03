@@ -60,7 +60,15 @@ describe.skipIf(!hayCredenciales)('B4 · HU-03 bitácora por la API real', () =>
   })
 
   it('la paginación por cursor continúa después de la última fila, sin repetir ni saltar', async () => {
-    const todas = await auditor.from('v_bitacora').select('id, fecha_hora').order('fecha_hora', { ascending: false }).order('id', { ascending: false })
+    // Página explícita: con más filas que el máximo de PostgREST (1.000), las dos consultas se cortarían
+    // en lugares distintos y la comparación fallaría sin que el cursor estuviera mal (HU-11 dejó 60.000).
+    const PAGINA = 200
+    const todas = await auditor
+      .from('v_bitacora')
+      .select('id, fecha_hora')
+      .order('fecha_hora', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(PAGINA)
     expect(todas.error).toBeNull()
     const filas = todas.data ?? []
     expect(filas.length).toBeGreaterThan(1)
@@ -73,6 +81,7 @@ describe.skipIf(!hayCredenciales)('B4 · HU-03 bitácora por la API real', () =>
       .or(`fecha_hora.lt.${f},and(fecha_hora.eq.${f},id.lt.${corte.id})`)
       .order('fecha_hora', { ascending: false })
       .order('id', { ascending: false })
+      .limit(PAGINA - 1)
     expect(resto.error).toBeNull()
     expect((resto.data ?? []).map((f) => f.id)).toEqual(filas.slice(1).map((f) => f.id))
   })

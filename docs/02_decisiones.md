@@ -1030,6 +1030,20 @@ La revisión de pares de la E2 sigue pendiente y no bloquea, porque las HU queda
 
 Con esto, **solo cambian dos valores de HU08-K4** (Z-1 y Z-2). Las demás pruebas previas no se tocan.
 
+**Adenda 3 (4-dic): revisión de la migración `20261203180000_publicar_oficiales.sql` antes del db push (commit local `ea8518c`).** El Tech Lead leyó las 528 líneas y comparó con la nube (`pg_get_functiondef`, solo lectura) las seis funciones que se reemplazan.
+
+| Punto | Resultado |
+|---|---|
+| Rama del analista | **Sin cambios.** El cuerpo de `preparar_calificacion` con `false` es el de la nube, línea por línea, solo anidado bajo `IF p_oficial`. `leer_fila`, `preparar_modificacion`, `modificar_por_*` y `eliminar_calificacion` solo agregan la rama `es_admin()`. |
+| Z-3 (b) | La versión de 3 parámetros no tiene DEFAULT. La de 2 es una envoltura SQL de una línea, INVOKER y con `search_path=public`. No hay firmas ambiguas. |
+| `vincular_propias` | DEFINER, `search_path=''`, nombres calificados. Vuelve a comprobar `es_admin()` y que sea oficial, y hace un solo UPDATE de la llave exacta sobre filas con corredora y sin vínculo. Sin EXECUTE para `anon` ni `PUBLIC`. |
+| Q-3 | Retirar compara `CONSTRAINT_NAME` con `calificaciones_calificacion_oficial_id_fkey` y vuelve a lanzar cualquier otra falla. La prueba (i) lo provoca con una FK temporal, así que ya no queda solo razonada. |
+| Pruebas previas | Cambian solo el valor de Paula en K4 (Z-1), la exclusión por `regprocedure` exacto (Z-2) y el texto del OK de K4, que quedaba falso. **Se acepta el texto**, porque no cambia lo que se comprueba. |
+| Ensayo | 182 de 182 (173 previas y 9 nuevas) en una transacción revertida. (g) queda cubierta por las previas en verde. |
+
+**Decisión: migración aprobada para el db push**, con el OK del usuario.
+**Observación:** la prueba (i) crea una tabla con FK hacia `calificaciones` dentro de la transacción revertida. Eso bloquea escrituras sobre `calificaciones` durante los segundos que dura `db:test`. Se acepta porque `db:test` ya corre en la nube y no hay usuarios reales.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

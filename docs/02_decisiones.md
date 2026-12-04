@@ -1002,6 +1002,23 @@ La revisión de pares de la E2 sigue pendiente y no bloquea, porque las HU queda
 
 **Fuera de alcance (no es deuda; son otras HU o propuestas para el cliente):** la publicación de oficiales por CSV, inscribir instrumentos, avisar a una corredora cuando cambia una oficial que ajustó, y la carga de montos (HU-13).
 
+**Adenda 1 (3-dic): revisión del §2. Se aprueba el diseño del programador, con condiciones.** El programador revisó la nube con SQL de solo lectura y no escribió SQL ni hizo commits. El Tech Lead confirmó las firmas de `leer_fila`, `preparar_modificacion` y `preparar_calificacion`.
+
+| # | Propuesta | Decisión del Tech Lead |
+|---|---|---|
+| Q-1 | **P-5:** `preparar_modificacion` acepta `es_admin()`. `modificar_por_*` escriben en la misma oficial cuando el que llama es el administrador (`o_es_oficial AND NOT es_admin()`). Las firmas no cambian. | **Se aprueba.** Es el cambio mínimo y deja igual la rama del analista. |
+| Q-2 | **No calzaba (lectura sin bloqueo):** `leer_fila` lee la oficial sin `FOR UPDATE`. Se agrega una rama `IF es_admin()` que la lee con `FOR UPDATE`, y la del analista queda igual. | **Se aprueba.** Evita que dos correcciones simultáneas se pisen. No se toca la rama del analista, porque con `FOR UPDATE` la RLS de UPDATE le escondería la oficial. |
+| Q-3 | **No calzaba (P-6):** el administrador no ve los ajustes (RLS), así que un `EXISTS` le diría siempre que no hay. Se propone apoyarse en la FK `ON DELETE RESTRICT` y atrapar `foreign_key_violation` solo de `calificaciones_calificacion_oficial_id_fkey` para responder `OFICIAL_CON_AJUSTES`. Cualquier otra falla se vuelve a lanzar. | **Se aprueba.** <br>• La revisión de la FK no depende de la RLS, y es atómica frente a un ajuste que se crea al mismo tiempo. <br>• Evita una segunda función `SECURITY DEFINER`. <br>• El registro de la bitácora se revierte junto con el subbloque. <br>**Condición:** se compara por nombre de la restricción (`CONSTRAINT_NAME` de `GET STACKED DIAGNOSTICS`), nunca por el texto del mensaje. |
+| Q-4 | **P-2 y P-3:** `preparar_calificacion` pasa a `(jsonb, boolean, p_oficial boolean DEFAULT false)`, con `DROP` de la versión anterior y `CREATE` de la nueva en la misma migración. <br>Con `true`: exige `es_admin()` (si no, `SOLO_ADMIN`), acepta solo instrumentos inscritos (`INSTRUMENTO_NO_INSCRITO`, sin crear el instrumento), busca el duplicado entre las oficiales y omite C-6. | **Se aprueba.** <br>• `DROP` y `CREATE` en la misma transacción es correcto, porque un `CREATE OR REPLACE` con otra firma dejaría dos versiones. <br>• Las funciones `ingresar_por_*` se resuelven al ejecutarse, así que no hay que tocarlas. <br>**Condición:** que las 173 pruebas previas pasen **sin tocarlas**, como prueba de que con `false` no cambió nada. |
+| Q-5 | `vincular_propias`: `SECURITY DEFINER` con `search_path = ''`, comprueba `es_admin()` y que el id sea una oficial, y toma la llave de esa misma fila. `authenticated` la puede ejecutar porque la llama una RPC INVOKER. | **Se aprueba.** <br>• El esquema `privado` no lo expone la API. <br>• La función vuelve a comprobar el rol, y su UPDATE solo toca filas sin vínculo con la llave exacta. <br>Si el advisor la marca, se justifica en la auditoría (N-2). |
+| N-1 | Al vincular, cambia el `modificado_en` de la fila de la corredora. Si alguien la tiene abierta en Modificar, al grabar verá `CALIFICACION_DESACTUALIZADA`. | **Correcto como está:** la fila sí cambió (ahora es un ajuste), y avisar evita grabar sobre un estado viejo. |
+| N-3 | Un administrador sin `aal2` recibe `SOLO_ANALISTA` en modificar y eliminar. | **Se acepta.** No se cambian códigos que ya existen, y la pantalla del administrador siempre exige `aal2`. Lo que importa es el `42501`, que lo verifica P14-B (b). |
+
+**Pruebas que se agregan a P14-B:**
+- (h) el administrador no puede corregir ni retirar una fila de corredora: no la ve, así que responde `CALIFICACION_NO_ENCONTRADA`, y la fila no cambia;
+- (i) un error de FK distinto del de ajustes no se convierte en `OFICIAL_CON_AJUSTES`; si no se puede provocar, se deja razonado en la auditoría;
+- (j) el analista que modifica una oficial sigue creando su ajuste: lo cubren las pruebas que ya existen y deben seguir en verde.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

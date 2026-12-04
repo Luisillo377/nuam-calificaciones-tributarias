@@ -100,6 +100,18 @@ DECLARE
   c_n    bigint;
   c_md5  text;
   c_md5b text;
+  p_a    bigint;     -- HU-14
+  p_b    bigint;
+  p_c    bigint;
+  p_aj   bigint;
+  p_m    bigint;
+  p_d    bigint;
+  p_n    bigint;
+  p_json jsonb;
+  p_ver  text;
+  p_md5  text;
+  p_md5b text;
+  p_txt  text;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -690,7 +702,7 @@ BEGIN
   -- ---------- HU08-K4 · Quién y qué: roles, otra corredora, campos y versión ---
   SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
   v_txt := '';
-  FOR v_b IN SELECT * FROM (VALUES (JORGE, 'aal1', '42501|SOLO_ANALISTA'), (PAULA, 'aal2', '42501|SOLO_ANALISTA'),
+  FOR v_b IN SELECT * FROM (VALUES (JORGE, 'aal1', '42501|SOLO_ANALISTA'), (PAULA, 'aal2', 'P0002|CALIFICACION_NO_ENCONTRADA'),
                                    (ANDRES, 'aal1', 'P0002|CALIFICACION_NO_ENCONTRADA')) AS t(uid, aal, esperado) LOOP
     PERFORM t_como(v_b.uid, v_b.aal);
     SET LOCAL ROLE authenticated;
@@ -744,10 +756,11 @@ BEGIN
                        'public.modificar_por_montos(bigint,jsonb,jsonb)'::regprocedure,
                        'public.modificar_por_factores(bigint,jsonb,jsonb)'::regprocedure,
                        'public.eliminar_calificacion(bigint,text)'::regprocedure))
+     AND p.oid <> 'privado.vincular_propias(bigint)'::regprocedure   -- Z-2 de la adenda 2 de D29: su regla está en HU14-B
      AND x.problema <> '';
   r := r || CASE WHEN v_txt = '' AND v_txt2 IS NULL
                       AND (SELECT descripcion FROM calificaciones WHERE id = v_id) = 'PRUEBA HU08 K1 modificada'
-                 THEN 'OK    HU08-K4 Jorge y Paula reciben 42501; Andrés recibe CALIFICACION_NO_ENCONTRADA al modificar o eliminar lo de María; instrumento, corredora, origen y fecha dan CAMPO_NO_EDITABLE; versión antigua, CALIFICACION_DESACTUALIZADA; las funciones son INVOKER con search_path=public y EXECUTE solo para authenticated'
+                 THEN 'OK    HU08-K4 Jorge recibe 42501; Paula (administradora, D29 P-5) y Andrés reciben CALIFICACION_NO_ENCONTRADA al modificar o eliminar lo de María; instrumento, corredora, origen y fecha dan CAMPO_NO_EDITABLE; versión antigua, CALIFICACION_DESACTUALIZADA; las funciones son INVOKER con search_path=public y EXECUTE solo para authenticated'
                  ELSE format('FALLA HU08-K4%s · permisos %s', v_txt, v_txt2) END;
 
   -- ---------- HU08-K5 · Criterio 2: eliminar una propia; la oficial no; el ajuste sí ---
@@ -845,6 +858,250 @@ BEGIN
   r := r || CASE WHEN c_sec > 10000 AND c_sec <> 134636
                  THEN format('OK    HU10-C1d un instrumento no inscrito ignora la secuencia de la oficial y recibe una nueva (%s)', c_sec)
                  ELSE format('FALLA HU10-C1d secuencia %s', c_sec) END;
+
+  -- =================================================================
+  -- HU-14 · Publicar, corregir y retirar oficiales (D29 y adendas 1 y 2) · HU14-B (a) a (j)
+  -- Instrumentos de prueba inscritos (TP14A, TP14B, TP14C) y el evento ficticio
+  -- AIG 30-09-2025 900020 (P-8). Las 4 oficiales reales no se tocan.
+  -- =================================================================
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TP14A', 'AC', 'PRUEBA HU14 A'), ('TP14B', 'AC', 'PRUEBA HU14 B'),
+                                                         ('TP14C', 'AC', 'PRUEBA HU14 C');
+  INSERT INTO instrumentos (nemo, mercado, nombre, inscrito) VALUES ('TP14N', 'AC', 'PRUEBA HU14 NO INSCRITO', false);
+
+  -- ---------- HU14-B (a) · Paula, con aal2, publica por montos y por factores ---
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  p_json := publicar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"tp14a","fecha_pago":"01-08-2025","secuencia_evento":"900021","descripcion":"PRUEBA HU14 A"}',
+                                '{"8":"100","11":"100"}');
+  p_a := (p_json ->> 'id')::bigint;
+  p_txt := p_json ->> 'vinculadas';
+  p_json := publicar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TP14B","fecha_pago":"02-08-2025","secuencia_evento":"900022","descripcion":"PRUEBA HU14 B"}',
+                                  '{"8":"0.6","11":"0.4"}');
+  p_b := (p_json ->> 'id')::bigint;
+  RESET ROLE;
+  SELECT count(*) INTO p_n FROM calificaciones
+   WHERE id IN (p_a, p_b) AND corredor_id IS NULL AND origen = 'SISTEMA' AND creado_por = PAULA::uuid
+     AND calificacion_oficial_id IS NULL AND carga_id IS NULL;
+  SELECT max(factor) FILTER (WHERE calificacion_id = p_a AND columna = 8), max(monto) FILTER (WHERE calificacion_id = p_a AND columna = 11),
+         max(factor) FILTER (WHERE calificacion_id = p_b AND columna = 8), max(factor) FILTER (WHERE calificacion_id = p_b AND columna = 11),
+         count(*)
+    INTO f8, f9, f10, f11, v_n2 FROM factores WHERE calificacion_id IN (p_a, p_b);
+  r := r || CASE WHEN p_n = 2 AND p_txt = '0' AND (p_json ->> 'vinculadas') = '0'
+                      AND f8 = 0.5 AND f9 = 100 AND f10 = 0.6 AND f11 = 0.4 AND v_n2 = 60
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id IN (p_a, p_b) AND accion = 'INSERT' AND usuario_id = PAULA::uuid) = 2
+                 THEN 'OK    HU14-B (a) Paula con aal2 publica por montos (F8 0,5 calculado) y por factores (F8 0,6 y F11 0,4): SISTEMA, corredor_id nulo, creado_por Paula, 30 factores cada una, INSERT en la bitácora y vinculadas = 0'
+                 ELSE format('FALLA HU14-B (a) filas %s · vinculadas %s/%s · A F8 %s M11 %s · B F8 %s F11 %s · factores %s', p_n, p_txt, p_json ->> 'vinculadas', f8, f9, f10, f11, v_n2) END;
+
+  -- ---------- HU14-B (b) · Sin aal2, o como María o Jorge: 42501 ---
+  SELECT count(*) INTO c_n FROM calificaciones;
+  v_txt := '';
+  FOR v_b IN SELECT * FROM (VALUES (PAULA, 'aal1'), (MARIA, 'aal1'), (JORGE, 'aal1'), (ANDRES, 'aal2')) AS t(uid, aal) LOOP
+    PERFORM t_como(v_b.uid, v_b.aal);
+    SET LOCAL ROLE authenticated;
+    v_txt2 := t_codigo($q$SELECT publicar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TP14C","fecha_pago":"03-08-2025","secuencia_evento":"900023","descripcion":"NO"}', '{"8":"1"}')$q$);
+    IF v_txt2 IS DISTINCT FROM '42501|SOLO_ADMIN' THEN v_txt := v_txt || format(' [%s/%s montos → %s]', v_b.uid, v_b.aal, v_txt2); END IF;
+    v_txt2 := t_codigo($q$SELECT publicar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TP14C","fecha_pago":"03-08-2025","secuencia_evento":"900023","descripcion":"NO"}', '{"8":"1"}')$q$);
+    IF v_txt2 IS DISTINCT FROM '42501|SOLO_ADMIN' THEN v_txt := v_txt || format(' [%s/%s factores → %s]', v_b.uid, v_b.aal, v_txt2); END IF;
+    v_txt2 := t_codigo(format('SELECT privado.vincular_propias(%s)', p_a));
+    IF v_txt2 IS DISTINCT FROM '42501|SOLO_ADMIN' THEN v_txt := v_txt || format(' [%s/%s vincular → %s]', v_b.uid, v_b.aal, v_txt2); END IF;
+    RESET ROLE;
+  END LOOP;
+  -- N-3 de la adenda 1: la administradora sin aal2 tampoco corrige ni retira (responde como no analista)
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = p_a;
+  PERFORM t_como(PAULA, 'aal1');
+  SET LOCAL ROLE authenticated;
+  v_txt2 := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"1"}')$q$, p_a, jsonb_build_object('version', p_ver)));
+  IF v_txt2 IS DISTINCT FROM '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [Paula aal1 corregir → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, p_a, p_ver));
+  IF v_txt2 IS DISTINCT FROM '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [Paula aal1 retirar → %s]', v_txt2); END IF;
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN v_txt = '' AND n = c_n
+                 THEN 'OK    HU14-B (b) Paula sin aal2, María, Jorge y Andrés reciben 42501 SOLO_ADMIN al publicar por montos o por factores y al llamar a vincular_propias; Paula sin aal2 recibe 42501 al corregir o retirar; no se graba nada'
+                 ELSE format('FALLA HU14-B (b)%s · filas %s→%s', v_txt, c_n, n) END;
+
+  -- ---------- HU14-B (c) y (j) · T2: María ajusta, Paula corrige y el ajuste no cambia ---
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = p_b;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  p_aj := modificar_por_factores(p_b, jsonb_build_object('version', p_ver, 'descripcion', 'AJUSTE HU14'), '{"8":"0.5","11":"0.5"}');
+  RESET ROLE;
+  SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna)) INTO p_md5
+    FROM factores WHERE calificacion_id = p_aj;
+  SELECT coalesce(modificado_en, creado_en)::text || '|' || descripcion INTO p_md5b FROM calificaciones WHERE id = p_aj;
+  SELECT count(*) INTO c_n FROM calificaciones;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  -- versión antigua: CALIFICACION_DESACTUALIZADA, también para la administradora
+  v_txt := t_codigo(format($q$SELECT modificar_por_factores(%s, '{"version":"2000-01-01 00:00:00+00"}', '{"8":"0.7","11":"0.3"}')$q$, p_b));
+  p_c := modificar_por_factores(p_b, jsonb_build_object('version', p_ver, 'descripcion', 'PRUEBA HU14 B CORREGIDA'), '{"8":"0.7","11":"0.3"}');
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = p_b;
+  p_m := modificar_por_montos(p_b, jsonb_build_object('version', p_ver), '{"8":"70","11":"30"}');
+  RESET ROLE;
+  SELECT max(factor) FILTER (WHERE columna = 8), max(factor) FILTER (WHERE columna = 11), max(monto) FILTER (WHERE columna = 8)
+    INTO f8, f11, f9 FROM factores WHERE calificacion_id = p_b;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN p_aj <> p_b AND p_c = p_b AND p_m = p_b AND n = c_n AND v_txt = '22023|CALIFICACION_DESACTUALIZADA'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = p_aj AND corredor_id = cx AND calificacion_oficial_id = p_b AND origen = 'MANUAL')
+                      AND (SELECT descripcion FROM calificaciones WHERE id = p_b) = 'PRUEBA HU14 B CORREGIDA'
+                      AND f8 = 0.7 AND f11 = 0.3 AND f9 = 70
+                      AND (SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna))
+                             FROM factores WHERE calificacion_id = p_aj) = p_md5
+                      AND (SELECT coalesce(modificado_en, creado_en)::text || '|' || descripcion FROM calificaciones WHERE id = p_aj) = p_md5b
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = p_b AND accion = 'UPDATE' AND usuario_id = PAULA::uuid) > 0
+                      AND NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = p_aj AND usuario_id = PAULA::uuid)
+                 THEN 'OK    HU14-B (c) T2: el ajuste de María (j: Manual, enlazado) queda idéntico (30 factores y versión) cuando Paula corrige la oficial por factores y por montos en la misma fila (F8 0,7, F11 0,3); la versión antigua da CALIFICACION_DESACTUALIZADA; bitácora con el UPDATE de Paula'
+                 ELSE format('FALLA HU14-B (c) ajuste %s · corrige %s/%s · filas %s→%s · versión antigua %s · F8 %s F11 %s M8 %s', p_aj, p_c, p_m, c_n, n, v_txt, f8, f11, f9) END;
+
+  -- ---------- HU14-B (d) · P-4: la fila propia de María con la misma llave queda vinculada ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  p_d := ingresar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"AIG","fecha_pago":"30-09-2025","secuencia_evento":"900020","descripcion":"PRUEBA HU14 PROPIA"}',
+                               '{"8":"0.5","11":"0.5"}');
+  RESET ROLE;
+  SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna)) INTO p_md5
+    FROM factores WHERE calificacion_id = p_d;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  p_json := publicar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"AIG","fecha_pago":"30-09-2025","secuencia_evento":"900020","descripcion":"PRUEBA HU14 OFICIAL"}',
+                                  '{"8":"0.6","11":"0.4"}');
+  p_c := (p_json ->> 'id')::bigint;
+  RESET ROLE;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*), max(id) INTO n, v_id2 FROM v_calificaciones_vigentes
+   WHERE ejercicio = 2025 AND mercado = 'AC' AND instrumento = 'AIG' AND fecha_pago_orden = '2025-09-30' AND secuencia_evento = 900020;
+  RESET ROLE;
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*), max(id) INTO v_n2, p_n FROM v_calificaciones_vigentes
+   WHERE ejercicio = 2025 AND mercado = 'AC' AND instrumento = 'AIG' AND fecha_pago_orden = '2025-09-30' AND secuencia_evento = 900020;
+  RESET ROLE;
+  r := r || CASE WHEN (p_json ->> 'vinculadas') = '1'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = p_d AND corredor_id = cx AND calificacion_oficial_id = p_c
+                                    AND origen = 'MANUAL' AND descripcion = 'PRUEBA HU14 PROPIA' AND creado_por = MARIA::uuid)
+                      AND (SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna))
+                             FROM factores WHERE calificacion_id = p_d) = p_md5
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = p_d AND accion = 'UPDATE' AND usuario_id = PAULA::uuid
+                             AND valor_anterior -> 'calificacion_oficial_id' = 'null'::jsonb
+                             AND (valor_nuevo ->> 'calificacion_oficial_id')::bigint = p_c) = 1
+                      AND n = 1 AND v_id2 = p_d AND v_n2 = 1 AND p_n = p_c
+                 THEN 'OK    HU14-B (d) P-4: Paula publica AIG 30-09-2025 900020 y la fila de María queda vinculada (vinculadas = 1, datos y factores iguales, UPDATE de Paula en la bitácora); María ve una sola fila (su ajuste) y Andrés ve la oficial'
+                 ELSE format('FALLA HU14-B (d) %s · María ve %s (%s, propia %s) · Andrés ve %s (%s, oficial %s)', p_json, n, v_id2, p_d, v_n2, p_n, p_c) END;
+
+  -- ---------- HU14-B (e) · Retirar: sin ajustes funciona; con ajustes, OFICIAL_CON_AJUSTES ---
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = p_a;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo(format($q$SELECT eliminar_calificacion(%s, '2000-01-01 00:00:00+00')$q$, p_a));
+  PERFORM eliminar_calificacion(p_a, p_ver);
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = p_c;
+  v_txt2 := t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, p_c, p_ver));
+  RESET ROLE;
+  BEGIN
+    PERFORM t_como(PAULA, 'aal2');
+    SET LOCAL ROLE authenticated;
+    PERFORM eliminar_calificacion(p_c, p_ver);
+    RESET ROLE;
+    p_txt := 'se retiró';
+  EXCEPTION WHEN OTHERS THEN
+    RESET ROLE;
+    p_txt := SQLSTATE || '|' || SQLERRM;
+  END;
+  r := r || CASE WHEN v_txt = '22023|CALIFICACION_DESACTUALIZADA'
+                      AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE id = p_a)
+                      AND NOT EXISTS (SELECT 1 FROM factores WHERE calificacion_id = p_a)
+                      AND (SELECT count(*) FROM bitacora WHERE calificacion_id = p_a AND accion = 'DELETE' AND usuario_id = PAULA::uuid) = 1
+                      AND v_txt2 = '23503|OFICIAL_CON_AJUSTES'
+                      AND p_txt = '23503|OFICIAL_CON_AJUSTES: No se puede retirar: hay corredoras que la ajustaron.'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = p_c)
+                      AND (SELECT count(*) FROM factores WHERE calificacion_id = p_c) = 30
+                      AND NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = p_c AND accion = 'DELETE')
+                 THEN 'OK    HU14-B (e) Paula retira una oficial sin ajustes (fila y factores fuera, DELETE en la bitácora; versión antigua da CALIFICACION_DESACTUALIZADA); con ajustes responde OFICIAL_CON_AJUSTES (23503) con el mensaje de P-6 y no borra nada'
+                 ELSE format('FALLA HU14-B (e) versión antigua %s · con ajustes %s · mensaje %s', v_txt, v_txt2, p_txt) END;
+
+  -- ---------- HU14-B (f) · No inscrito o inexistente: INSTRUMENTO_NO_INSCRITO; llave repetida: CALIFICACION_DUPLICADA ---
+  SELECT count(*) INTO c_n FROM calificaciones;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo($q$SELECT publicar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"TP14N","fecha_pago":"04-08-2025","secuencia_evento":"900024","descripcion":"NO"}', '{"8":"1"}')$q$)
+        || ' ' || t_codigo($q$SELECT publicar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TP14X","fecha_pago":"04-08-2025","secuencia_evento":"900024","descripcion":"NO"}', '{"8":"1"}')$q$);
+  v_txt2 := t_codigo($q$SELECT publicar_por_factores('{"ejercicio":"2025","mercado":"AC","instrumento":"tp14b","fecha_pago":"02-08-2025","secuencia_evento":" 900022 ","descripcion":"OTRA"}', '{"8":"1"}')$q$)
+         || ' ' || t_codigo($q$SELECT publicar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TP14B","fecha_pago":"02-08-2025","secuencia_evento":"900022","descripcion":"OTRA"}', '{"8":"1"}')$q$);
+  RESET ROLE;
+  SELECT count(*) INTO n FROM calificaciones;
+  r := r || CASE WHEN v_txt = '22023|INSTRUMENTO_NO_INSCRITO 22023|INSTRUMENTO_NO_INSCRITO'
+                      AND v_txt2 = '22023|CALIFICACION_DUPLICADA 22023|CALIFICACION_DUPLICADA'
+                      AND n = c_n AND NOT EXISTS (SELECT 1 FROM instrumentos WHERE nemo = 'TP14X')
+                 THEN 'OK    HU14-B (f) un instrumento no inscrito o inexistente responde INSTRUMENTO_NO_INSCRITO (sin crearlo) y la llave de otra oficial responde CALIFICACION_DUPLICADA, por montos y por factores, sin filas nuevas'
+                 ELSE format('FALLA HU14-B (f) no inscrito %s · duplicada %s · filas %s→%s', v_txt, v_txt2, c_n, n) END;
+
+  -- ---------- HU14-B (h) · Paula no corrige ni retira una fila de corredora ---
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = c_id;
+  SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna)) INTO p_md5
+    FROM factores WHERE calificacion_id = c_id;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo(format($q$SELECT modificar_por_factores(%s, %L::jsonb, '{"8":"1"}')$q$, c_id, jsonb_build_object('version', p_ver, 'descripcion', 'NO DEBE QUEDAR')))
+        || ' ' || t_codigo(format($q$SELECT modificar_por_montos(%s, %L::jsonb, '{"8":"1"}')$q$, c_id, jsonb_build_object('version', p_ver)))
+        || ' ' || t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, c_id, p_ver))
+        || ' ' || t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, p_aj, p_ver));
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'P0002|CALIFICACION_NO_ENCONTRADA P0002|CALIFICACION_NO_ENCONTRADA P0002|CALIFICACION_NO_ENCONTRADA P0002|CALIFICACION_NO_ENCONTRADA'
+                      AND (SELECT coalesce(modificado_en, creado_en)::text FROM calificaciones WHERE id = c_id) = p_ver
+                      AND (SELECT descripcion FROM calificaciones WHERE id = c_id) = 'DIVIDENDO US$ 0,4'
+                      AND (SELECT md5(string_agg(columna || '=' || coalesce(monto::text, 'null') || '/' || factor::text, ',' ORDER BY columna))
+                             FROM factores WHERE calificacion_id = c_id) = p_md5
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = p_aj)
+                 THEN 'OK    HU14-B (h) Paula recibe CALIFICACION_NO_ENCONTRADA al corregir (montos y factores) o retirar una fila de corredora o un ajuste, y la fila no cambia'
+                 ELSE format('FALLA HU14-B (h) %s', v_txt) END;
+
+  -- ---------- HU14-B (i) · Otra falla de FK al retirar no se convierte en OFICIAL_CON_AJUSTES ---
+  -- Tabla temporal con una FK RESTRICT distinta hacia la oficial TP14B (se borra en seguida).
+  CREATE TABLE public.t_p14_referencia (id int PRIMARY KEY, calificacion_id bigint NOT NULL REFERENCES calificaciones (id) ON DELETE RESTRICT);
+  ALTER TABLE public.t_p14_referencia ENABLE ROW LEVEL SECURITY;
+  INSERT INTO public.t_p14_referencia VALUES (1, p_b);
+  -- TP14B tiene el ajuste de María; se quita para que solo quede la FK de prueba
+  DELETE FROM calificaciones WHERE id = p_aj;
+  SELECT coalesce(modificado_en, creado_en)::text INTO p_ver FROM calificaciones WHERE id = p_b;
+  PERFORM t_como(PAULA, 'aal2');
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo(format($q$SELECT eliminar_calificacion(%s, %L)$q$, p_b, p_ver));
+  RESET ROLE;
+  DROP TABLE public.t_p14_referencia;
+  r := r || CASE WHEN v_txt LIKE '23503|%t_p14_referencia%' AND v_txt NOT LIKE '%OFICIAL_CON_AJUSTES%'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = p_b)
+                      AND NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = p_b AND accion = 'DELETE')
+                 THEN 'OK    HU14-B (i) una violación de otra FK al retirar se vuelve a lanzar tal cual (23503 con el nombre de su restricción), no como OFICIAL_CON_AJUSTES, y no borra nada'
+                 ELSE format('FALLA HU14-B (i) %s', v_txt) END;
+
+  -- ---------- HU14-B · Permisos (Z-2 de la adenda 2): vincular_propias y publicar_* ---
+  SELECT string_agg(p.oid::regprocedure::text || ' ' || x.problema, ', ') INTO v_txt
+    FROM pg_proc p
+    CROSS JOIN LATERAL (SELECT concat_ws(' ',
+        CASE WHEN p.oid = 'privado.vincular_propias(bigint)'::regprocedure THEN
+          concat_ws(' ', CASE WHEN NOT p.prosecdef THEN 'no es DEFINER' END,
+                         CASE WHEN NOT coalesce(p.proconfig @> ARRAY['search_path=""'], false) THEN 'sin search_path vacío' END)
+        ELSE
+          concat_ws(' ', CASE WHEN p.prosecdef THEN 'DEFINER' END,
+                         CASE WHEN NOT coalesce(p.proconfig @> ARRAY['search_path=public'], false) THEN 'sin search_path=public' END)
+        END,
+        CASE WHEN p.pronargdefaults > 0 THEN 'con DEFAULT' END,
+        CASE WHEN has_function_privilege('anon', p.oid, 'EXECUTE') THEN 'anon EXECUTE' END,
+        CASE WHEN NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') THEN 'authenticated sin EXECUTE' END,
+        CASE WHEN EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)
+             THEN 'PUBLIC EXECUTE' END) AS problema) x
+   WHERE p.oid IN ('privado.vincular_propias(bigint)'::regprocedure,
+                   'privado.preparar_calificacion(jsonb,boolean,boolean)'::regprocedure,
+                   'privado.preparar_calificacion(jsonb,boolean)'::regprocedure,
+                   'public.publicar_por_montos(jsonb,jsonb)'::regprocedure,
+                   'public.publicar_por_factores(jsonb,jsonb)'::regprocedure)
+     AND x.problema <> '';
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_txt2
+    FROM pg_proc p WHERE p.pronamespace = 'privado'::regnamespace AND p.prosecdef;
+  r := r || CASE WHEN v_txt IS NULL AND v_txt2 = 'privado.vincular_propias(bigint)'
+                 THEN 'OK    HU14-B permisos: vincular_propias es DEFINER con search_path vacío y la única DEFINER de privado; publicar_* y preparar_calificacion (2 y 3 parámetros, sin DEFAULT) son INVOKER con search_path=public; ninguna tiene EXECUTE para anon ni PUBLIC y todas lo tienen para authenticated'
+                 ELSE format('FALLA HU14-B permisos %s · DEFINER en privado: %s', v_txt, v_txt2) END;
 
   -- =================================================================
   -- HU-09 · Ver el origen (D26) · HU09-N1

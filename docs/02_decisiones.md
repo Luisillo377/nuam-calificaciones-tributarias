@@ -947,6 +947,20 @@ El guion de M2 cambia igual que C2 (a): María escribe F8 = 1,00000000 y la secu
 |---|---|---|
 | Z-6 | El guion de M2 pedía ver el mensaje de C-6 antes de escribir F8. Pero con los factores en cero, Grabar está deshabilitado (HU-07), así que el mensaje no puede aparecer en la pantalla. | **Se acepta la propuesta del programador.** El error fue del orden que fijé en la adenda 3. El guion queda así: <br>1. María copia AIG y comprueba que el formulario abre en Factores con los factores de la oficial; <br>2. escribe F8 = 1,00000000 y la secuencia 134636, presiona Grabar y ve el mensaje de C-6, sin que se grabe nada; <br>3. cambia la secuencia a 900010 y graba. <br>Lo que se prueba no cambia: el mensaje de C-6 se ve en la pantalla, y C2 (c) ya lo prueba por la API. |
 
+**Cierre (3-dic): la HU-10 queda cerrada técnicamente.** Commits revisados: `f1258d9` (10 capturas) y `c7c3571` (auditoría).
+- **M1 a M3 en verde**, con el guion de la adenda 4.
+  - El usuario solo inició sesión: dos veces como María y una como Jorge. El programador no leyó credenciales ni usó tokens.
+  - El Tech Lead revisó las capturas de M2.2 (el mensaje de C-6) y de M3.2 (el auditor no tiene botón Copiar), y no muestran contraseñas ni códigos.
+- **Resultados:**
+  - `npm test`: 303/303, repetido por el Tech Lead;
+  - `test:api`: 52 en verde y 2 omitidas;
+  - `db:test`: 173/173;
+  - gitleaks: sin hallazgos.
+- **Nube** (SQL de solo lectura por el CLI, porque el MCP dio un 502 pasajero): 10 calificaciones, 0 restos de M1 y M2, 0 sesiones y 60.490 registros en la bitácora.
+- **Queda para el cliente:** el supuesto S-10, que es la regla de Copiar, y la propuesta C-8, que es guardar en la bitácora de qué fila se copió.
+- **Queda para la HU-14:** decidir qué pasa cuando la Bolsa publica una oficial sobre una fila propia que ya existe (Z-2).
+- NUAM-30 pasa a *En revisión* y NUAM-58 a *Hecho*. El `git push` necesita el OK del usuario.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

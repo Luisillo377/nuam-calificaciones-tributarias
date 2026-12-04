@@ -6,10 +6,10 @@
 | Jira | **NUAM-30** (subtareas **NUAM-68** T2, la base rechaza la llave de una oficial, y **NUAM-58** T1, botón Copiar con nueva secuencia) |
 | Épica / Sprint | E2 · Sprint 3 · 3 pts · Could |
 | Requisitos | Plan de pruebas §4, fila HU-10 («formulario con los datos copiados y secuencia nueva») · **RF-04** (secuencia) · **RF-06** (factores) · **RF-09** (lo local manda sobre la Bolsa) · **RF-10** (bitácora), según la numeración del informe U1 |
-| Encargo / decisiones | `docs/03_construccion/encargos/HU-10_copiar_calificacion.md` · **D28** (C-1 a C-9) y sus adendas 1, 2 y 3 · D23 M-4 y M-5 · D24 · D25 E-6 y E-7 · Z-13 de D27 |
+| Encargo / decisiones | `docs/03_construccion/encargos/HU-10_copiar_calificacion.md` · **D28** (C-1 a C-9) y sus adendas 1 a 4 · D23 M-4 y M-5 · D24 · D25 E-6 y E-7 · Z-13 de D27 |
 | Supuesto | **S-10 (para el cliente):** la regla de Copiar (D28 C-1 a C-9 y sus 4 escenarios) la propuso el equipo, porque el cliente no la ha definido (hallazgo 9 del informe EV2). Debe confirmarse en la próxima revisión. |
 | Fecha | 3-dic-2026 |
-| Estado | **T2 aplicada en Supabase el 3-dic** (migración `20261203120000`, aprobada en la adenda 1 de D28 y aplicada en la adenda 2, con el OK del usuario; `db:test` 173/173). **T1 construida** con break-ui. **C1, C2 y C3 en verde** (C2 con la decisión de Z-4 de la adenda 3: María escribe F8 = 1 antes de grabar la copia de AIG). Quedan **M1 a M3**, que hace el usuario (§3b), y la contradicción nueva **Z-6** sobre el orden de M2 (§5). |
+| Estado | **T2 aplicada en Supabase el 3-dic** (migración `20261203120000`, aprobada en la adenda 1 de D28 y aplicada en la adenda 2, con el OK del usuario; `db:test` 173/173). **T1 construida** con break-ui. **C1, C2 y C3 en verde** (C2 con la decisión de Z-4 de la adenda 3: María escribe F8 = 1 antes de grabar la copia de AIG). **M1 a M3 en verde** (3-dic, con el guion de la adenda 4; el usuario solo inició sesión y el programador hizo los clics y las capturas, §3b). Z-1 a Z-6 decididas. La nube quedó con 10 calificaciones y 0 sesiones. Queda la revisión de pares de la E2 y el `git push`. |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -32,10 +32,10 @@
 
 | Requisito / criterio | Implementación | Prueba | Resultado |
 |---|---|---|---|
-| **Escenario 1 (S-10)** Copiar abre el formulario con los datos copiados y la secuencia vacía, o «Se asigna al grabar» si no está inscrito | `valoresParaCopia` + modo `copia` | **C3** · break-ui (Montos y Factores) · **M1** · **M2** | ✅ C3 y break-ui · ⏳ M1 y M2 |
-| **Escenario 2 (S-10)** Con una secuencia nueva se crea una calificación Manual de la corredora y la original no cambia | Ingreso normal (`ingresar_por_*`) | **HU10-C1e** · **C2 (a)** · **M1** · **M2** | ✅ C1e y C2 (a) · ⏳ M1 y M2 |
-| **Escenario 3 (S-10)** Con la llave de una propia o de una oficial no se graba y se explica por qué | C-6 en `preparar_calificacion` + `traducirError` | **HU10-C1a–c** · **C2 (c)** · **C3** · **M2** | ✅ C1, C2 (c) y C3 · ⏳ M2 (ver Z-6) |
-| **Escenario 4 (S-10)** Sin selección, Copiar deshabilitado; auditor y administrador no ven el botón | `estadoAcciones` + `esAnalista` + `SoloRoles` | **C3** · break-ui (auditor) · **M3** | ✅ C3 y break-ui · ⏳ M3 |
+| **Escenario 1 (S-10)** Copiar abre el formulario con los datos copiados y la secuencia vacía, o «Se asigna al grabar» si no está inscrito | `valoresParaCopia` + modo `copia` | **C3** · break-ui (Montos y Factores) · **M1** · **M2** | ✅ C3, break-ui, M1.2 y M2.1 |
+| **Escenario 2 (S-10)** Con una secuencia nueva se crea una calificación Manual de la corredora y la original no cambia | Ingreso normal (`ingresar_por_*`) | **HU10-C1e** · **C2 (a)** · **M1** · **M2** | ✅ C1e, C2 (a), M1.3 y M2.3 |
+| **Escenario 3 (S-10)** Con la llave de una propia o de una oficial no se graba y se explica por qué | C-6 en `preparar_calificacion` + `traducirError` | **HU10-C1a–c** · **C2 (c)** · **C3** · **M2** | ✅ C1, C2 (c), C3 y M2.2 |
+| **Escenario 4 (S-10)** Sin selección, Copiar deshabilitado; auditor y administrador no ven el botón | `estadoAcciones` + `esAnalista` + `SoloRoles` | **C3** · break-ui (auditor) · **M3** | ✅ C3, break-ui, M3.1 y M3.2 |
 | C-3 La copia nunca es un ajuste ni cambia la fila copiada | Ingreso normal, sin `calificacion_oficial_id` | **HU10-C1e** (30 factores de la oficial iguales) · **C2 (a)** (la copia sin vínculo, la oficial con sus 30 factores y su versión iguales) | ✅ |
 | C-5 Instrumento no inscrito → secuencia nueva, nunca choca | `seq_evento_no_inscrito` (D23 M-4) | **HU10-C1d** · break-ui | ✅ |
 | C-6 El ingreso manual (HU-06, HU-07 y HU-10) no graba la llave de una oficial | Migración `20261203120000` | **HU10-C1a/b** (también en minúsculas y con espacios) · **C2 (c)** | ✅ |
@@ -62,25 +62,26 @@
 ### 3a. Lo que queda en la nube
 
 - Estado al 3-dic, después del `test:api` de la adenda 3 (SQL de solo lectura): **10 calificaciones**, `auth.sessions` = **0**, `sesiones_actividad` = **0**, ninguna fila con la secuencia 900010 y bitácora en **60.484** (+53 desde 60.431: 51 de las pruebas previas y 2 de C2).
+- Estado al 3-dic, después de M1 a M3 (SQL de solo lectura): **10 calificaciones**, ninguna fila de M1 o M2 (ids 133073, 133074 y 133075; secuencias 100001465, 100001466 y 900010), `auth.sessions` = **0**, `sesiones_actividad` = **0**, la oficial 44 sin modificar y bitácora en **60.490** (+6: los 3 INSERT y los 3 DELETE de María).
 - Cada ejecución de C2 deja **1 INSERT y 1 DELETE** de María en la bitácora (la copia se crea y se borra) y la oficial AIG (44) sin cambios.
 - HU10-C1 corre dentro de la transacción revertida de `db:test` y no deja nada.
 
 ## 3b. Pruebas manuales M1 a M3 (las hace el usuario)
 
-El usuario inicia y cierra las sesiones de María, Andrés y Jorge; el programador solo navega y captura, sin escribir credenciales. Navegador integrado, `http://localhost:5173` contra la nube. Antes de empezar: 10 calificaciones y 0 sesiones.
+Hechas el 3-dic con el guion de la adenda 4 de D28. El usuario solo inició las sesiones de María y Jorge en la pantalla de inicio; el programador hizo los clics, los cierres de sesión y las capturas, sin leer `.env.test.local`, sin escribir contraseñas y sin tokens. Navegador integrado, `http://localhost:5173` contra la nube. Antes de empezar: 10 calificaciones, 0 sesiones y ninguna fila con la secuencia 900010 (C2 ya había borrado su copia). Las capturas están en `evidencias/` y ninguna muestra una contraseña ni un código.
 
-| Paso | Qué hacer | Qué se espera | Evidencia |
+| Paso | Qué se hizo | Resultado | Evidencia |
 |---|---|---|---|
-| **M1.1** | María (Corredora X) pulsa «Ingresar calificación», pestaña Montos: PRUEBAHU06, fecha **02-02-2025**, descripción «PRUEBA HU10 M1», montos ficticios (por ejemplo 8 = 1.000.000 y 11 = 500.000). Calcular y Grabar | «Calificación grabada · secuencia N» (la asigna la base: PRUEBAHU06 no está inscrito) | `HU-10_M1_1_maria_ingreso_montos.jpg` |
-| **M1.2** | La selecciona en la grilla y pulsa **Copiar** | «Copiar calificación», «Copia de PRUEBAHU06 · 02-02-2025 · N…», pestaña **Montos** con los montos copiados y la secuencia en «Se asigna al grabar» | `HU-10_M1_2_maria_copia_montos.jpg` |
-| **M1.3** | Calcular y Grabar | La copia aparece en la grilla como «Manual», con otra secuencia | `HU-10_M1_3_maria_grilla_copia.jpg` |
-| **M2.1** | **Después de que C2 haya borrado su copia** (usan la misma secuencia 900010; hoy no hay ninguna fila con ella). María selecciona la oficial AIG (31-03-2025, 134636) y pulsa **Copiar** | «Copiar calificación», «Copia de AIG · 31-03-2025 · 134636…», pestaña **Factores** con los 30 factores de la oficial (hoy, ceros) y la secuencia vacía | `HU-10_M2_1_maria_copia_aig.jpg` |
-| **M2.2** | Escribe la secuencia **134636** e intenta grabar | El mensaje de C-6: «Ya existe una calificación oficial de la Bolsa con ese ejercicio, instrumento, fecha de pago y secuencia. Para ajustarla, selecciónala en la grilla y usa Modificar.» **Ver Z-6:** con los 30 factores en cero Grabar está deshabilitado, así que este paso solo se puede hacer después de escribir F8 | `HU-10_M2_2_maria_mensaje_c6.jpg` |
-| **M2.3** | Escribe **F8 = 1,00000000** y la secuencia **900010**, y graba | «Calificación grabada · secuencia 900010»; en la grilla, la copia de AIG «Manual» de Corredora X, y la oficial AIG igual | `HU-10_M2_3_maria_graba_copia.jpg` |
-| **M3.1** | Sin selección | Copiar deshabilitado | `HU-10_M3_1_sin_seleccion.jpg` |
-| **M3.2** | María sale; entra **Jorge** (auditor) | No ve el botón Copiar | `HU-10_M3_2_jorge_sin_copiar.jpg` |
-| **M3.3** | Vuelve **María** y **elimina con Eliminar** las filas que dejaron M1 y M2: la PRUEBAHU06 nueva, su copia y la copia de AIG | La nube vuelve a **10 calificaciones**; se capturan las eliminaciones | `HU-10_M3_3_maria_elimina.jpg` |
-| Cierre | María sale | `auth.sessions` = 0 y `sesiones_actividad` = 0 (SQL de solo lectura) | — |
+| **M1.1** ✅ | María (Corredora X) pulsó «Ingresar calificación», pestaña Montos: PRUEBAHU06, fecha 02-02-2025, descripción «PRUEBA HU10 M1», montos 8 = 1.000.000 y 11 = 500.000. Calcular (F8 0,66666667 y F11 0,33333333) y Grabar | «Calificación grabada · secuencia 100001465» (id 133073; la asignó la base porque PRUEBAHU06 no está inscrito) | `HU-10_M1_1_maria_ingreso_montos.jpg` |
+| **M1.2** ✅ | La seleccionó en la grilla y pulsó **Copiar** | «Copiar calificación», «Copia de PRUEBAHU06 · 02-02-2025 · 100001465. Se grabará como una calificación nueva de tu corredora.», pestaña **Montos** con 1.000.000 y 500.000 copiados y la secuencia en «Se asigna al grabar» | `HU-10_M1_2_maria_copia_montos.jpg` |
+| **M1.3** ✅ | Calcular y Grabar | «Calificación grabada · secuencia 100001466» (id 133074); en la grilla, las dos PRUEBAHU06 como «Manual» con secuencias distintas | `HU-10_M1_3_maria_grilla_copia.jpg` |
+| **M2.1** ✅ | María seleccionó la oficial AIG (31-03-2025, 134636) y pulsó **Copiar** | «Copia de AIG · 31-03-2025 · 134636…», pestaña **Factores** con los 30 factores de la oficial (en cero, Z-4b), «Instrumento inscrito.» y la secuencia vacía | `HU-10_M2_1_maria_copia_aig.jpg` |
+| **M2.2** ✅ | Escribió **F8 = 1,00000000** y la secuencia **134636**, y pulsó Grabar | El mensaje de C-6 bajo el formulario: «Ya existe una calificación oficial de la Bolsa con ese ejercicio, instrumento, fecha de pago y secuencia. Para ajustarla, selecciónala en la grilla y usa Modificar.» No se grabó nada (SQL: 12 calificaciones, las 10 más las 2 de M1, y una sola AIG del 31-03-2025) | `HU-10_M2_2_maria_mensaje_c6.jpg` |
+| **M2.3** ✅ | Cambió la secuencia a **900010** y grabó | «Calificación grabada · secuencia 900010»; en la grilla, la copia de AIG como «Manual» y la oficial 134636 como «Sistema». SQL: la copia (id 133075) es MANUAL, de Corredora X, sin `calificacion_oficial_id` y con F8 = 1.00000000; la oficial 44 sigue con sus 30 factores en cero y `modificado_en` nulo | `HU-10_M2_3_maria_graba_copia.jpg` |
+| **M3.1** ✅ | Sin selección | Modificar, Copiar y Eliminar deshabilitados; «Selecciona una calificación de la grilla.» | `HU-10_M3_1_sin_seleccion.jpg` |
+| **M3.2** ✅ | María salió; entró **Jorge** (auditor) | Vista de solo lectura, sin Copiar ni ningún otro botón de acción | `HU-10_M3_2_jorge_sin_copiar.jpg` |
+| **M3.3** ✅ | Jorge salió; volvió **María** y **eliminó con Eliminar** las 3 filas: 100001466, 100001465 y 900010 | El diálogo pide confirmar y dice que no se puede deshacer; «Calificación eliminada · secuencia …» en cada una; la grilla AC 2025 de María vuelve a 7 filas | `HU-10_M3_3_maria_elimina.jpg` · `HU-10_M3_3_maria_grilla_final.jpg` |
+| Cierre ✅ | María salió | SQL de solo lectura: 10 calificaciones, ninguna fila de M1 o M2, `auth.sessions` = 0 y `sesiones_actividad` = 0 (§3a) | — |
 
 ## 4. Hallazgos
 
@@ -100,7 +101,7 @@ Sin hallazgos que corregir en break-ui. Lo que se probó y resistió:
 | **Z-4** | **C2 (a) y M2 piden grabar la copia de la oficial AIG, pero AIG (y las otras 3 oficiales de la nube: ADP, ADPCL y AGG) tiene sus 30 factores en 0** (SQL de solo lectura del 3-dic). Copiarla tal cual no se puede grabar: la base responde `FACTORES_EN_CERO` (regla de la HU-07, D24) y la pantalla deja Grabar deshabilitado con «Ingresa al menos un factor para grabar.». Por eso fallan C2 (a), y en cascada (b) y (d), y M2 no se puede seguir como está escrito. C2 (c) sí pasa: C-6 se revisa antes que los factores. HU10-C1e pasó porque la prueba escribe sus propios factores (0,6 y 0,4). | Nada: lo reporto. C2 quedó escrito tal como lo pide el encargo, y no cambié datos de la nube ni la prueba. | Decidir: **(a)** en C2 (a) y en M2, María escribe un factor antes de grabar (por ejemplo F8 = 1,00000000), como haría un analista; se sigue copiando una oficial, y la copia sin vínculo y la oficial igual se comprueban igual; **(b)** C2 (a) y M2 copian una fila con factores, como el ajuste ADP 170 (F8 0,6 y F11 0,4), y la oficial AIG se usa solo para el mensaje de C-6; o **(c)** otra regla. Recomiendo **(a)**: mantiene el caso «copiar una oficial» que pide C-2 y no depende de los datos de demostración. | ✅ **Decidida en la adenda 3 de D28: (a).** C2 (a) compara los factores del formulario con los de la base, escribe F8 = 1 y graba con 900010; M2 se reescribió (§3b). C2 en verde. |
 | Z-4b | Que las 4 oficiales de demostración tengan los 30 factores en cero. | — | Informativa (adenda 3): son datos de demostración y su corrección es de la HU-14. |
 | Z-5 | K8 (`seleccion.test.ts`, HU-08) pasó de `toEqual` a `toMatchObject` al agregar `copiar` (§5.1). | — | ✅ **Aceptada en la adenda 3 de D28.** |
-| **Z-6** | **Nueva (adenda 3).** El guion de M2 pide que María intente grabar con la secuencia 134636 y vea el mensaje de C-6 **antes** de escribir F8 = 1. En la pantalla no se puede: con los 30 factores en cero Grabar queda deshabilitado con «Ingresa al menos un factor para grabar.» (HU-07), y el mensaje de C-6 solo llega al grabar. C2 (c) sí lo comprueba sin factores, porque llama a la API directo y la base revisa C-6 antes que los factores. | Nada: escribí M2 en el orden pedido y lo marqué en M2.2. | Decidir el orden de M2: **(a)** María escribe F8 = 1,00000000 primero, intenta con 134636 (ve C-6) y después cambia a 900010 y graba; o **(b)** otro. Recomiendo **(a)**: es el mismo recorrido con un paso antes y muestra los dos resultados en pantalla. |
+| **Z-6** | **Nueva (adenda 3).** El guion de M2 pide que María intente grabar con la secuencia 134636 y vea el mensaje de C-6 **antes** de escribir F8 = 1. En la pantalla no se puede: con los 30 factores en cero Grabar queda deshabilitado con «Ingresa al menos un factor para grabar.» (HU-07), y el mensaje de C-6 solo llega al grabar. C2 (c) sí lo comprueba sin factores, porque llama a la API directo y la base revisa C-6 antes que los factores. | Nada: escribí M2 en el orden pedido y lo marqué en M2.2. | Decidir el orden de M2: **(a)** María escribe F8 = 1,00000000 primero, intenta con 134636 (ve C-6) y después cambia a 900010 y graba; o **(b)** otro. Recomiendo **(a)**: es el mismo recorrido con un paso antes y muestra los dos resultados en pantalla. | ✅ **Decidida en la adenda 4 de D28: (a).** M2 se hizo en ese orden (§3b). |
 
 ### 5.1 Notas y desviaciones
 
@@ -117,8 +118,8 @@ Sin hallazgos que corregir en break-ui. Lo que se probó y resistió:
 
 | ID | Pendiente | Responsable | Bloquea DoD |
 |---|---|---|---|
-| P-1 | Decidir el orden de M2 (Z-6). | Tech Lead | Sí (M2) |
-| P-2 | M1 a M3 con el inicio de sesión del usuario (§3b); al final María elimina las 3 filas creadas y la nube queda con 10 calificaciones y 0 sesiones. | Usuario + programador | Sí |
+| P-1 | ~~Decidir el orden de M2 (Z-6).~~ Decidido en la adenda 4. | Tech Lead | ✅ |
+| P-2 | ~~M1 a M3 (§3b) y limpieza de la nube.~~ Hechos el 3-dic: 10 calificaciones y 0 sesiones. | Usuario + programador | ✅ |
 | P-3 | Revisión de pares de la E2 (D15). | Equipo | Al cierre de E2 |
 | P-4 | `git push`, al cerrar la HU. | Tech Lead, con el OK del usuario | — |
 
@@ -126,9 +127,9 @@ Sin hallazgos que corregir en break-ui. Lo que se probó y resistió:
 
 | Criterio | Estado |
 |---|---|
-| Los 4 escenarios de D28 demostrados en la base, la API y la pantalla | ✅ base (C1) · ✅ API (C2) · ⏳ pantalla (M1 a M3) |
+| Los 4 escenarios de D28 demostrados en la base, la API y la pantalla | ✅ base (C1) · ✅ API (C2) · ✅ pantalla (M1 a M3) |
 | El ingreso manual (HU-06, HU-07 y HU-10) ya no graba la llave de una oficial, y las pruebas previas siguen en verde | ✅ db:test 173/173 · test 303/303 · test:api 52 + 2 omitidas |
-| La copia nunca es un ajuste y nunca cambia la fila copiada | ✅ C1e y C2 (a) |
-| La nube queda sin restos: 10 calificaciones y 0 sesiones | ✅ al 3-dic · ⏳ después de M1 a M3 |
+| La copia nunca es un ajuste y nunca cambia la fila copiada | ✅ C1e, C2 (a) y M2.3 |
+| La nube queda sin restos: 10 calificaciones y 0 sesiones | ✅ al 3-dic, después de M1 a M3 |
 | Documentación: esta auditoría, con S-10 anotado | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 |

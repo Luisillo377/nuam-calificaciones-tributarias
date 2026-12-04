@@ -1019,6 +1019,17 @@ La revisión de pares de la E2 sigue pendiente y no bloquea, porque las HU queda
 - (i) un error de FK distinto del de ajustes no se convierte en `OFICIAL_CON_AJUSTES`; si no se puede provocar, se deja razonado en la auditoría;
 - (j) el analista que modifica una oficial sigue creando su ajuste: lo cubren las pruebas que ya existen y deben seguir en verde.
 
+**Adenda 2 (3-dic): Z-1 a Z-3, tres pruebas previas que chocan con la condición 2.** El Tech Lead revisó las líneas de HU08-K4 y HU07-J5 en `pruebas_nube.sql`. **La condición 2 de la adenda 1 era demasiado estricta**, y se precisa así: una prueba previa solo puede cambiar si el cambio **lo exige el diseño aprobado**, se aplica en el mismo commit que la migración, y la auditoría la muestra con su antes y después y explica por qué no se debilita. Todas las demás siguen sin tocarse.
+
+| # | Choque | Decisión del Tech Lead |
+|---|---|---|
+| Z-1 | K4 espera que Paula (`aal2`) reciba `42501\|SOLO_ANALISTA` al modificar o eliminar la fila de María. Con Q-1, Paula pasa la comprobación de rol, pero la RLS le esconde la fila, así que recibe `P0002\|CALIFICACION_NO_ENCONTRADA`. | **(a) Se cambia solo el valor esperado para Paula.** <br>• K4 sigue probando lo mismo: el administrador no puede tocar filas de corredoras, y la fila de María no cambia (K4 ya comprueba su descripción). <br>• Es la misma regla que pide la prueba nueva (h). <br>• Andrés ya recibe ese código por la misma razón. <br>Se rechaza (b), porque agregaría un caso especial solo para mantener un código. |
+| Z-2 | El barrido de permisos de K4 exige que toda función de `privado` sea INVOKER con `search_path=public`. `vincular_propias` es DEFINER con `search_path=''`. | **(a) Se excluye solo esa función, por su firma exacta** (`'privado.vincular_propias(bigint)'::regprocedure`), nunca con un patrón de nombre. <br>P14-B le aplica su propia regla: <br>• `prosecdef`; <br>• `search_path=''`; <br>• sin EXECUTE para `anon` ni `PUBLIC`; <br>• con EXECUTE para `authenticated`; <br>• y además, que sea la **única** función DEFINER de `privado`. <br>Así, si mañana aparece otra DEFINER, el barrido de K4 la detecta. |
+| Z-3 | J5 usa `'privado.preparar_calificacion(jsonb,boolean)'::regprocedure`, y con el `DROP` de Q-4 todo `db:test` se cae. | **(b) Se aprueba la envoltura.** Esto **reemplaza el DROP y el DEFAULT de Q-4**: <br>• `preparar_calificacion(jsonb, boolean, boolean)` **sin valor por defecto** tiene toda la validación; <br>• la versión de 2 parámetros queda como una envoltura de una línea que la llama con `false`, INVOKER y con `search_path=public`. <br>No hay firmas ambiguas, J5 y `ingresar_por_*` no se tocan, y el barrido de K4 revisa sola la versión de 3 parámetros. |
+| (i) | Las únicas FK que apuntan a `calificaciones` son la de los ajustes (RESTRICT) y la de `factores` (CASCADE). Un DELETE de una oficial no puede provocar otra falla de FK. | **Se acepta dejarla razonada en la auditoría.** La comparación por `CONSTRAINT_NAME` se mantiene como resguardo. |
+
+Con esto, **solo cambian dos valores de HU08-K4** (Z-1 y Z-2). Las demás pruebas previas no se tocan.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

@@ -961,6 +961,47 @@ El guion de M2 cambia igual que C2 (a): María escribe F8 = 1,00000000 y la secu
 - **Queda para la HU-14:** decidir qué pasa cuando la Bolsa publica una oficial sobre una fila propia que ya existe (Z-2).
 - NUAM-30 pasa a *En revisión* y NUAM-58 a *Hecho*. El `git push` necesita el OK del usuario.
 
+### D29: siguiente HU y diseño de publicar las calificaciones oficiales · Decidida por el Tech Lead (3-dic-2026; HU-14, RF-08, RF-09, RNF-01, D25 Z-2 de D28)
+
+**Orden.** El usuario no puede hacer ahora la revisión de pares de la E2 (D15) y pidió seguir programando. Las Must están todas cerradas. Quedan:
+- HU-12 (Should, 2 puntos), HU-13 (Should, 8), **HU-14 (Should, 5)** y HU-15 (Could, 3).
+
+**Se elige la HU-14**, por tres razones:
+- el plan la pone primero (7–8 dic, antes que HU-12 y HU-13);
+- tiene entradas abiertas que la necesitan: Z-2 de D28 y las oficiales con los factores en cero (Z-4b);
+- sin ella, el administrador no tiene cómo mantener la versión común de la que parten todas las corredoras.
+
+La revisión de pares de la E2 sigue pendiente y no bloquea, porque las HU quedan en *En revisión* hasta que se haga.
+
+**La historia:** *«Como administrador de la Bolsa, quiero publicar las calificaciones oficiales de cada evento de capital, para que todas las corredoras partan de la misma información.»* Subtareas: T1 (opción de publicación) y T2 (prueba de que se conservan los ajustes locales).
+
+**Lo que ya existe (verificado el 3-dic con SQL de solo lectura):**
+- La RLS de `calificaciones` y `factores` ya deja al administrador insertar, modificar y eliminar **solo** filas oficiales (`corredor_id IS NULL`).
+- `es_admin()` exige segundo factor (`aal2`).
+- La FK `calificacion_oficial_id` es `ON DELETE RESTRICT`: no se puede borrar una oficial que alguna corredora ajustó.
+- Los avisos de Realtime por sentencia (D27 Z-2) ya publican en `calificaciones:oficial`.
+- Las funciones de ingreso, modificar y eliminar están pensadas para el analista (`es_analista()`).
+
+| # | Tema | Decisión |
+|---|---|---|
+| P-1 | Quién | **Solo el administrador**, con segundo factor. La base lo exige con `es_admin()`. En la grilla, el administrador ve solo las oficiales (eso no cambia) y tres botones nuevos: **Publicar calificación**, **Corregir** y **Retirar**. El analista y el auditor no ven ninguno. |
+| P-2 | Publicar | Usa el **mismo formulario de ingreso** (pestañas Montos y Factores, D23 y D24) en un modo `oficial`, sin duplicar la página. <br>Hay dos RPC nuevas, `publicar_por_montos(p_cabecera, p_montos)` y `publicar_por_factores(p_cabecera, p_factores)`, ambas `SECURITY INVOKER` y con la misma validación que el ingreso. <br>La cabecera se valida en **un solo lugar**: `privado.preparar_calificacion` se generaliza, por ejemplo con un parámetro `p_oficial boolean` que tiene un valor por defecto para no romper a los dos que la llaman hoy. No se copia en otra función (D24 F-2). <br>La fila queda con `corredor_id` nulo, origen **SISTEMA** y `creado_por` igual al administrador. |
+| P-3 | Instrumento y secuencia | El administrador publica **solo instrumentos inscritos**, con la secuencia que escribe. <br>• Si el instrumento no existe o no está inscrito, se rechaza con `INSTRUMENTO_NO_INSCRITO`. Inscribir instrumentos queda fuera de alcance (D23 M-7). <br>• Si la llave repite la de otra oficial, responde `CALIFICACION_DUPLICADA`. |
+| P-4 | Filas propias con la misma llave (resuelve Z-2 de D28) | Al publicar, cada fila de una corredora que tenga **la misma llave y ningún vínculo** **queda vinculada como ajuste** de la oficial nueva: se le pone `calificacion_oficial_id`. <br>• Así la grilla de esa corredora muestra una sola fila, la suya (RF-09), y sus datos y su origen no cambian. <br>• Como la RLS no deja al administrador modificar filas de corredoras, el vínculo lo hace `privado.vincular_propias(p_oficial bigint)`. Esa función es `SECURITY DEFINER` con `search_path = ''` y vuelve a comprobar `es_admin()`. Solo toca filas con la llave exacta, `corredor_id` no nulo y sin vínculo, y no cambia nada más. <br>• Se le revoca a `PUBLIC` y `anon`. Si la cadena INVOKER lo exige, se le da a `authenticated`. <br>• La bitácora registra el UPDATE de cada vínculo. <br>• La RPC devuelve `{id, vinculadas}`, y la pantalla dice «Publicada.» y, si `vinculadas > 0`, agrega «N corredoras ya la tenían y la conservan como su ajuste.». |
+| P-5 | Corregir una oficial (T2) | El administrador corrige **en el mismo registro** la descripción, ISFUT, el factor de actualización y los montos o factores. La llave no se edita (D25 E-2). <br>• **Los ajustes de las corredoras no cambian** (RF-08): esa es la prueba T2. <br>• Se reutiliza la pantalla de modificar (D25 E-7) en modo `oficial`. <br>• La base: el programador revisa si `modificar_por_*` sirve para el administrador sin romper la regla del analista (para el analista, modificar una oficial crea un ajuste). **Si no sirve, lo reporta antes de escribir la migración**, con la alternativa que propone. |
+| P-6 | Retirar una oficial | Solo si **ninguna corredora la ajustó**. Si hay ajustes, se rechaza con `OFICIAL_CON_AJUSTES` y el mensaje «No se puede retirar: hay corredoras que la ajustaron.». <br>Usa la confirmación de Eliminar (D25), con el texto «Retirar». La bitácora guarda el DELETE. <br>La regla del analista (`OFICIAL_NO_SE_ELIMINA`) no cambia. |
+| P-7 | Realtime | No cambia. Los avisos por sentencia ya notifican `calificaciones:oficial` y el tema de cada corredora cuando se vincula una fila (P-4). Se verifica en la prueba, no se reescribe. |
+| P-8 | Datos de las pruebas | Las pruebas manuales y de API usan un evento **ficticio**: AIG, ejercicio 2025, fecha 30-09-2025 y secuencia 900020. Todo se retira o elimina al final, y la nube vuelve a sus 10 calificaciones (lección de Z-13 de D27). <br>**Las 4 oficiales que ya existen no se tocan**, porque las pruebas de HU anteriores dependen de ellas. Corregir sus factores en cero (Z-4b) queda como tarea operativa del administrador cuando el cliente entregue los valores reales. |
+
+**Escenarios (de la historia y de T2):**
+1. **Publicar:** el administrador publica una calificación de un instrumento inscrito y todas las corredoras la ven como «Sistema», sin recargar.
+2. **Ajustes que se conservan (T2):** si el administrador corrige una oficial que una corredora ajustó, la corredora sigue viendo su ajuste sin cambios, y las demás ven la oficial corregida.
+3. **Fila propia previa (P-4):** si una corredora ya tenía una fila con esa llave, queda como su ajuste y la grilla no duplica la fila.
+4. **Retirar:** una oficial sin ajustes se retira; una con ajustes no.
+5. **Permisos:** el analista y el auditor no pueden publicar, corregir ni retirar, ni por la pantalla ni por la API.
+
+**Fuera de alcance (no es deuda; son otras HU o propuestas para el cliente):** la publicación de oficiales por CSV, inscribir instrumentos, avisar a una corredora cuando cambia una oficial que ajustó, y la carga de montos (HU-13).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

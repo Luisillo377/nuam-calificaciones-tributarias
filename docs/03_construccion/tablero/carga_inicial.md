@@ -59,7 +59,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-11 Carga masiva de factores por CSV | E2 | Must | 8 | T16 | S3 | Matías Cerda | 7–10 dic (inicio el 30-nov, D27) | En revisión (cerrada técnicamente 3-dic) | encargo `HU-11_carga_factores_csv.md` |
 | HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
 | HU-13 Carga masiva de montos (DJ 1948) | E2 | Should | 8 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
-| HU-14 Publicar las calificaciones oficiales de la Bolsa | E2 | Should | 5 | T18 | S3 | Matías Soto | 7–8 dic | Por hacer | — |
+| HU-14 Publicar las calificaciones oficiales de la Bolsa | E2 | Should | 5 | T18 | S3 | Matías Soto | 7–8 dic (inicio el 3-dic, D29) | En progreso | encargo `HU-14_publicar_oficiales.md` |
 | HU-15 Consultar y exportar como auditor | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
 | HU-16 Enviar la declaración al SII | — | Won't | — | — | Backlog | — | — | Resuelta «Won't do» | Tabla 12 |
 
@@ -101,7 +101,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-29 | HU-09 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtarea NUAM-57 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-30 | HU-10 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-58 y NUAM-68 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-31 | HU-11 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-59, 60, 61 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67) |
+| NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67), salvo NUAM-34 (HU-14), en progreso desde el 3-dic (D29; NUAM-65 y 66) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
 `NUAM-4` es una subtarea de ejemplo de la plantilla: la borra el dueño del sitio.
@@ -174,3 +174,9 @@ La HU-10 parte solo cuando el Tech Lead emita su encargo.
 - M1 a M3 están en verde, con 10 capturas. Las 3 filas de prueba se eliminaron, y la nube quedó con 10 calificaciones y 0 sesiones.
 - NUAM-58 y NUAM-68 pasan a *Hecho*.
 - Siguen pendientes: el supuesto S-10 para el cliente y la revisión de pares de la E2 (D15).
+
+**Actualización (3-dic, noche):** el push de la HU-10 quedó hecho (`4f14ad8..1f8ec68`). El usuario no puede hacer todavía la revisión de pares de la E2 y pidió seguir programando, así que el Tech Lead elige la **HU-14** (D29):
+- es la primera del plan entre las que quedan;
+- resuelve Z-2 de D28.
+
+NUAM-34 pasa a *En progreso*. Encargo: `HU-14_publicar_oficiales.md`. El programador debe reportar primero la revisión del §2, antes de escribir la migración.

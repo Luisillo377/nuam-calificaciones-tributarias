@@ -2,9 +2,11 @@
  * SOLO DESARROLLO (break-ui de HU-08): fuente falsa de modificar y eliminar
  * para /_dev/peores-casos?pantalla=modificar. NO calcula nada: devuelve filas
  * con la forma exacta de cargarCalificacion() (texto ::text y la versión tal cual).
+ * HU-14: con `soloOficiales` (pantalla=oficial) toda fila es una oficial de la Bolsa,
+ * como la ve el administrador, y en el peor caso retirar responde OFICIAL_CON_AJUSTES.
  */
 import type { FuenteMantencion } from '../calificaciones/fuenteMantencion'
-import { MENSAJE_DESACTUALIZADA, type CalificacionCargada } from '../calificaciones/mantencion'
+import { MENSAJE_DESACTUALIZADA, MENSAJE_OFICIAL_CON_AJUSTES, type CalificacionCargada } from '../calificaciones/mantencion'
 import { COLUMNAS_FACTOR } from '../calificaciones/consulta'
 
 type Caso = 'demo' | 'worst' | 'one' | 'admin' | 'empty' | 'error'
@@ -65,13 +67,16 @@ const espera = () => new Promise((r) => setTimeout(r, 250))
 const red = { codigo: '', destino: { tipo: 'general' as const }, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' }
 const desactualizada = { codigo: 'CALIFICACION_DESACTUALIZADA', destino: { tipo: 'general' as const }, mensaje: MENSAJE_DESACTUALIZADA }
 
-export function fuenteMantencionDePrueba(caso: Caso): FuenteMantencion {
+const conAjustes = { codigo: 'OFICIAL_CON_AJUSTES', destino: { tipo: 'general' as const }, mensaje: MENSAJE_OFICIAL_CON_AJUSTES }
+
+export function fuenteMantencionDePrueba(caso: Caso, soloOficiales = false): FuenteMantencion {
   return {
     cargar: async (id) => {
       await espera()
       if (caso === 'error') return { ok: false, motivo: 'red', mensaje: red.mensaje }
       if (caso === 'empty') return { ok: false, motivo: 'no_encontrada', mensaje: 'La calificación ya no existe o no la puedes ver.' }
-      return { ok: true, calificacion: fila(caso, id) }
+      const f = fila(caso, id)
+      return { ok: true, calificacion: soloOficiales ? { ...f, esOficial: true, esAjuste: false } : f }
     },
     // En el peor caso otra persona la cambió entre medio: la pantalla ofrece recargar.
     modificarPorMontos: async (id) => {
@@ -85,7 +90,8 @@ export function fuenteMantencionDePrueba(caso: Caso): FuenteMantencion {
     eliminar: async () => {
       await espera()
       if (caso === 'error') return { ok: false, error: red }
-      return caso === 'worst' ? { ok: false, error: desactualizada } : { ok: true }
+      if (caso === 'worst') return { ok: false, error: soloOficiales ? conAjustes : desactualizada }
+      return { ok: true }
     },
   }
 }

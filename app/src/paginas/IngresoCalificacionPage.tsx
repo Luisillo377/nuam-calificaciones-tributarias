@@ -38,6 +38,7 @@ import {
   type CalificacionCargada,
 } from '../calificaciones/mantencion'
 import { textoCopiaDe, valoresParaCopia } from '../calificaciones/copia'
+import { ayudaInstrumentoOficial, textoPublicada, tituloFormulario } from '../calificaciones/publicacion'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { CampoFactor, CampoMonto } from '../calificaciones/CampoMonto'
@@ -61,6 +62,10 @@ import { celdaFactor, formatearFactor, formatearMonto } from '../lib/formato'
  * que parte con los datos de otra fila (valoresParaCopia): la llave se puede
  * editar, la secuencia llega vacía y Grabar crea una calificación nueva.
  * La ruta /calificaciones/:id/copiar (CopiarCalificacionPage) carga la fila y usa esta.
+ * HU-14 · D29 P-2 y P-5: en modo `oficial` lo usa el administrador. Sin `edicion`
+ * publica una oficial nueva (/calificaciones/oficial/nueva): solo instrumentos
+ * inscritos y la secuencia siempre se escribe. Con `edicion` corrige la oficial
+ * en el mismo registro (/calificaciones/:id/corregir): los ajustes no cambian.
  */
 
 /** Grupos de columnas de la DJ 1949 (prototipo, Figura 11). */
@@ -104,11 +109,14 @@ export default function IngresoCalificacionPage({
   fuente = FUENTE_INGRESO,
   edicion,
   copia,
+  oficial = false,
 }: {
   fuente?: FuenteIngreso
   edicion?: Edicion
   /** HU-10: fila que se copia como base (nunca junto con `edicion`). */
   copia?: CalificacionCargada
+  /** HU-14: el administrador publica (sin `edicion`) o corrige (con `edicion`) una oficial. */
+  oficial?: boolean
 }) {
   const id = useId()
   const navegar = useNavigate()
@@ -186,7 +194,7 @@ export default function IngresoCalificacionPage({
     }
   }, [nemoActual, fuente, original])
 
-  const errores = useMemo(() => validarCabecera(cabecera, instrumento), [cabecera, instrumento])
+  const errores = useMemo(() => validarCabecera(cabecera, instrumento, undefined, oficial && !original), [cabecera, instrumento, oficial, original])
   const { montos: montosBase, errores: erroresMontos } = useMemo(() => construirMontos(montos), [montos])
   const estadoFactores = useMemo(() => construirFactores(factores), [factores])
   const firma = firmaFormulario(cabecera, montos)
@@ -201,7 +209,8 @@ export default function IngresoCalificacionPage({
   const grabableFactores = puedeGrabarFactores(cabeceraSinErrores, estadoFactores) && !sinCambioFactores
   const grabable = puedeGrabarEnPestana(pestana, grabableMontos, grabableFactores) && !grabando
   const calculoVigente = calculo.tipo === 'listo' && calculo.firma === firma
-  const autoSecuencia = secuenciaAutomatica(instrumento)
+  // HU-14 · P-2: una oficial nunca recibe la secuencia automática (solo instrumentos inscritos).
+  const autoSecuencia = !oficial && secuenciaAutomatica(instrumento)
   const mercadoElegido = catalogos?.mercados.find((m) => m.valor === cabecera.mercado)
   const sinCalculo = mercadoElegido !== undefined && !mercadoElegido.calculo
   const hayMontos = Object.values(montos).some((v) => v.trim() !== '')
@@ -284,7 +293,16 @@ export default function IngresoCalificacionPage({
           : await m.modificarPorFactores(original.id, cambios, factoresCompletos(estadoFactores.factores))
       setGrabando(false)
       if (!r.ok) return mostrarErrorGrabar(r.error)
-      return navegar('/calificaciones', { state: { aviso: `Calificación modificada · secuencia ${original.secuencia}` } })
+      const hecho = oficial ? 'Calificación oficial corregida' : 'Calificación modificada'
+      return navegar('/calificaciones', { state: { aviso: `${hecho} · secuencia ${original.secuencia}` } })
+    }
+    if (oficial) {
+      // HU-14 · P-2 y P-4: publicar devuelve cuántas filas propias quedaron como ajuste.
+      const cab = cabeceraParaBase(cabecera, instrumento, true)
+      const r = pestana === 'montos' ? await fuente.publicar(cab, montosBase) : await fuente.publicarPorFactores(cab, estadoFactores.factores)
+      setGrabando(false)
+      if (!r.ok) return mostrarErrorGrabar(r.error)
+      return navegar('/calificaciones', { state: { aviso: textoPublicada(r.vinculadas) } })
     }
     const cab = cabeceraParaBase(cabecera, instrumento)
     const r = pestana === 'montos' ? await fuente.grabar(cab, montosBase) : await fuente.grabarPorFactores(cab, estadoFactores.factores)
@@ -296,7 +314,7 @@ export default function IngresoCalificacionPage({
   if (errorCatalogo) {
     return (
       <>
-        <Encabezado original={original} copia={inicialCopia ? copia : undefined} />
+        <Encabezado original={original} copia={inicialCopia ? copia : undefined} oficial={oficial} />
         <Aviso tono="error">No se pudieron cargar los mercados y las columnas. Revisa tu conexión y vuelve a entrar.</Aviso>
       </>
     )
@@ -348,15 +366,15 @@ export default function IngresoCalificacionPage({
 
   return (
     <>
-      <Encabezado original={original} copia={inicialCopia ? copia : undefined} />
+      <Encabezado original={original} copia={inicialCopia ? copia : undefined} oficial={oficial} />
 
-      {original?.esOficial && (
+      {original?.esOficial && !oficial && (
         <Aviso tono="info">
           Es una calificación oficial de la Bolsa: al grabar se crea un ajuste de tu corredora y la oficial no cambia.
         </Aviso>
       )}
 
-      <form className="ingreso" onSubmit={enviar} noValidate aria-label={original ? 'Modificar calificación' : inicialCopia ? 'Copiar calificación' : 'Ingresar calificación'}>
+      <form className="ingreso" onSubmit={enviar} noValidate aria-label={tituloFormulario(original !== null, inicialCopia !== null, oficial)}>
         <section className="tarjeta ingreso-seccion" aria-labelledby={`${id}-cab`}>
           <h2 className="ingreso-subtitulo" id={`${id}-cab`}>
             Cabecera
@@ -401,6 +419,8 @@ export default function IngresoCalificacionPage({
               {
                 ayuda: original
                   ? undefined
+                  : oficial
+                    ? ayudaInstrumentoOficial(instrumento)
                   : instrumento.tipo === 'nuevo'
                     ? 'Instrumento no inscrito: se agrega al catálogo al grabar.'
                     : instrumento.tipo === 'no_inscrito'
@@ -723,14 +743,24 @@ export default function IngresoCalificacionPage({
   )
 }
 
-function Encabezado({ original, copia }: { original: CalificacionCargada | null; copia?: CalificacionCargada }) {
+function Encabezado({
+  original,
+  copia,
+  oficial,
+}: {
+  original: CalificacionCargada | null
+  copia?: CalificacionCargada
+  oficial: boolean
+}) {
   if (original) {
     return (
       <header className="contenido-encabezado">
-        <h1 className="contenido-titulo">Modificar calificación</h1>
+        <h1 className="contenido-titulo">{tituloFormulario(true, false, oficial)}</h1>
         <p className="contenido-texto">
-          {original.instrumento} · {original.fechaPago} · secuencia {original.secuencia}. Por montos, el sistema recalcula los factores; por
-          factores, los montos quedan vacíos.
+          {original.instrumento} · {original.fechaPago} · secuencia {original.secuencia}.{' '}
+          {oficial
+            ? 'Corriges la oficial de la Bolsa en el mismo registro: los ajustes de las corredoras no cambian.'
+            : 'Por montos, el sistema recalcula los factores; por factores, los montos quedan vacíos.'}
         </p>
         <p className="contenido-texto ingreso-modificacion tabular">{textoUltimaModificacion(original.modificadoEn)}</p>
       </header>
@@ -742,6 +772,18 @@ function Encabezado({ original, copia }: { original: CalificacionCargada | null;
       <header className="contenido-encabezado">
         <h1 className="contenido-titulo">Copiar calificación</h1>
         <p className="contenido-texto">{textoCopiaDe(copia)}</p>
+      </header>
+    )
+  }
+  // HU-14 · P-2: título y texto al publicar una oficial
+  if (oficial) {
+    return (
+      <header className="contenido-encabezado">
+        <h1 className="contenido-titulo">{tituloFormulario(false, false, true)}</h1>
+        <p className="contenido-texto">
+          Todas las corredoras la verán como «Sistema». Solo instrumentos inscritos. Por montos, el sistema calcula los factores; por
+          factores, los ingresas directamente.
+        </p>
       </header>
     )
   }

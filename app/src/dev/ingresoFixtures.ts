@@ -1,6 +1,6 @@
 /**
- * SOLO DESARROLLO (break-ui de HU-06 y HU-07): fuente falsa del formulario de ingreso
- * para /_dev/peores-casos?pantalla=ingreso. NO calcula factores (D23 M-2):
+ * SOLO DESARROLLO (break-ui de HU-06, HU-07 y HU-14): fuente falsa del formulario de ingreso
+ * para /_dev/peores-casos?pantalla=ingreso (y pantalla=oficial, que publica). NO calcula factores (D23 M-2):
  * devuelve respuestas fijas con la forma exacta de la base (texto ::text).
  */
 import type { FuenteIngreso } from '../calificaciones/fuenteIngreso'
@@ -73,6 +73,19 @@ export function fuenteIngresoDePrueba(caso: Caso): FuenteIngreso {
       if (caso === 'worst' && factores['20'])
         return { ok: false, error: { codigo: 'FACTOR_INVALIDO', destino: { tipo: 'factor', columna: 20 }, mensaje: 'El factor de la columna 20 debe estar entre 0 y 1, con hasta 8 decimales.' } }
       return { ok: true, id: 2, secuencia: '100000902' }
+    },
+    // HU-14 · P-4: publicar devuelve cuántas filas propias quedaron como ajuste (one = 1, worst = 27 corredoras).
+    publicar: async () => {
+      await espera()
+      if (caso === 'error') return { ok: false, error: { codigo: '', destino: { tipo: 'general' }, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' } }
+      if (caso === 'worst')
+        return { ok: false, error: { codigo: 'CALIFICACION_DUPLICADA', destino: { tipo: 'general' }, mensaje: 'Ya existe una calificación con ese ejercicio, instrumento, fecha de pago y secuencia.' } }
+      return { ok: true, id: 3, vinculadas: caso === 'one' ? 1 : 0 }
+    },
+    publicarPorFactores: async () => {
+      await espera()
+      if (caso === 'error') return { ok: false, error: { codigo: '', destino: { tipo: 'general' }, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' } }
+      return { ok: true, id: 4, vinculadas: caso === 'worst' ? 27 : caso === 'one' ? 1 : 0 }
     },
   }
 }

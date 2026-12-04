@@ -4,6 +4,8 @@
  * consultarCalificaciones(). Los límites salen del esquema: instrumento 20,
  * descripción 200, secuencia integer (> 0), factores NUMERIC(18,8) entre 0 y 1,
  * factor de actualización NUMERIC(18,8) sin rango, razón social 120.
+ * HU-14: con `soloOficiales` (pantalla=oficial) la grilla es la del administrador:
+ * solo oficiales de la Bolsa (origen Sistema), también en el peor caso.
  */
 import {
   COLUMNAS_FACTOR,
@@ -88,7 +90,22 @@ const CATALOGOS: CatalogosGrilla = {
   },
 }
 
-function datos(caso: Caso, f: FiltrosCalificaciones): { filas: (desde: number, hasta: number) => FilaCalificacion[]; total: number } {
+const comoOficial = (f: FilaCalificacion): FilaCalificacion => ({ ...f, corredorId: null, origen: 'SISTEMA', esAjusteLocal: false })
+
+function datos(
+  caso: Caso,
+  f: FiltrosCalificaciones,
+  soloOficiales: boolean,
+): { filas: (desde: number, hasta: number) => FilaCalificacion[]; total: number } {
+  if (soloOficiales) {
+    const d = datos(caso, { ...f, origen: 'TODOS' }, false)
+    if (f.origen !== 'TODOS' && f.origen !== 'SISTEMA') return { filas: () => [], total: 0 }
+    if (caso !== 'worst') {
+      const oficiales = d.filas(0, d.total).filter((x) => x.corredorId == null)
+      return { filas: () => oficiales, total: oficiales.length }
+    }
+    return { total: d.total, filas: (desde, hasta) => d.filas(desde, hasta).map(comoOficial) }
+  }
   if (caso === 'empty' || f.origen === 'ARCHIVO' && caso !== 'worst') return { filas: () => [], total: 0 }
   if (caso === 'one') return { filas: () => DEMO.slice(2, 3), total: 1 }
   if (caso === 'worst') {
@@ -109,12 +126,12 @@ function datos(caso: Caso, f: FiltrosCalificaciones): { filas: (desde: number, h
   return { filas: () => porOrigen, total: porOrigen.length }
 }
 
-export function fuenteCalificacionesDePrueba(caso: Caso): FuenteCalificaciones {
+export function fuenteCalificacionesDePrueba(caso: Caso, soloOficiales = false): FuenteCalificaciones {
   return {
     consultar: async (f, pagina): Promise<ResultadoConsulta> => {
       await new Promise((r) => setTimeout(r, 250))
       if (caso === 'error') return { ok: false, motivo: 'red', mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' }
-      const d = datos(caso, f)
+      const d = datos(caso, f, soloOficiales)
       const p = Math.min(pagina, ultimaPagina(d.total))
       const [desde, hasta] = rangoDePagina(p)
       return { ok: true, filas: d.filas(desde, hasta).slice(0, POR_PAGINA), total: d.total, pagina: p }

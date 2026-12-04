@@ -18,7 +18,7 @@ import {
 } from '../calificaciones/consulta'
 import { FUENTE_CALIFICACIONES, type FuenteCalificaciones } from '../calificaciones/fuente'
 import { FUENTE_MANTENCION, type FuenteMantencion } from '../calificaciones/fuenteMantencion'
-import { estadoAcciones, seleccionVigente } from '../calificaciones/seleccion'
+import { estadoAcciones, estadoAccionesAdmin, NOTA_PUBLICAR, seleccionVigente } from '../calificaciones/seleccion'
 import { DialogoEliminar } from '../calificaciones/DialogoEliminar'
 import { LeyendaOrigen } from '../calificaciones/LeyendaOrigen'
 import { etiquetasOrigen } from '../calificaciones/origen'
@@ -31,6 +31,7 @@ import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../li
  * HU-05 · Consultar calificaciones con filtros (RF-03, D22; prototipo EV2 pantallas 05 a 07 y Figura 14).
  * HU-08 · D25 E-6: el analista selecciona una fila y la modifica o la elimina.
  * HU-09 · D26 O-3 y O-4: el origen se lee con texto («Manual» + «Ajuste») y una leyenda única.
+ * HU-14 · D29 P-1: el administrador selecciona una oficial para Corregir o Retirar, y publica una nueva.
  * La RLS de la base decide qué filas ve cada rol; la página no decide permisos.
  */
 
@@ -87,9 +88,9 @@ export default function CalificacionesPage({
   const [errorFiltro, setErrorFiltro] = useState<string | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [hojaAbierta, setHojaAbierta] = useState(false)
-  // HU-08 · E-6: una fila seleccionada a la vez (solo el analista).
+  // HU-08 · E-6 y HU-14 · P-1: una fila seleccionada a la vez (el analista y el administrador).
   const [seleccion, setSeleccion] = useState<number | null>(null)
-  const [eliminando, setEliminando] = useState<FilaCalificacion | null>(null)
+  const [eliminando, setEliminando] = useState<{ fila: FilaCalificacion; modo: 'eliminar' | 'retirar' } | null>(null)
   const grupoSeleccion = useId()
   const esRecarga = useRef(false)
   const botonFiltros = useRef<HTMLButtonElement>(null)
@@ -198,8 +199,11 @@ export default function CalificacionesPage({
   if (!perfil) return null
   const esAuditor = perfil.rol === 'auditor'
   const esAnalista = perfil.rol === 'analista'
+  const esAdmin = perfil.rol === 'administrador'
+  const conSeleccion = esAnalista || esAdmin
   const filaSeleccionada = estado.tipo === 'listo' ? (estado.filas.find((f) => f.id === seleccion) ?? null) : null
   const acciones = estadoAcciones(filaSeleccionada)
+  const accionesAdmin = estadoAccionesAdmin(filaSeleccionada)
   const notaAcciones = filaSeleccionada
     ? filaSeleccionada.corredorId === null
       ? `${acciones.modificar.nota} ${acciones.eliminar.nota}`
@@ -263,7 +267,7 @@ export default function CalificacionesPage({
                 className="boton boton-secundario boton-texto-peligro"
                 disabled={!acciones.eliminar.habilitado}
                 aria-describedby={`${grupoSeleccion}-nota`}
-                onClick={() => filaSeleccionada && setEliminando(filaSeleccionada)}
+                onClick={() => filaSeleccionada && setEliminando({ fila: filaSeleccionada, modo: 'eliminar' })}
               >
                 Eliminar
               </button>
@@ -283,18 +287,62 @@ export default function CalificacionesPage({
             </span>
           </div>
         )}
+        {/* HU-14 · D29 P-1: solo el administrador publica, corrige y retira oficiales; el analista y el auditor no ven estos botones */}
+        {esAdmin && (
+          <div className="acciones-grilla">
+            <div className="acciones-grilla-botones">
+              <button
+                type="button"
+                className="boton boton-secundario"
+                disabled={!accionesAdmin.corregir.habilitado}
+                aria-describedby={`${grupoSeleccion}-corregir-nota`}
+                onClick={() => filaSeleccionada && navegar(`/calificaciones/${filaSeleccionada.id}/corregir`)}
+              >
+                Corregir
+              </button>
+              <button
+                type="button"
+                className="boton boton-secundario boton-texto-peligro"
+                disabled={!accionesAdmin.retirar.habilitado}
+                aria-describedby={`${grupoSeleccion}-retirar-nota`}
+                onClick={() => filaSeleccionada && setEliminando({ fila: filaSeleccionada, modo: 'retirar' })}
+              >
+                Retirar
+              </button>
+              <Link to="/calificaciones/oficial/nueva" className="boton boton-primario" aria-describedby={`${grupoSeleccion}-publicar-nota`}>
+                Publicar calificación
+              </Link>
+            </div>
+            <p className="acciones-grilla-nota" id={`${grupoSeleccion}-nota`} aria-live="polite">
+              {filaSeleccionada
+                ? `Seleccionada: ${filaSeleccionada.instrumento} · ${filaSeleccionada.fechaPago} · secuencia ${filaSeleccionada.secuencia}.`
+                : accionesAdmin.corregir.nota}
+            </p>
+            <span className="sr-only" id={`${grupoSeleccion}-corregir-nota`}>
+              {accionesAdmin.corregir.nota}
+            </span>
+            <span className="sr-only" id={`${grupoSeleccion}-retirar-nota`}>
+              {accionesAdmin.retirar.nota}
+            </span>
+            <span className="sr-only" id={`${grupoSeleccion}-publicar-nota`}>
+              {NOTA_PUBLICAR}
+            </span>
+          </div>
+        )}
       </header>
 
       {avisoGrabada && <Aviso tono="info">{avisoGrabada}</Aviso>}
 
       {eliminando && (
         <DialogoEliminar
-          fila={eliminando}
+          fila={eliminando.fila}
+          modo={eliminando.modo}
           fuente={mantencion}
           alCerrar={(secuencia) => {
+            const modo = eliminando.modo
             setEliminando(null)
             if (secuencia === null) return
-            setAvisoGrabada(`Calificación eliminada · secuencia ${secuencia}`)
+            setAvisoGrabada(`Calificación ${modo === 'retirar' ? 'retirada' : 'eliminada'} · secuencia ${secuencia}`)
             setSeleccion(null)
             esRecarga.current = true
             setRecarga((n) => n + 1)
@@ -361,7 +409,7 @@ export default function CalificacionesPage({
               Desliza la grilla hacia los lados para ver los factores 8 a 37.
             </p>
             <div className="tabla-desplazable" tabIndex={0} role="region" aria-label="Grilla de calificaciones">
-              <table className={`tabla tabla-calificaciones${esAuditor ? ' con-corredora' : ''}${esAnalista ? ' con-seleccion' : ''}`}>
+              <table className={`tabla tabla-calificaciones${esAuditor ? ' con-corredora' : ''}${conSeleccion ? ' con-seleccion' : ''}`}>
                 <caption className="sr-only">
                   {`${numero(estado.total)} ${estado.total === 1 ? 'calificación' : 'calificaciones'} · ${nombreMercado} · ${aplicados.ejercicio} · ${
                     aplicados.origen === 'TODOS' ? 'todos los orígenes' : `origen ${textoOrigen}`
@@ -369,7 +417,7 @@ export default function CalificacionesPage({
                 </caption>
                 <thead>
                   <tr>
-                    {esAnalista && (
+                    {conSeleccion && (
                       <th scope="col" className="col-seleccion">
                         <span className="sr-only">Seleccionar</span>
                       </th>
@@ -405,7 +453,7 @@ export default function CalificacionesPage({
                       fila={f}
                       esAuditor={esAuditor}
                       corredoras={catalogos.corredoras}
-                      seleccion={esAnalista ? { grupo: grupoSeleccion, marcada: f.id === seleccion, alSeleccionar: () => setSeleccion(f.id) } : null}
+                      seleccion={conSeleccion ? { grupo: grupoSeleccion, marcada: f.id === seleccion, alSeleccionar: () => setSeleccion(f.id) } : null}
                     />
                   ))}
                 </tbody>
@@ -563,7 +611,7 @@ function Fila({
   fila: FilaCalificacion
   esAuditor: boolean
   corredoras: Record<number, string>
-  /** HU-08 · E-6: solo para el analista. Un grupo de radios: clic en la fila o flechas del teclado. */
+  /** HU-08 · E-6 y HU-14 · P-1: para el analista y el administrador. Un grupo de radios: clic en la fila o flechas del teclado. */
   seleccion: { grupo: string; marcada: boolean; alSeleccionar: () => void } | null
 }) {
   const corredora = fila.corredorId == null ? 'Bolsa' : (corredoras[fila.corredorId] ?? `Corredora #${fila.corredorId}`)

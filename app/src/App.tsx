@@ -85,6 +85,23 @@ function RutasConSesion() {
               </SoloRoles>
             }
           />
+          {/* HU-14 · D29 P-1, P-2 y P-5: solo el administrador publica y corrige oficiales (la base exige es_admin() otra vez) */}
+          <Route
+            path="/calificaciones/oficial/nueva"
+            element={
+              <SoloRoles roles={['administrador']}>
+                <IngresoCalificacionPage oficial />
+              </SoloRoles>
+            }
+          />
+          <Route
+            path="/calificaciones/:id/corregir"
+            element={
+              <SoloRoles roles={['administrador']}>
+                <ModificarCalificacionPage oficial />
+              </SoloRoles>
+            }
+          />
           <Route
             path="/bitacora"
             element={

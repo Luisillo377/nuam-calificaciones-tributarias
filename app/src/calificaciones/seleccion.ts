@@ -2,6 +2,8 @@
  * HU-08 · D25 E-6: selección de una fila de la grilla y el estado de los
  * botones Modificar y Eliminar. Solo el analista los ve (la base lo exige otra vez).
  * HU-10 · D28 C-2: Copiar se habilita con cualquier fila seleccionada, también una oficial.
+ * HU-14 · D29 P-1: el administrador (que solo ve oficiales) selecciona una fila
+ * para Corregir o Retirar; Publicar calificación no depende de la selección.
  */
 import type { FilaCalificacion } from './consulta'
 
@@ -43,6 +45,36 @@ export function estadoAcciones(fila: FilaCalificacion | null): EstadoAcciones {
     modificar: { habilitado: true, nota: `Modificar ${nombre}.` },
     eliminar: { habilitado: true, nota: `Eliminar ${nombre}.` },
     copiar,
+  }
+}
+
+export interface EstadoAccionesAdmin {
+  corregir: EstadoBoton
+  retirar: EstadoBoton
+}
+
+export const NOTA_PUBLICAR = 'Publica una calificación oficial nueva: la verán todas las corredoras.'
+export const NOTA_SOLO_OFICIALES = 'Solo se corrigen y retiran las calificaciones oficiales de la Bolsa.'
+
+/** HU-14 · P-1, P-5 y P-6: sin selección, los dos deshabilitados; con una oficial, los dos habilitados. */
+export function estadoAccionesAdmin(fila: FilaCalificacion | null): EstadoAccionesAdmin {
+  if (!fila) {
+    return {
+      corregir: { habilitado: false, nota: NOTA_SIN_SELECCION },
+      retirar: { habilitado: false, nota: NOTA_SIN_SELECCION },
+    }
+  }
+  // La RLS no le muestra al administrador filas de corredoras; si llegara una, no se ofrece nada.
+  if (fila.corredorId !== null) {
+    return {
+      corregir: { habilitado: false, nota: NOTA_SOLO_OFICIALES },
+      retirar: { habilitado: false, nota: NOTA_SOLO_OFICIALES },
+    }
+  }
+  const nombre = `${fila.instrumento} · ${fila.fechaPago}`
+  return {
+    corregir: { habilitado: true, nota: `Corregir ${nombre} en el mismo registro. Los ajustes de las corredoras no cambian.` },
+    retirar: { habilitado: true, nota: `Retirar ${nombre}. Solo se puede si ninguna corredora la ajustó.` },
   }
 }
 

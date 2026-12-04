@@ -27,7 +27,7 @@ import { fuenteCuentasDePrueba, ID_ADMIN_DEMO } from './cuentasFixtures'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
 
 type Caso = 'demo' | 'worst' | 'one' | 'admin' | 'empty' | 'error'
-type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones' | 'ingreso' | 'modificar' | 'copiar' | 'carga'
+type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones' | 'ingreso' | 'modificar' | 'copiar' | 'carga' | 'oficial' | 'publicar'
 
 const AUDITOR: Perfil = {
   id: 'auditor',
@@ -98,20 +98,27 @@ export default function PeoresCasos() {
     setParamsState(nuevos)
   }
   const caso = (['demo', 'worst', 'one', 'admin', 'empty', 'error'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
-  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones', 'ingreso', 'modificar', 'copiar', 'carga'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
+  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones', 'ingreso', 'modificar', 'copiar', 'carga', 'oficial', 'publicar'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
   // Calificaciones: el peor caso lo ve el auditor, para mostrar también la columna Corredora.
   const perfil =
     pantalla === 'bitacora' || (pantalla === 'calificaciones' && caso === 'worst')
       ? AUDITOR
       : pantalla === 'usuarios'
         ? ADMIN_USUARIOS
-        : PERFILES[caso === 'empty' || caso === 'error' ? 'demo' : caso]
+        : // HU-14: la grilla y el formulario del administrador; en el peor caso, el nombre largo
+          pantalla === 'oficial' || pantalla === 'publicar'
+          ? caso === 'worst'
+            ? PERFILES.admin
+            : ADMIN_USUARIOS
+          : PERFILES[caso === 'empty' || caso === 'error' ? 'demo' : caso]
   const fuente = useMemo(() => fuenteDePrueba(caso), [caso])
   const fuenteCuentas = useMemo(() => fuenteCuentasDePrueba(caso), [caso])
   const fuenteCalificaciones = useMemo(() => fuenteCalificacionesDePrueba(caso), [caso])
   const fuenteIngreso = useMemo(() => fuenteIngresoDePrueba(caso), [caso])
   const fuenteMantencion = useMemo(() => fuenteMantencionDePrueba(caso), [caso])
   const fuenteCarga = useMemo(() => fuenteCargaDePrueba(caso), [caso])
+  const fuenteOficiales = useMemo(() => fuenteCalificacionesDePrueba(caso, true), [caso])
+  const mantencionOficiales = useMemo(() => fuenteMantencionDePrueba(caso, true), [caso])
 
   const valor = useMemo<ContextoAuth>(() => {
     const estado: EstadoAuth = { tipo: 'listo', perfil, aal: perfil.rol === 'administrador' ? 'aal2' : 'aal1' }
@@ -135,6 +142,22 @@ export default function PeoresCasos() {
             <Routes>
               <Route element={<AppLayout />}>
                 <Route path="/usuarios" element={<UsuariosPage key={caso} fuente={fuenteCuentas} />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </Contexto.Provider>
+      ) : pantalla === 'oficial' || pantalla === 'publicar' ? (
+        // HU-14 · break-ui: la grilla del administrador (Publicar, Corregir y Retirar) y el formulario en modo oficial
+        <Contexto.Provider value={valor}>
+          <MemoryRouter initialEntries={[pantalla === 'publicar' ? '/calificaciones/oficial/nueva' : '/calificaciones']}>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route path="/calificaciones" element={<CalificacionesPage key={caso} fuente={fuenteOficiales} mantencion={mantencionOficiales} />} />
+                <Route path="/calificaciones/oficial/nueva" element={<IngresoCalificacionPage key={caso} fuente={fuenteIngreso} oficial />} />
+                <Route
+                  path="/calificaciones/:id/corregir"
+                  element={<ModificarCalificacionPage key={caso} fuente={fuenteIngreso} mantencion={mantencionOficiales} oficial />}
+                />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -335,6 +358,8 @@ function Selector({
       {boton(pantalla === 'modificar', 'Modificar', () => onCambio(caso, 'modificar'))}
       {boton(pantalla === 'copiar', 'Copiar', () => onCambio(caso, 'copiar'))}
       {boton(pantalla === 'carga', 'Carga', () => onCambio(caso, 'carga'))}
+      {boton(pantalla === 'oficial', 'Oficial', () => onCambio(caso, 'oficial'))}
+      {boton(pantalla === 'publicar', 'Publicar', () => onCambio(caso, 'publicar'))}
     </div>
   )
 }

@@ -8,15 +8,20 @@ import type { FuenteMantencion } from './fuenteMantencion'
  * HU-05 (showModal atrapa el foco y Esc cierra). El foco inicial va en Cancelar.
  * La versión se lee al abrir: si otra persona la cambió entre medio, la base
  * responde CALIFICACION_DESACTUALIZADA y nada se elimina.
+ * HU-14 · D29 P-6: el administrador retira una oficial con esta misma
+ * confirmación, en modo `retirar` (texto «Retirar»). Si alguna corredora la
+ * ajustó, la base responde OFICIAL_CON_AJUSTES y nada se retira.
  */
 export function DialogoEliminar({
   fila,
   fuente,
   alCerrar,
+  modo = 'eliminar',
 }: {
   fila: FilaCalificacion
   fuente: FuenteMantencion
-  /** `eliminada`: la secuencia de la calificación eliminada, para el aviso de la grilla. */
+  modo?: 'eliminar' | 'retirar'
+  /** `eliminada`: la secuencia de la calificación eliminada (o retirada), para el aviso de la grilla. */
   alCerrar: (eliminada: string | null) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -27,6 +32,7 @@ export function DialogoEliminar({
   const [esAjuste, setEsAjuste] = useState(fila.esAjusteLocal)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const retirar = modo === 'retirar'
 
   useEffect(() => {
     const d = ref.current
@@ -71,7 +77,7 @@ export function DialogoEliminar({
       }}
     >
       <h2 id={titulo} className="dialogo-titulo">
-        ¿Eliminar esta calificación?
+        {retirar ? '¿Retirar esta calificación oficial?' : '¿Eliminar esta calificación?'}
       </h2>
       <dl className="dialogo-datos">
         <div>
@@ -88,8 +94,11 @@ export function DialogoEliminar({
         </div>
       </dl>
       <p className="dialogo-texto" id={texto}>
-        La eliminación no se puede deshacer y queda registrada en la bitácora.
-        {esAjuste ? ' Es el ajuste de tu corredora: después volverás a ver la calificación oficial de la Bolsa.' : ''}
+        {retirar
+          ? 'Dejará de verse para todas las corredoras. El retiro no se puede deshacer y queda registrado en la bitácora. Si alguna corredora la ajustó, no se puede retirar.'
+          : `La eliminación no se puede deshacer y queda registrada en la bitácora.${
+              esAjuste ? ' Es el ajuste de tu corredora: después volverás a ver la calificación oficial de la Bolsa.' : ''
+            }`}
       </p>
       {error && <Aviso tono="error">{error}</Aviso>}
       <div className="dialogo-acciones">
@@ -97,7 +106,7 @@ export function DialogoEliminar({
           Cancelar
         </button>
         <button type="button" className="boton boton-peligro" onClick={() => void confirmar()} disabled={enviando || version === null}>
-          {enviando ? 'Eliminando…' : 'Eliminar'}
+          {retirar ? (enviando ? 'Retirando…' : 'Retirar') : enviando ? 'Eliminando…' : 'Eliminar'}
         </button>
       </div>
     </dialog>

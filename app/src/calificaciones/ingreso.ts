@@ -93,7 +93,13 @@ export function fechaValida(texto: string): boolean {
  * Validación en vivo de la cabecera (escenario 2 del informe EV2: «indica el
  * campo faltante»). La base valida lo mismo; esto solo adelanta el mensaje.
  */
-export function validarCabecera(c: CabeceraIngreso, instrumento: EstadoInstrumento, hoy: Date = new Date()): ErroresCabecera {
+export function validarCabecera(
+  c: CabeceraIngreso,
+  instrumento: EstadoInstrumento,
+  hoy: Date = new Date(),
+  /** HU-14 · D29 P-2: al publicar una oficial, solo se aceptan instrumentos inscritos. */
+  oficial = false,
+): ErroresCabecera {
   const e: ErroresCabecera = {}
   const anio = hoy.getFullYear()
   if (!/^[A-Z]{2}$/.test(c.mercado)) e.mercado = 'Elige el mercado.'
@@ -104,6 +110,7 @@ export function validarCabecera(c: CabeceraIngreso, instrumento: EstadoInstrumen
   else if (!INSTRUMENTO.test(nemo)) e.instrumento = 'El instrumento lleva solo letras y números, hasta 20.'
   else if ((instrumento.tipo === 'inscrito' || instrumento.tipo === 'no_inscrito') && instrumento.mercado !== c.mercado)
     e.instrumento = `Este instrumento pertenece al mercado ${instrumento.mercado}.`
+  else if (oficial && (instrumento.tipo === 'nuevo' || instrumento.tipo === 'no_inscrito')) e.instrumento = MENSAJE_SOLO_INSCRITOS
   if (c.fechaPago.trim() === '') e.fechaPago = 'Indica la fecha de pago.'
   else if (!fechaValida(c.fechaPago)) e.fechaPago = 'La fecha de pago debe existir y escribirse como DD-MM-AAAA.'
   if (instrumento.tipo === 'inscrito') {
@@ -133,8 +140,11 @@ export function construirMontos(entradas: Record<number, string>): { montos: Rec
   return { montos, errores }
 }
 
-/** Cabecera para la base: texto exacto, instrumento en mayúsculas y secuencia solo si es inscrito. */
-export function cabeceraParaBase(c: CabeceraIngreso, instrumento: EstadoInstrumento): Record<string, string | boolean> {
+/**
+ * Cabecera para la base: texto exacto, instrumento en mayúsculas y secuencia solo si es inscrito.
+ * HU-14: al publicar una oficial la secuencia viaja siempre (la base no la asigna a una oficial).
+ */
+export function cabeceraParaBase(c: CabeceraIngreso, instrumento: EstadoInstrumento, oficial = false): Record<string, string | boolean> {
   const fa = montoChilenoATexto(c.factorActualizacion)
   const cab: Record<string, string | boolean> = {
     mercado: c.mercado,
@@ -145,7 +155,7 @@ export function cabeceraParaBase(c: CabeceraIngreso, instrumento: EstadoInstrume
     isfut: c.isfut,
   }
   if (fa.ok && fa.texto !== null) cab.factor_actualizacion = fa.texto
-  if (!secuenciaAutomatica(instrumento)) cab.secuencia_evento = c.secuencia.trim()
+  if (oficial || !secuenciaAutomatica(instrumento)) cab.secuencia_evento = c.secuencia.trim()
   return cab
 }
 
@@ -270,6 +280,11 @@ function columnaDe(detalle: string | undefined): number | null {
 
 export const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
 export const MENSAJE_SERVIDOR = 'No se pudo completar la operación. Intenta de nuevo en unos minutos.'
+/** HU-14 · D29 P-2: solo se publican calificaciones de instrumentos inscritos. */
+export const MENSAJE_SOLO_INSCRITOS = 'Solo se publican calificaciones de instrumentos inscritos.'
+/** HU-14 · D29 P-1: SOLO_ADMIN (42501). */
+export const MENSAJE_SOLO_ADMIN =
+  'Solo el administrador de la Bolsa, con segundo factor, puede publicar, corregir o retirar calificaciones oficiales.'
 /** D28 C-6, texto exacto. */
 export const MENSAJE_OFICIAL_EXISTE =
   'Ya existe una calificación oficial de la Bolsa con ese ejercicio, instrumento, fecha de pago y secuencia. Para ajustarla, selecciónala en la grilla y usa Modificar.'
@@ -338,6 +353,11 @@ export function traducirError(error: { code?: string; message?: string } | null,
     }
     case 'SOLO_ANALISTA':
       return general('Solo un analista de corredora puede ingresar calificaciones.')
+    // HU-14 · D29 P-1 y P-2
+    case 'SOLO_ADMIN':
+      return general(MENSAJE_SOLO_ADMIN)
+    case 'INSTRUMENTO_NO_INSCRITO':
+      return { codigo, destino: { tipo: 'cabecera', campo: 'instrumento' }, mensaje: MENSAJE_SOLO_INSCRITOS }
   }
   if (error?.code === '42501') return { codigo: 'SOLO_ANALISTA', destino: { tipo: 'general' }, mensaje: 'Solo un analista de corredora puede ingresar calificaciones.' }
   return status === 0 || !error?.code ? general(MENSAJE_RED) : general(MENSAJE_SERVIDOR)

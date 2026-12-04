@@ -19,7 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../lib/database.types.ts'
 import { formatearFactor, formatearMonto, montoChilenoATexto } from '../lib/formato.ts'
 import { COLUMNAS_FACTOR } from './consulta.ts'
-import { MENSAJE_RED, traducirError, type CabeceraIngreso, type ErrorIngreso } from './ingreso.ts'
+import { MENSAJE_RED, MENSAJE_SOLO_ADMIN, traducirError, type CabeceraIngreso, type ErrorIngreso } from './ingreso.ts'
 
 type Cliente = SupabaseClient<Database>
 
@@ -172,6 +172,9 @@ export function puedeGrabarModificacion(valido: boolean, hayCambio: boolean): bo
 
 // ---------- Errores nuevos de la HU-08 ---------------------------------------
 
+/** HU-14 · D29 P-6, texto exacto. */
+export const MENSAJE_OFICIAL_CON_AJUSTES = 'No se puede retirar: hay corredoras que la ajustaron.'
+
 export const MENSAJE_DESACTUALIZADA =
   'Otra persona cambió esta calificación después de que la abriste. Tus cambios no se grabaron: recárgala para ver los datos actuales.'
 
@@ -199,6 +202,11 @@ export function traducirErrorMantencion(error: { code?: string; message?: string
       return general('Tu corredora ya tiene una calificación propia con la misma llave que esta oficial.')
     case 'SOLO_ANALISTA':
       return general('Solo un analista de corredora puede modificar o eliminar calificaciones.')
+    // HU-14 · D29 P-1 y P-6 (el administrador corrige o retira una oficial)
+    case 'SOLO_ADMIN':
+      return general(MENSAJE_SOLO_ADMIN)
+    case 'OFICIAL_CON_AJUSTES':
+      return general(MENSAJE_OFICIAL_CON_AJUSTES)
   }
   const base = traducirError(error, status)
   return base.codigo === 'SOLO_ANALISTA' ? general('Solo un analista de corredora puede modificar o eliminar calificaciones.') : base

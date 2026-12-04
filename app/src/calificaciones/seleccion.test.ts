@@ -63,9 +63,13 @@ describe('K8 · la selección se limpia si la fila desaparece', () => {
     expect(grilla).toContain('setSeleccion((s) => seleccionVigente(s, r.filas))')
   })
 
-  it('solo el analista ve la columna de selección y los botones', () => {
+  // HU-14 · D29 P-1: la selección se habilita también para el administrador (el auditor sigue sin ella);
+  // los botones del analista siguen siendo solo del analista.
+  it('el analista y el administrador ven la columna de selección; los botones del analista, solo el analista', () => {
     expect(grilla).toContain("const esAnalista = perfil.rol === 'analista'")
-    expect(grilla).toContain('seleccion={esAnalista ?')
+    expect(grilla).toContain("const esAdmin = perfil.rol === 'administrador'")
+    expect(grilla).toContain('const conSeleccion = esAnalista || esAdmin')
+    expect(grilla).toContain('seleccion={conSeleccion ?')
     expect(grilla).toMatch(/\{esAnalista && \(\s*<div className="acciones-grilla">/)
   })
 

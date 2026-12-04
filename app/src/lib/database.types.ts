@@ -744,6 +744,14 @@ export type Database = {
         Args: { p_cambios: Json; p_id: number; p_montos: Json }
         Returns: number
       }
+      publicar_por_factores: {
+        Args: { p_cabecera: Json; p_factores: Json }
+        Returns: Json
+      }
+      publicar_por_montos: {
+        Args: { p_cabecera: Json; p_montos: Json }
+        Returns: Json
+      }
       registrar_actividad: {
         Args: { p_actividad?: boolean; p_navegador?: string }
         Returns: Json

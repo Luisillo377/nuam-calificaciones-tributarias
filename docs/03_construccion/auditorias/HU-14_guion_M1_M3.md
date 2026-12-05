@@ -6,7 +6,7 @@
 | Datos | **AIG · Acciones · ejercicio 2025 · fecha 30-09-2025 · secuencia 900020** (ficticio). No se tocan las 4 oficiales que ya existen (ids 41 a 44) |
 | Personas | **Paula** (administradora, con segundo factor) · **María** (analista, corredora X) · **Andrés** (analista, corredora Y) |
 | Entorno | Navegador integrado, `http://localhost:5173` contra la nube |
-| Estado | **Pendiente del OK del Tech Lead**, por la contradicción C-1 (§1) |
+| Estado | **Aprobado.** C-1 resuelta por el Tech Lead en la adenda 5 de D29, que también corrige la fila M2 del encargo (§1) |
 
 ## Reglas
 
@@ -19,11 +19,11 @@
 
 10 calificaciones · `auth.sessions` = 0 · 0 filas con la secuencia 900020 · bitácora = **60.612** · las oficiales 41 a 44 con `modificado_en` nulo.
 
-## 1. Contradicción reportada (no resuelta)
+## 1. Contradicción reportada y resuelta
 
-| # | Qué dice el encargo | Problema | Propuesta (decide el TL) |
+| # | Qué decía el encargo | Problema | Decisión del TL (adenda 5 de D29) |
 |---|---|---|---|
-| C-1 | M1 publica F8 = 0,6 y **F11 = 0,4**. En M2, Paula corrige **solo F8 = 0,7** | La suma de los factores 8 a 16 queda en 1,1. La regla de la HU-07 (F-5) deshabilita Grabar con «La suma de los factores 8 a 16 supera 1: corrígela para grabar.», y la base también la rechaza. Con ese guion, M2 no se puede completar | Paula corrige **F8 = 0,7 y F11 = 0,3** (suma 1,0), igual que hizo P14-C (b) (`publicacion.apitest.ts:204`). El ajuste de María (F8 = 0,5, con F11 = 0,4, suma 0,9) no tiene el problema y queda como está en el encargo |
+| C-1 | M1 publica F8 = 0,6 y **F11 = 0,4**. En M2, Paula corrige **solo F8 = 0,7** | La suma de los factores 8 a 16 queda en 1,1. La regla de la HU-07 (F-5) deshabilita Grabar con «La suma de los factores 8 a 16 supera 1: corrígela para grabar.», y la base también la rechaza. Con ese guion, M2 no se puede completar | **Aceptada.** Paula corrige **F8 = 0,7 y F11 = 0,3** (suma 1,0), igual que P14-C (b) (`publicacion.apitest.ts:204`), y Andrés ve la oficial con esos dos valores. El ajuste de María queda con **F8 = 0,5 y F11 = 0,4** (suma 0,9) |
 
 ## 2. Pasos
 
@@ -32,10 +32,10 @@
 | **M1.1** | Paula (usuario, con segundo factor) | Grilla → «Publicar calificación» → Acciones, 2025, AIG, 30-09-2025, secuencia 900020, una descripción ficticia → pestaña Factores: F8 = 0,60000000 y F11 = 0,40000000 | El botón dice **«Publicar»** y la nota «Listo para publicar los factores.» (W-3) | `HU-14_M1_1_formulario_publicar.jpg` |
 | **M1.2** | Paula | Publicar | Vuelve a la grilla con **«Publicada.»** (ninguna corredora la tenía: 0 vinculadas) | `HU-14_M1_2_publicada.jpg` |
 | **M1.3** | María (usuario) | Grilla filtrada por AIG | La fila 30-09-2025 · 900020 aparece como **«Sistema»** | `HU-14_M1_3_maria_ve_sistema.jpg` |
-| **M2.1** | María | Selecciona la fila → Modificar → F8 = 0,50000000 → Grabar | Se crea su ajuste: la grilla muestra **«Manual» + «Ajuste»** con F8 = 0,5 | `HU-14_M2_1_maria_ajuste.jpg` |
-| **M2.2** | Paula | Selecciona la oficial → **Corregir** → F8 = 0,70000000 (**y F11 = 0,30000000 si el TL acepta C-1**) → **Grabar** | El botón dice «Grabar» (W-3), y la grilla dice «Calificación oficial corregida · secuencia 900020» | `HU-14_M2_2_paula_corrige.jpg` |
-| **M2.3** | María | Grilla filtrada por AIG | Sigue viendo su ajuste con **F8 = 0,5** («Manual» + «Ajuste»): la corrección no lo tocó (T2) | `HU-14_M2_3_maria_ajuste_intacto.jpg` |
-| **M2.4** | Andrés (usuario) | Grilla filtrada por AIG | Ve la oficial con **F8 = 0,7**, como «Sistema» | `HU-14_M2_4_andres_oficial_corregida.jpg` |
+| **M2.1** | María | Selecciona la fila → Modificar → F8 = 0,50000000 → Grabar | Se crea su ajuste: la grilla muestra **«Manual» + «Ajuste»** con F8 = 0,5 y F11 = 0,4 | `HU-14_M2_1_maria_ajuste.jpg` |
+| **M2.2** | Paula | Selecciona la oficial → **Corregir** → **F8 = 0,70000000 y F11 = 0,30000000** (C-1) → **Grabar** | El botón dice «Grabar» (W-3), y la grilla dice «Calificación oficial corregida · secuencia 900020» | `HU-14_M2_2_paula_corrige.jpg` |
+| **M2.3** | María | Grilla filtrada por AIG | Sigue viendo su ajuste con **F8 = 0,5 y F11 = 0,4** («Manual» + «Ajuste»): la corrección no lo tocó (T2) | `HU-14_M2_3_maria_ajuste_intacto.jpg` |
+| **M2.4** | Andrés (usuario) | Grilla filtrada por AIG | Ve la oficial con **F8 = 0,7 y F11 = 0,3**, como «Sistema» | `HU-14_M2_4_andres_oficial_corregida.jpg` |
 | **M2.5** | Paula | Selecciona la oficial → Retirar → confirma en el diálogo | **«No se puede retirar: hay corredoras que la ajustaron.»**; la fila sigue en la grilla | `HU-14_M2_5_retirar_con_ajustes.jpg` |
 | **M3.1** | María | Grilla | **No** ve Corregir, Retirar ni «Publicar calificación»; ve sus botones de analista | `HU-14_M3_1_maria_sin_botones_admin.jpg` |
 | **M3.2** | María | Selecciona su ajuste → Eliminar → confirma | El ajuste desaparece y vuelve a verse la oficial como «Sistema» | `HU-14_M3_2_maria_elimina_ajuste.jpg` |

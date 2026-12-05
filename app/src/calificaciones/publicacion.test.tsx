@@ -25,6 +25,7 @@ import {
   MENSAJE_SOLO_CORREGIR_OFICIAL,
   publicar,
   publicarPorFactores,
+  textoBotonGrabar,
   textoPublicada,
   tituloFormulario,
 } from './publicacion'
@@ -177,6 +178,16 @@ describe('P14-U · el formulario en modo oficial (P-2 y P-5)', () => {
     expect(formulario).toContain('await fuente.publicar(cab, montosBase)')
     expect(formulario).toContain('await fuente.publicarPorFactores(cab, estadoFactores.factores)')
     expect(formulario).toContain("state: { aviso: textoPublicada(r.vinculadas) }")
+  })
+
+  it('W-3: el botón dice «Publicar» al publicar, y «Grabar» al corregir y en los demás modos', () => {
+    expect(textoBotonGrabar(true, false)).toBe('Publicar')
+    expect(textoBotonGrabar(true, true)).toBe('Publicando…')
+    expect(textoBotonGrabar(false, false)).toBe('Grabar')
+    expect(textoBotonGrabar(false, true)).toBe('Grabando…')
+    // «Publicar» solo con oficial y sin edición: Corregir (oficial con edición) sigue en «Grabar».
+    expect(formulario).toContain('{textoBotonGrabar(oficial && !original, grabando)}')
+    expect(formulario).not.toContain("'Grabando…' : 'Grabar'")
   })
 
   it('al corregir, el aviso del analista (crear un ajuste) no aparece y el de la grilla dice «corregida»', () => {

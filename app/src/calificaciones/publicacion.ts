@@ -45,6 +45,12 @@ export function tituloFormulario(modificar: boolean, copiar: boolean, oficial: b
   return modificar ? 'Modificar calificación' : copiar ? 'Copiar calificación' : 'Ingresar calificación'
 }
 
+/** Adenda 4 de D29, W-3: al publicar el botón dice «Publicar»; al corregir y en los demás modos, «Grabar». */
+export function textoBotonGrabar(publicando: boolean, enCurso: boolean): string {
+  if (publicando) return enCurso ? 'Publicando…' : 'Publicar'
+  return enCurso ? 'Grabando…' : 'Grabar'
+}
+
 /** HU-14 · P-2: al publicar, la ayuda del instrumento dice que solo se aceptan inscritos. */
 export function ayudaInstrumentoOficial(instrumento: EstadoInstrumento): string {
   switch (instrumento.tipo) {

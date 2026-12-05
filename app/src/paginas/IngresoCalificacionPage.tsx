@@ -38,7 +38,7 @@ import {
   type CalificacionCargada,
 } from '../calificaciones/mantencion'
 import { textoCopiaDe, valoresParaCopia } from '../calificaciones/copia'
-import { ayudaInstrumentoOficial, textoPublicada, tituloFormulario } from '../calificaciones/publicacion'
+import { ayudaInstrumentoOficial, textoBotonGrabar, textoPublicada, tituloFormulario } from '../calificaciones/publicacion'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { CampoFactor, CampoMonto } from '../calificaciones/CampoMonto'
@@ -732,7 +732,7 @@ export default function IngresoCalificacionPage({
             onClick={grabarCalificacion}
             aria-describedby={`${id}-grabar-nota`}
           >
-            {grabando ? 'Grabando…' : 'Grabar'}
+            {textoBotonGrabar(oficial && !original, grabando)}
           </button>
           <p className="ingreso-nota" id={`${id}-grabar-nota`}>
             {notaGrabar}

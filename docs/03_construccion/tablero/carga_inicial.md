@@ -196,3 +196,5 @@ NUAM-34 sigue *En progreso*.
 **Actualización (5-dic, tarde):** la HU-14 ya está en main (`1f8ec68..e701576`), con el OK del usuario.
 - El Tech Lead elige la **HU-12** (D30): fija el contrato del archivo en un solo lugar, y la HU-13 lo va a extender.
 - NUAM-32 y NUAM-62 pasan a *En progreso*. El encargo está en `HU-12_ver_formato.md`, y el programador reporta primero la revisión del §2.
+
+**Actualización (5-dic, noche):** la revisión de pares de la E2 se hace en una sola tanda al final, antes del 16-dic (adenda 3 de D15). El revisor queda por definir. NUAM-65 pasó a *Hecho*. NUAM-66 sigue en *Por hacer*, porque se denegó el permiso para moverla.

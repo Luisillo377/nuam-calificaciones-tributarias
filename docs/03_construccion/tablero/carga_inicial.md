@@ -180,3 +180,10 @@ La HU-10 parte solo cuando el Tech Lead emita su encargo.
 - resuelve Z-2 de D28.
 
 NUAM-34 pasa a *En progreso*. Encargo: `HU-14_publicar_oficiales.md`. El programador debe reportar primero la revisión del §2, antes de escribir la migración.
+
+**Actualización (4-dic):** la migración `20261203180000_publicar_oficiales.sql` de la HU-14 quedó aplicada en la nube, con el OK del usuario (adendas 3 y 4 de D29).
+- `db:test` dio 182 de 182; los advisors siguen en 19; la nube tiene 10 calificaciones, 0 sesiones y las 4 oficiales sin cambios.
+- La pantalla T1b, P14-U y P14-C están en el commit local `8e751a0`.
+- Falta: W-3 (el botón «Publicar»), el informe de break-ui, M1 a M3 con el usuario y la auditoría.
+
+NUAM-34 sigue *En progreso*.

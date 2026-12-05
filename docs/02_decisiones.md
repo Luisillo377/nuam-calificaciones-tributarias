@@ -1044,6 +1044,31 @@ Con esto, **solo cambian dos valores de HU08-K4** (Z-1 y Z-2). Las demás prueba
 **Decisión: migración aprobada para el db push**, con el OK del usuario.
 **Observación:** la prueba (i) crea una tabla con FK hacia `calificaciones` dentro de la transacción revertida. Eso bloquea escrituras sobre `calificaciones` durante los segundos que dura `db:test`. Se acepta porque `db:test` ya corre en la nube y no hay usuarios reales.
 
+**Adenda 4 (4-dic): migración aplicada y pantalla T1b (commit local `8e751a0`).**
+- El usuario autorizó el db push.
+- El Tech Lead verificó en la nube, con una consulta de solo lectura:
+  - la última migración es `20261203180000`;
+  - hay 10 calificaciones, 0 sesiones y ningún instrumento TP14;
+  - las oficiales 41 a 44 siguen sin `modificado_en`;
+  - `vincular_propias` es la única función DEFINER de `privado`.
+- El programador informó estos resultados:
+  - 182 de 182 en `db:test`;
+  - advisors en 19;
+  - 330 pruebas unitarias;
+  - 57 pruebas de API y 2 omitidas.
+
+| # | Consulta | Decisión del Tech Lead |
+|---|---|---|
+| W-1 | K8 de `seleccion.test.ts` cambia: la selección pasa de «solo el analista» a «analista o administrador». | **Se acepta.** Lo exige T1b, porque Corregir y Retirar necesitan una fila seleccionada. La prueba sigue fijando que los botones del analista son solo suyos y que el auditor no selecciona. Va en la auditoría con su antes y después. |
+| W-2 | El mensaje de vinculadas se escribe en singular cuando es 1: «1 corredora ya la tenía y la conserva como su ajuste.» | **Se acepta**, porque es mejor castellano. Desde 2 en adelante se usa el texto del encargo. |
+| W-3 | En el formulario de publicar, el botón sigue diciendo «Grabar». | **Se cambia a «Publicar»**, solo en el modo de publicar. El botón debe nombrar la acción. Además, la pantalla se titula «Publicar calificación oficial» y la respuesta es «Publicada.». En Corregir sigue «Grabar», igual que en Modificar. |
+
+**Orden para cerrar:**
+1. W-3 con su prueba unitaria.
+2. El informe de break-ui.
+3. M1 a M3, con el usuario iniciando sesión y su segundo factor.
+4. La auditoría con todas las evidencias.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

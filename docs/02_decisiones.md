@@ -1130,6 +1130,20 @@ La HU-15 queda al final, porque es Could.
 
 Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los límites, los textos de CAMPO, el «10.000» y el «10 MB» escritos a mano, y el párrafo de la página.
 
+**Adenda 2 (5-dic): construcción y break-ui (commits locales `e05b466` y `9741b8b`).** El programador informa:
+- `npm test` da 392 (las 332 de antes y 60 nuevas), sin cambiar ninguna prueba anterior; lint, tipos y build en verde;
+- `db:test` da 182/182 y `test:api` 57 más 2 omitidas;
+- la nube sigue con 10 calificaciones y 0 sesiones;
+- break-ui encontró 2 defectos de CSS y quedaron corregidos.
+
+| # | Punto | Decisión del Tech Lead |
+|---|---|---|
+| E-1 | Al bajar por las 36 filas en escritorio, los encabezados salen de la vista. El programador propone dejarlo así, porque `position: sticky` no se queda fijo dentro de un contenedor que solo se desplaza a lo ancho. | **No se acepta dejarlo así.** Sin «Largo» ni «Decimales» a la vista, la tabla deja de servir para lo que pide la HU. <br>**Solución:** el contenedor de la tabla se desplaza **en los dos ejes** (`overflow: auto`) y tiene alto máximo (por ejemplo, `max-height` en `dvh`, dejando visibles el título y Cerrar). Dentro de ese contenedor, `thead th` con `position: sticky; top: 0` sí se queda fijo. La columna «Campo» también va fija a la izquierda, para no perder la fila al desplazarse a lo ancho en el celular. <br>Se repite break-ui en escritorio, a 375 y a 320 px, y con teclado: el contenedor sigue con `tabIndex=0` y su nombre accesible. |
+| E-2 | Los 2 arreglos de CSS no tienen prueba unitaria, porque Vitest no lee `.css`. | **Se acepta.** Los respaldan las medidas del navegador y las capturas de antes y después. No se cambia la configuración de Vitest en esta HU. |
+| E-3 | «Descargar ejemplo» no se probó en el navegador. | **Se acepta que quede para M1.** Las pruebas unitarias ya comparan el contenido byte a byte. En M1, el archivo descargado se elige en la misma pantalla. |
+
+**M1 se autoriza después de E-1**, con su break-ui repetido.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

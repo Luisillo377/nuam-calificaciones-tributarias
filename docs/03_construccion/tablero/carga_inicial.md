@@ -57,7 +57,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-09 Ver el origen de cada calificación | E2 | Should | 2 | T12 | S3 | Luis Muñoz | 30 nov–2 dic (inicio el 30-nov, D26) | En revisión (cerrada técnicamente 30-nov) | encargo `HU-09_ver_origen.md` |
 | HU-10 Copiar una calificación como base | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic (inicio el 3-dic, D28) | En revisión (cerrada técnicamente 3-dic) | encargo `HU-10_copiar_calificacion.md` |
 | HU-11 Carga masiva de factores por CSV | E2 | Must | 8 | T16 | S3 | Matías Cerda | 7–10 dic (inicio el 30-nov, D27) | En revisión (cerrada técnicamente 3-dic) | encargo `HU-11_carga_factores_csv.md` |
-| HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | En progreso (inicio el 5-dic, D30) | encargo `HU-12_ver_formato.md` |
+| HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | En revisión (5-dic, D30 adenda 3) | encargo `HU-12_ver_formato.md` · auditoría `HU-12_ver_formato.md` |
 | HU-13 Carga masiva de montos (DJ 1948) | E2 | Should | 8 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
 | HU-14 Publicar las calificaciones oficiales de la Bolsa | E2 | Should | 5 | T18 | S3 | Matías Soto | 7–8 dic (inicio el 3-dic, D29) | En revisión (cierre técnico el 5-dic) | encargo `HU-14_publicar_oficiales.md` |
 | HU-15 Consultar y exportar como auditor | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
@@ -101,7 +101,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-29 | HU-09 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtarea NUAM-57 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-30 | HU-10 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-58 y NUAM-68 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-31 | HU-11 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-59, 60, 61 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67), salvo NUAM-34 (HU-14), en revisión desde el 5-dic (D29; NUAM-65 y 66), y NUAM-32 (HU-12), en progreso desde el 5-dic (D30; NUAM-62) |
+| NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67), salvo NUAM-34 (HU-14), en revisión desde el 5-dic (D29; NUAM-65 y 66), y NUAM-32 (HU-12), en revisión desde el 5-dic (D30; NUAM-62 en Hecho) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
 `NUAM-4` es una subtarea de ejemplo de la plantilla: la borra el dueño del sitio.
@@ -198,3 +198,7 @@ NUAM-34 sigue *En progreso*.
 - NUAM-32 y NUAM-62 pasan a *En progreso*. El encargo está en `HU-12_ver_formato.md`, y el programador reporta primero la revisión del §2.
 
 **Actualización (5-dic, noche):** la revisión de pares de la E2 se hace en una sola tanda al final, antes del 16-dic (adenda 3 de D15). El revisor queda por definir. NUAM-65 pasó a *Hecho*. NUAM-66 sigue en *Por hacer*, porque se denegó el permiso para moverla.
+
+**Actualización (5-dic, cierre de la HU-12):** E-1 quedó corregido y M1 en verde, sin grabar nada. La nube sigue con 10 calificaciones y 0 sesiones (adenda 3 de D30).
+- NUAM-62 pasa a *Hecho* y NUAM-32 a *En revisión*; la revisión de pares queda para la tanda final de la E2.
+- Falta el `git push`, con el OK del usuario.

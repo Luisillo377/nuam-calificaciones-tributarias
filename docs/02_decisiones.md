@@ -1144,6 +1144,20 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 
 **M1 se autoriza después de E-1**, con su break-ui repetido.
 
+**Adenda 3 (5-dic): cierre técnico de la HU-12 (commits locales `d395be9` y `2a5bc2d`).** El Tech Lead revisó el diff de E-1 y la auditoría, y comprobó la nube con SQL de solo lectura: 0 sesiones, 10 calificaciones y ninguna con descripción «EJEMPLO».
+- **E-1 cumplido en el modo tabla (40rem o más).**
+  - El marco usa `overflow: auto` y `max-height: max(16rem, calc(100dvh - 13rem))`.
+  - `thead th` es sticky y la esquina «Campo» queda fija en los dos ejes.
+  - En M1.3 se desplazó 1899 px hacia abajo y 165 a la derecha, y los títulos y «Campo» quedaron a 1 px del borde.
+- **Consulta del programador: E-1 bajo 40rem (tarjetas).**
+  - **Se acepta dejar las tarjetas como están.** E-1 pedía «Campo» fijo para no perder de qué fila se trata al desplazarse a lo ancho.
+  - Las tarjetas no se desplazan a lo ancho, y cada una empieza con el nombre del campo y lleva la etiqueta en cada dato. Así, el objetivo de E-1 se cumple por diseño.
+  - Volver a la tabla a 375 px mostraría de nuevo solo columna y media, que es el defecto que corrigió el break-ui. **No es deuda.**
+- **M1 en verde**, con 5 capturas: ver formato, Esc, y el ejemplo descargado y elegido con «1 fila · 0 con errores», sin grabar.
+- **Pruebas:** `npm test` da 392; lint, tipos y build en verde; `db:test` 182/182 y `test:api` 57 + 2 sin cambios (F-7). gitleaks no encontró nada.
+- NUAM-62 pasa a *Hecho* y NUAM-32 a *En revisión*; la revisión de pares queda para la tanda final de la E2 (adenda 3 de D15).
+- Falta el `git push`, con el OK del usuario.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

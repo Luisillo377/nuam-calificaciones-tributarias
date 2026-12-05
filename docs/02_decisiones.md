@@ -1118,6 +1118,18 @@ La HU-15 queda al final, porque es Could.
 
 **Fuera de alcance (no es deuda; son otras HU):** el formato de montos y su carga (HU-13), exportar (HU-15) y la carga de oficiales por CSV (no está en el backlog).
 
+**Adenda 1 (5-dic): revisión del §2 del encargo, Z-1 a Z-5.** El programador armó la tabla de las 36 columnas con lo que hace el código hoy y la comparó con D27 A-2. Coinciden, salvo cinco puntos. Las reglas que A-2 no menciona, pero que vienen de D23 M-3 y A-4, se aceptan como están.
+
+| # | Punto | Decisión del Tech Lead |
+|---|---|---|
+| Z-1 | `leerCsv` reconoce las columnas por su nombre, en cualquier orden. | **(a)** En el diálogo, la columna se llama **«Orden en el ejemplo»** y no «Posición». Se agrega la regla: «las columnas se reconocen por su nombre y pueden ir en otro orden». El código no cambia. No se rechazan archivos que hoy son válidos. |
+| Z-2 | SEC_EVE acepta hasta 9 dígitos en las dos capas, que es el mismo límite del ingreso manual. | **(a)** Se documenta así: largo 9, con ceros a la izquierda aceptados. No hay migración, porque 999.999.999 alcanza de sobra. |
+| Z-3 | MERCADO solo acepta mayúsculas. | **(a)** Se documenta: «2 letras en mayúsculas; hoy solo existe AC». Es la regla de la base desde la HU-06, y la HU-12 no toca la base (F-7). |
+| Z-4 | El código mide 10 MiB y el texto dice 10 MB. | **(a)** Se mantiene el código y se escribe «hasta 10 MB», como lo muestran Windows y Excel. El número sale del contrato, no queda escrito a mano. |
+| Z-5 | Para que M1 dé 0 errores, el NEMO del ejemplo tiene que existir. | **(a)** El ejemplo usa AC, AIG, 2025, 30-09-2025, la secuencia 900030 y factores que suman 1 o menos. **Agregado:** la DESCRIPCION del ejemplo dice «EJEMPLO, reemplazar por la descripción real», para que nadie grabe el ejemplo creyendo que es un dato real. M1 no graba. |
+
+Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los límites, los textos de CAMPO, el «10.000» y el «10 MB» escritos a mano, y el párrafo de la página.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

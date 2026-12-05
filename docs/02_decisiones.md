@@ -1069,6 +1069,11 @@ Con esto, **solo cambian dos valores de HU08-K4** (Z-1 y Z-2). Las demás prueba
 3. M1 a M3, con el usuario iniciando sesión y su segundo factor.
 4. La auditoría con todas las evidencias.
 
+**Adenda 5 (4-dic): C-1, M2 no cuadraba.**
+- El programador revisó el guion y encontró un problema en M2. En M1 la oficial se publica con F8 = 0,6 y F11 = 0,4. M2 pedía corregir solo F8 a 0,7, y con eso la suma de F8 a F16 queda en 1,1. La regla de la HU-07 deshabilita Grabar, así que M2 no se podía completar.
+- **Error del Tech Lead al escribir M2. Se acepta la propuesta:** Paula corrige F8 = 0,7 y F11 = 0,3, que suman 1, igual que en P14-C (b). Andrés ve la oficial con 0,7 y 0,3. El ajuste de María (F8 = 0,5 y F11 = 0,4, suma 0,9) no cambia. Se corrigió la fila M2 del encargo.
+- El informe de break-ui (commit `0608a91`) se recibe: corrigió los tres textos que seguían diciendo «grabar» junto al botón «Publicar».
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

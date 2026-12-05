@@ -1074,6 +1074,15 @@ Con esto, **solo cambian dos valores de HU08-K4** (Z-1 y Z-2). Las demás prueba
 - **Error del Tech Lead al escribir M2. Se acepta la propuesta:** Paula corrige F8 = 0,7 y F11 = 0,3, que suman 1, igual que en P14-C (b). Andrés ve la oficial con 0,7 y 0,3. El ajuste de María (F8 = 0,5 y F11 = 0,4, suma 0,9) no cambia. Se corrigió la fila M2 del encargo.
 - El informe de break-ui (commit `0608a91`) se recibe: corrigió los tres textos que seguían diciendo «grabar» junto al botón «Publicar».
 
+**Nota de cierre (5-dic): HU-14 cerrada técnicamente.**
+- **Verificado por el Tech Lead en la nube (SQL de solo lectura):** 10 calificaciones, 0 sesiones, 0 filas con la secuencia 900020 y las oficiales 41 a 44 con `modificado_en` nulo.
+- **Verificado por el Tech Lead en el repositorio:** gitleaks sin hallazgos en los 13 commits sin push; 17 capturas de M1 a M3.
+- **La auditoría (`2b92339`)** traza P-1 a P-8, Q-1 a Q-5, Z-1 a Z-3, W-1 a W-3 y C-1, y muestra K4 y K8 con su antes y su después.
+- **Pruebas reportadas por el programador:** db:test 182/182, npm test 332/332, test:api 57 más 2 omitidas, advisors en 19.
+- **Se acepta no volver a correr `test:api` después de W-3**, porque son solo textos de la pantalla. M1 a M3 ejercieron las mismas RPC de punta a punta contra la nube.
+- **Se acepta el orden distinto de M3.1 y M2.5**, porque ninguno cambia datos. **Se acepta el clic equivocado de M2.1**, porque no se grabó y la bitácora lo confirma.
+- **Pendiente:** el `git push`, con el OK del usuario, y la revisión de pares de la E2 (D15). Las 4 oficiales de demostración siguen con sus factores en cero; es tarea operativa del administrador cuando el cliente entregue los valores (Z-4b).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

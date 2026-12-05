@@ -59,7 +59,7 @@ Columnas: **Por hacer · En progreso · En revisión · Hecho**.
 | HU-11 Carga masiva de factores por CSV | E2 | Must | 8 | T16 | S3 | Matías Cerda | 7–10 dic (inicio el 30-nov, D27) | En revisión (cerrada técnicamente 3-dic) | encargo `HU-11_carga_factores_csv.md` |
 | HU-12 Ver el formato del archivo de carga | E2 | Should | 2 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
 | HU-13 Carga masiva de montos (DJ 1948) | E2 | Should | 8 | T17 | S3 | Matías Soto | 9–11 dic | Por hacer | — |
-| HU-14 Publicar las calificaciones oficiales de la Bolsa | E2 | Should | 5 | T18 | S3 | Matías Soto | 7–8 dic (inicio el 3-dic, D29) | En progreso | encargo `HU-14_publicar_oficiales.md` |
+| HU-14 Publicar las calificaciones oficiales de la Bolsa | E2 | Should | 5 | T18 | S3 | Matías Soto | 7–8 dic (inicio el 3-dic, D29) | En revisión (cierre técnico el 5-dic) | encargo `HU-14_publicar_oficiales.md` |
 | HU-15 Consultar y exportar como auditor | E2 | Could | 3 | T19 | S3 | Luis Muñoz | 9–11 dic | Por hacer | — |
 | HU-16 Enviar la declaración al SII | — | Won't | — | — | Backlog | — | — | Resuelta «Won't do» | Tabla 12 |
 
@@ -101,7 +101,7 @@ Sitio `lfelipem25.atlassian.net`, proyecto **NUAM** (clave NUAM). Sprints: S1 = 
 | NUAM-29 | HU-09 | S3 | En revisión desde el 30-nov (cerrada técnicamente; subtarea NUAM-57 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-30 | HU-10 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-58 y NUAM-68 Hecho; revisión de pares de la E2 según D15) |
 | NUAM-31 | HU-11 | S3 | En revisión desde el 3-dic (cerrada técnicamente; subtareas NUAM-59, 60, 61 Hecho; revisión de pares de la E2 según D15) |
-| NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67), salvo NUAM-34 (HU-14), en progreso desde el 3-dic (D29; NUAM-65 y 66) |
+| NUAM-32..35 | HU-12 a HU-15 | S3 | Por hacer (subtareas NUAM-62..67), salvo NUAM-34 (HU-14), en revisión desde el 5-dic (D29; NUAM-65 y 66) |
 | NUAM-36 | HU-16 (Won't) | Backlog | Por hacer, etiqueta `Wont` |
 
 `NUAM-4` es una subtarea de ejemplo de la plantilla: la borra el dueño del sitio.
@@ -187,3 +187,8 @@ NUAM-34 pasa a *En progreso*. Encargo: `HU-14_publicar_oficiales.md`. El program
 - Falta: W-3 (el botón «Publicar»), el informe de break-ui, M1 a M3 con el usuario y la auditoría.
 
 NUAM-34 sigue *En progreso*.
+
+**Actualización (5-dic):** se cierra técnicamente la HU-14.
+- M1 a M3 quedaron en verde, con 17 capturas.
+- La nube quedó con 10 calificaciones, 0 sesiones y las 4 oficiales sin cambios.
+- NUAM-34 pasa a *En revisión* y queda pendiente el `git push`, con el OK del usuario.

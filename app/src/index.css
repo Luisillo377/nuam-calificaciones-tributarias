@@ -1943,6 +1943,8 @@ a.boton {
 .carga-elegir {
   display: grid;
   gap: 0.75rem;
+  /* HU-12 · break-ui: la tarjeta no tenía margen interno y el texto tocaba el borde */
+  padding: 1.25rem;
 }
 
 .carga-encabezado {
@@ -2168,4 +2170,229 @@ a.boton {
 
 .carga-vacio {
   color: var(--texto-suave);
+}
+
+/* ---------- Ver formato (HU-12, D30 F-3 y F-6) ------------------------- */
+.carga-formato {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* El diálogo de formato es más ancho que una confirmación: 36 filas × 8 columnas */
+.dialogo-ancho {
+  width: min(60rem, calc(100vw - 2rem));
+  padding-top: 0;
+}
+
+/* Título y Cerrar quedan a la vista al bajar por las 36 filas */
+.dialogo-cabecera {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.25rem 0 0.75rem;
+  background: var(--superficie);
+}
+
+.dialogo-cabecera .boton {
+  flex-shrink: 0;
+}
+
+.formato-aviso {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radio);
+  background: var(--info-fondo);
+  color: var(--texto);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+/* La tabla se desplaza dentro de su marco; la página no (F-6) */
+.formato-tabla-marco {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.formato-tabla-marco:focus-visible {
+  outline: none;
+  box-shadow: var(--foco);
+}
+
+.formato-tabla {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.formato-tabla caption {
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  font-weight: 600;
+  color: var(--texto-suave);
+  font-size: 0.8125rem;
+}
+
+.formato-tabla th,
+.formato-tabla td {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--borde);
+  text-align: left;
+  vertical-align: top;
+  background: var(--superficie);
+}
+
+.formato-tabla thead th {
+  background: var(--superficie-2);
+  color: var(--texto-suave);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.formato-tabla .formato-orden {
+  width: 4.5rem;
+  white-space: normal;
+  text-align: right;
+}
+
+/* Campo queda fijo a la izquierda al deslizar: así cada regla se lee junto a su columna */
+.formato-tabla .formato-campo {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 9.5rem;
+  max-width: 13rem;
+  box-shadow: 1px 0 0 var(--borde);
+  font-weight: 600;
+}
+
+.formato-nombre {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--texto-suave);
+  font-size: 0.75rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* Los ejemplos se leen enteros: una fecha o un factor nunca se cortan; la descripción se ajusta por palabras */
+.formato-tabla td.formato-ejemplo {
+  min-width: 10rem;
+  max-width: 14rem;
+}
+
+.formato-tabla td.formato-ejemplo code {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.formato-tabla .formato-obligatorio {
+  white-space: nowrap;
+}
+
+.formato-regla {
+  min-width: 16rem;
+}
+
+.formato-subtitulo {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.formato-reglas {
+  margin: 0 0 1.5rem;
+  padding-left: 1.25rem;
+  color: var(--texto);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.formato-reglas li + li {
+  margin-top: 0.25rem;
+}
+
+/* F-6 · Bajo 40rem la tabla se apila: una tarjeta por columna del archivo, con su etiqueta en cada dato */
+@media (max-width: 40rem) {
+  .dialogo-ancho {
+    /* el max-width del navegador para <dialog> (100% − 2em − 6px) no deja usar el ancho */
+    width: calc(100vw - 1rem);
+    max-width: calc(100vw - 1rem);
+    padding-inline: 1rem;
+  }
+  .formato-tabla-marco {
+    overflow-x: visible;
+  }
+  .formato-tabla,
+  .formato-tabla tbody,
+  .formato-tabla tr,
+  .formato-tabla th,
+  .formato-tabla td {
+    display: block;
+  }
+  .formato-tabla thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .formato-tabla caption {
+    display: block;
+  }
+  /* El nombre del campo encabeza cada tarjeta (va primero en la vista, no en el DOM) */
+  .formato-tabla tbody tr {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem 0 0.75rem;
+    border-top: 1px solid var(--borde);
+  }
+  .formato-tabla tbody .formato-campo {
+    order: -1;
+    padding-bottom: 0.375rem;
+  }
+  .formato-tabla th,
+  .formato-tabla td {
+    border-top: 0;
+    padding: 0.25rem 0.75rem;
+    min-width: 0;
+    max-width: none;
+  }
+  .formato-tabla .formato-campo {
+    position: static;
+    box-shadow: none;
+    max-width: none;
+    font-size: 0.9375rem;
+  }
+  .formato-tabla td {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .formato-tabla td::before {
+    content: attr(data-etiqueta);
+    color: var(--texto-suave);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+  .formato-tabla .formato-orden {
+    width: auto;
+    text-align: left;
+  }
+  /* Sin el ancho de escritorio (pesa más que .formato-tabla td): el ejemplo usa toda su columna y solo se corta entre palabras */
+  .formato-tabla td.formato-ejemplo {
+    min-width: 0;
+    max-width: none;
+  }
 }

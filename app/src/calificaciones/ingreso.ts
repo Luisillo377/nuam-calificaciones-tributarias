@@ -434,14 +434,23 @@ export interface CatalogosIngreso {
   columnas: Record<number, string>
 }
 
+/**
+ * numero → nombre oficial de columnas_sii (D6). Si la lectura falla devuelve {}
+ * y quien la usa muestra solo «F8» (HU-07; HU-12 la reutiliza en «Ver formato»).
+ */
+export async function leerNombresColumnas(cliente: Cliente): Promise<Record<number, string>> {
+  const c = await cliente.from('columnas_sii').select('numero, nombre_oficial').order('numero')
+  return Object.fromEntries((c.data ?? []).map((x) => [x.numero, x.nombre_oficial]))
+}
+
 export async function cargarCatalogosIngreso(cliente: Cliente): Promise<CatalogosIngreso> {
-  const [m, c] = await Promise.all([
+  const [m, columnas] = await Promise.all([
     cliente.from('mercados').select('codigo, nombre, calculo_automatico').order('nombre'),
-    cliente.from('columnas_sii').select('numero, nombre_oficial').order('numero'),
+    leerNombresColumnas(cliente),
   ])
   if (m.error) throw new Error('mercados')
   return {
     mercados: (m.data ?? []).map((x) => ({ valor: x.codigo, texto: x.nombre, calculo: x.calculo_automatico })),
-    columnas: Object.fromEntries((c.data ?? []).map((x) => [x.numero, x.nombre_oficial])),
+    columnas,
   }
 }

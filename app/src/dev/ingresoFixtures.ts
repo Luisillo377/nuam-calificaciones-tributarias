@@ -23,7 +23,7 @@ const FACTORES_HDU: FactorCalculado[] = COLUMNAS_FACTOR.map((n) => ({
   factor: HDU[n]?.[1] ?? '0.00000000',
 }))
 
-const NOMBRES: Record<number, string> = {
+export const NOMBRES: Record<number, string> = {
   8: 'Con crédito por IDPC generados a contar del 01.01.2017',
   9: 'Con crédito por IDPC acumulados hasta el 31.12.2016',
   10: 'Con derecho a crédito por pago de IDPC voluntario',

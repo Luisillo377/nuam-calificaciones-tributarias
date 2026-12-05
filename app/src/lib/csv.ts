@@ -12,16 +12,29 @@
  *    columnas, para que la vista previa una las dos capas sin repetir (Z-4).
  *  · Factores con coma decimal, de 0 a 1 y hasta 8 decimales; 9 decimales son un
  *    error: no se redondea (A-2). La suma F8–F16 se hace con BigInt (RNF-02).
+ * HU-12 · Las columnas, los largos y los límites salen del contrato único
+ * (formatoCsv.ts, D30 F-2); aquí solo quedan las expresiones que los aplican.
  */
 import Papa from 'papaparse'
 import { COLUMNAS_SUMA } from '../calificaciones/ingreso.ts'
-import { mensajeError, FILAS_MAXIMAS, type ErrorCelda, type FilaCarga } from '../calificaciones/carga.ts'
+import { mensajeError, type ErrorCelda, type FilaCarga } from '../calificaciones/carga.ts'
 import { escaladoATexto, factorChilenoATexto, sumarFactores, UNO_ESCALADO } from './formato.ts'
+import {
+  COLUMNAS_CABECERA,
+  COLUMNAS_CSV,
+  COLUMNAS_FACTORES,
+  DECIMALES_FACTOR,
+  EJERCICIO_MINIMO,
+  FILAS_MAXIMAS,
+  LARGO_DESCRIPCION,
+  LARGO_MERCADO,
+  LARGO_NEMO,
+  LARGO_SECUENCIA,
+  mensajeFilasDeMas,
+  SEPARADOR,
+} from './formatoCsv.ts'
 
-export const COLUMNAS_CABECERA = ['EJERCICIO', 'MERCADO', 'NEMO', 'FEC_PAGO', 'SEC_EVE', 'DESCRIPCION'] as const
-export const COLUMNAS_FACTORES: readonly string[] = Array.from({ length: 30 }, (_, i) => `F${i + 8}`)
-export const COLUMNAS_CSV: readonly string[] = [...COLUMNAS_CABECERA, ...COLUMNAS_FACTORES]
-export const ENCABEZADO_EJEMPLO = COLUMNAS_CSV.join(';')
+export { COLUMNAS_CABECERA, COLUMNAS_CSV, COLUMNAS_FACTORES, ENCABEZADO_EJEMPLO } from './formatoCsv.ts'
 
 /** Una fila tal como viene en el archivo, para la vista previa. */
 export interface FilaVista {
@@ -39,6 +52,9 @@ export interface ResultadoCsv {
 }
 
 const FECHA = /^(\d{2})-(\d{2})-(\d{4})$/
+const MERCADO = new RegExp(`^[A-Z]{${LARGO_MERCADO}}$`)
+const NEMO = new RegExp(`^[A-Z0-9]{1,${LARGO_NEMO}}$`)
+const SECUENCIA = new RegExp(`^[0-9]{1,${LARGO_SECUENCIA}}$`)
 
 function fechaExiste(texto: string): boolean {
   const m = FECHA.exec(texto)
@@ -54,27 +70,27 @@ function errorCabecera(columna: string, valor: string, hoy: Date): { codigo: str
   const v = valor.trim()
   switch (columna) {
     case 'EJERCICIO':
-      return /^\d{4}$/.test(v) && Number.parseInt(v, 10) >= 2000 && Number.parseInt(v, 10) <= hoy.getFullYear()
+      return /^\d{4}$/.test(v) && Number.parseInt(v, 10) >= EJERCICIO_MINIMO && Number.parseInt(v, 10) <= hoy.getFullYear()
         ? null
         : { codigo: 'CABECERA_INCOMPLETA', detalle: 'ejercicio' }
     case 'MERCADO':
-      return /^[A-Z]{2}$/.test(v) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'mercado' }
+      return MERCADO.test(v) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'mercado' }
     case 'NEMO':
-      return /^[A-Z0-9]{1,20}$/.test(v.toUpperCase()) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'instrumento' }
+      return NEMO.test(v.toUpperCase()) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'instrumento' }
     case 'FEC_PAGO':
       return fechaExiste(v) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'fecha_pago' }
     case 'SEC_EVE':
-      return /^\d{1,9}$/.test(v) && !/^0+$/.test(v) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'secuencia_evento' }
+      return SECUENCIA.test(v) && !/^0+$/.test(v) ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'secuencia_evento' }
     case 'DESCRIPCION': {
       // la base cuenta caracteres, no unidades UTF-16 (un emoji es uno)
       const largo = [...v].length
-      return largo > 0 && largo <= 200 ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'descripcion' }
+      return largo > 0 && largo <= LARGO_DESCRIPCION ? null : { codigo: 'CABECERA_INCOMPLETA', detalle: 'descripcion' }
     }
   }
   return null
 }
 
-const FACTOR_CSV = /^\d+(?:,\d{1,8})?$/
+const FACTOR_CSV = new RegExp(`^[0-9]+(?:,[0-9]{1,${DECIMALES_FACTOR}})?$`)
 
 function error(fila: number, columna: string, codigo: string, detalle: string | null = null): ErrorCelda {
   return { fila, columna, codigo, mensaje: mensajeError(codigo, columna, detalle) }
@@ -87,7 +103,7 @@ export function sinBom(texto: string): string {
 
 /** Lee y valida el texto del CSV. No toca la red. */
 export function leerCsv(texto: string, hoy: Date = new Date()): ResultadoCsv {
-  const r = Papa.parse<string[]>(sinBom(texto), { delimiter: ';', header: false, dynamicTyping: false, skipEmptyLines: false })
+  const r = Papa.parse<string[]>(sinBom(texto), { delimiter: SEPARADOR, header: false, dynamicTyping: false, skipEmptyLines: false })
   const registros = r.data
   const vacio: ResultadoCsv = { erroresArchivo: [], vista: [], filas: [], errores: [] }
   if (registros.length === 0 || registros[0].every((c) => c.trim() === '')) {
@@ -115,7 +131,7 @@ export function leerCsv(texto: string, hoy: Date = new Date()): ResultadoCsv {
   }
   if (datos.length === 0) return { ...vacio, erroresArchivo: ['El archivo no tiene filas de datos.'] }
   if (datos.length > FILAS_MAXIMAS) {
-    return { ...vacio, erroresArchivo: [`El archivo tiene ${datos.length.toLocaleString('es-CL')} filas; el máximo es 10.000.`] }
+    return { ...vacio, erroresArchivo: [mensajeFilasDeMas(datos.length)] }
   }
 
   const vista: FilaVista[] = []

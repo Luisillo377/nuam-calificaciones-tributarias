@@ -1,19 +1,33 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { FILAS_MAXIMAS, TAMANO_MAXIMO, puedeGrabarCarga, rutaUnica, unirErrores, type ErrorCelda } from '../calificaciones/carga'
+import { puedeGrabarCarga, rutaUnica, unirErrores, type ErrorCelda } from '../calificaciones/carga'
+import { DialogoFormato, type EstadoNombres } from '../calificaciones/DialogoFormato'
 import { FUENTE_CARGA, type FuenteCarga } from '../calificaciones/fuenteCarga'
 import { Aviso } from '../componentes/PantallaAcceso'
-import { COLUMNAS_CSV, ENCABEZADO_EJEMPLO, leerArchivo, type ResultadoCsv } from '../lib/csv'
+import { leerArchivo, type ResultadoCsv } from '../lib/csv'
+import { descargarArchivo } from '../lib/descarga'
+import {
+  blobEjemplo,
+  COLUMNAS_CSV,
+  ENCABEZADO_EJEMPLO,
+  mensajeDemasiadoGrande,
+  NOMBRE_EJEMPLO,
+  PARRAFO_ARCHIVO,
+  TAMANO_MAXIMO,
+} from '../lib/formatoCsv'
 
 /**
  * HU-11 · «Carga x Factor» (RF-11, D27 A-7). Solo el analista (la ruta usa
  * SoloRoles y la base lo exige otra vez).
- *  1. Elegir un .csv de hasta 10 MB.
+ *  1. Elegir un .csv de hasta 10 MB (TAMANO_MAXIMO).
  *  2. Leerlo en el navegador (csv.ts) y mostrar TODAS las filas, virtualizadas.
  *  3. Con cero errores en el navegador, validar en la base (validar_carga_factores).
  *  4. Con cero errores en las dos capas, Grabar sube el archivo a Storage y llama
  *     a grabar_carga_factores (todo o nada).
  * Los errores de las dos capas se unen sin repetir el par (fila, columna).
+ * HU-12 · «Ver formato» abre el diálogo del contrato (D30 F-3 y F-6) y
+ * «Descargar ejemplo» genera el .csv de ejemplo en el navegador (F-4). Los
+ * textos y límites salen de formatoCsv.ts (F-2).
  */
 
 type Fase =
@@ -40,6 +54,38 @@ export default function CargaFactoresPage({ fuente = FUENTE_CARGA }: { fuente?: 
   const [fase, setFase] = useState<Fase>({ tipo: 'inicio' })
   const [aviso, setAviso] = useState<string | null>(null)
   const [destino, setDestino] = useState<{ fila: number; columna: string } | null>(null)
+  const [verFormato, setVerFormato] = useState(false)
+  const [nombres, setNombres] = useState<Record<number, string>>({})
+  const [estadoNombres, setEstadoNombres] = useState<EstadoNombres | null>(null)
+  const botonFormato = useRef<HTMLButtonElement>(null)
+  const devolverFoco = useRef(false)
+
+  function abrirFormato() {
+    setVerFormato(true)
+    // Los nombres de F8 a F37 se leen una sola vez, al abrir por primera vez (o de nuevo si fallaron)
+    if (estadoNombres === 'listo' || estadoNombres === 'cargando') return
+    setEstadoNombres('cargando')
+    fuente
+      .nombresFactores()
+      .then((n) => {
+        setNombres(n)
+        setEstadoNombres(Object.keys(n).length > 0 ? 'listo' : 'error')
+      })
+      .catch(() => setEstadoNombres('error'))
+  }
+
+  function cerrarFormato() {
+    devolverFoco.current = true
+    setVerFormato(false)
+  }
+
+  // El foco vuelve a «Ver formato» cuando el diálogo ya se cerró: mientras está
+  // abierto con showModal(), el resto de la página es inerte y focus() no hace nada
+  useEffect(() => {
+    if (verFormato || !devolverFoco.current) return
+    devolverFoco.current = false
+    botonFormato.current?.focus()
+  }, [verFormato])
 
   const errores = useMemo(() => unirErrores(lectura?.errores ?? [], erroresBase), [lectura, erroresBase])
   const porCelda = useMemo(() => {
@@ -65,16 +111,14 @@ export default function CargaFactoresPage({ fuente = FUENTE_CARGA }: { fuente?: 
     setValidadaEnBase(false)
     setArchivo(f)
     if (!f) return setFase({ tipo: 'inicio' })
-    // A-7 y S1: solo .csv, hasta 10 MB
+    // A-7 y S1: solo .csv, hasta TAMANO_MAXIMO
     if (!/\.csv$/i.test(f.name)) {
       setFase({ tipo: 'inicio' })
       return setAviso('El archivo debe ser un .csv (separado por punto y coma). Los .xlsx, .txt u otros no se aceptan.')
     }
     if (f.size > TAMANO_MAXIMO) {
       setFase({ tipo: 'inicio' })
-      // Hacia arriba: con redondeo normal, 10 MB y 1 byte se leería «pesa 10 MB; el máximo es 10 MB»
-      const mb = Math.ceil((f.size / 1024 / 1024) * 10) / 10
-      return setAviso(`El archivo pesa ${mb.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB y el máximo es 10 MB.`)
+      return setAviso(mensajeDemasiadoGrande(f.size))
     }
     setFase({ tipo: 'leyendo' })
     const r = await leerArchivo(f)
@@ -132,13 +176,18 @@ export default function CargaFactoresPage({ fuente = FUENTE_CARGA }: { fuente?: 
         <h2 className="ingreso-subtitulo" id={`${id}-elegir`}>
           Archivo
         </h2>
-        <p className="contenido-texto">
-          CSV separado por punto y coma (como lo guarda Excel en Chile), con este encabezado en la primera fila. Los factores van con coma decimal, de 0 a
-          1 y hasta 8 decimales; un factor vacío vale 0. Hasta 10 MB y {numero(FILAS_MAXIMAS)} filas.
-        </p>
+        <p className="contenido-texto">{PARRAFO_ARCHIVO}</p>
         <code className="carga-encabezado" tabIndex={0} aria-label="Encabezado del archivo">
           {ENCABEZADO_EJEMPLO}
         </code>
+        <div className="carga-formato">
+          <button ref={botonFormato} type="button" className="boton boton-secundario" onClick={abrirFormato} aria-haspopup="dialog">
+            Ver formato
+          </button>
+          <button type="button" className="boton boton-secundario" onClick={() => descargarArchivo(blobEjemplo(), NOMBRE_EJEMPLO)}>
+            Descargar ejemplo
+          </button>
+        </div>
         <div className="carga-elegir-fila">
           <input
             ref={entrada}
@@ -196,6 +245,8 @@ export default function CargaFactoresPage({ fuente = FUENTE_CARGA }: { fuente?: 
           onIr={(e) => setDestino({ fila: e.fila, columna: e.columna })}
         />
       )}
+
+      {verFormato && <DialogoFormato nombres={nombres} estadoNombres={estadoNombres ?? 'cargando'} alCerrar={cerrarFormato} />}
 
       <div className="ingreso-acciones">
         <Link to="/calificaciones" className="boton boton-secundario">

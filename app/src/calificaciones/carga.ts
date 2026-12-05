@@ -14,12 +14,14 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../lib/database.types.ts'
+import { MENSAJE_CAMPO, MENSAJE_DEMASIADAS_FILAS, MENSAJE_SUBIDA } from '../lib/formatoCsv.ts'
+
+// HU-12 · Los límites y los textos de cada campo viven en el contrato único (formatoCsv.ts, D30 F-2)
+export { FILAS_MAXIMAS, TAMANO_MAXIMO } from '../lib/formatoCsv.ts'
 
 type Cliente = SupabaseClient<Database>
 
 export const BUCKET_CARGAS = 'cargas-csv'
-export const TAMANO_MAXIMO = 10 * 1024 * 1024
-export const FILAS_MAXIMAS = 10000
 
 /** Una fila del archivo como la recibe la base (D27 A-4): todo como texto. */
 export interface FilaCarga {
@@ -60,14 +62,7 @@ export function rutaUnica(corredorId: number, nombre: string, hoy: Date = new Da
 
 // ---------- Mensajes para la persona ------------------------------------------
 
-const CAMPO: Record<string, string> = {
-  EJERCICIO: 'El ejercicio debe ser un año entre 2000 y el actual.',
-  MERCADO: 'El mercado no es válido.',
-  NEMO: 'El instrumento lleva solo letras y números, hasta 20.',
-  FEC_PAGO: 'La fecha de pago debe existir y escribirse como DD-MM-AAAA.',
-  SEC_EVE: 'La secuencia es un número entero mayor que 0.',
-  DESCRIPCION: 'Indica la descripción (hasta 200 caracteres).',
-}
+const CAMPO: Record<string, string> = MENSAJE_CAMPO
 
 /** El texto que se muestra en la celda o en la fila para cada código (D27 A-4). */
 export function mensajeError(codigo: string, columna: string, detalle?: string | null): string {
@@ -107,7 +102,7 @@ export function traducirErrorCarga(error: { code?: string; message?: string } | 
     case 'CARGA_INVALIDA':
       return 'El archivo no tiene el formato esperado.'
     case 'CARGA_DEMASIADO_GRANDE':
-      return 'El archivo tiene más de 10.000 filas.'
+      return MENSAJE_DEMASIADAS_FILAS
   }
   if (error?.code === '57014') return 'La carga tardó demasiado y no se grabó nada. Intenta de nuevo en unos minutos.'
   return status === 0 || !error?.code ? MENSAJE_RED : 'No se pudo completar la carga. Intenta de nuevo en unos minutos.'
@@ -157,7 +152,7 @@ export async function validarEnBase(cliente: Cliente, filas: ReadonlyArray<FilaC
 
 export async function subirArchivo(cliente: Cliente, ruta: string, contenido: Blob): Promise<ResultadoSubir> {
   const r = await cliente.storage.from(BUCKET_CARGAS).upload(ruta, contenido, { contentType: 'text/csv', upsert: false })
-  if (r.error) return { ok: false, mensaje: 'No se pudo subir el archivo. Revisa que sea un .csv de hasta 10 MB e intenta de nuevo.' }
+  if (r.error) return { ok: false, mensaje: MENSAJE_SUBIDA }
   return { ok: true, ruta }
 }
 

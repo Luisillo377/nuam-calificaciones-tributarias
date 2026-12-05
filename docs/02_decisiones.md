@@ -1083,6 +1083,39 @@ Con esto, **solo cambian dos valores de HU08-K4** (Z-1 y Z-2). Las demás prueba
 - **Se acepta el orden distinto de M3.1 y M2.5**, porque ninguno cambia datos. **Se acepta el clic equivocado de M2.1**, porque no se grabó y la bitácora lo confirma.
 - **Pendiente:** el `git push`, con el OK del usuario, y la revisión de pares de la E2 (D15). Las 4 oficiales de demostración siguen con sus factores en cero; es tarea operativa del administrador cuando el cliente entregue los valores (Z-4b).
 
+### D30: siguiente HU y diseño de «Ver formato» del archivo de carga · Decidida por el Tech Lead (5-dic-2026; HU-12, RF-13, D5, D27)
+
+**Orden.** Quedan la HU-12 (Should, 2 puntos), la HU-13 (Should, 8) y la HU-15 (Could, 3). **Se elige la HU-12**, por tres razones:
+- el plan la pone antes que la HU-13, y las dos comparten fechas (9 al 11 de diciembre);
+- es la que fija **el contrato del archivo en un solo lugar**, y la HU-13 lo va a extender con el formato de montos, en vez de crear un segundo formato;
+- es chica y no toca la base.
+
+La HU-15 queda al final, porque es Could.
+
+**La historia:** *«Como analista tributario, quiero ver el formato esperado del archivo antes de cargarlo, para preparar el CSV sin errores.»* Subtarea T1 (NUAM-62): ventana con los campos, tipos, largos y un ejemplo. Criterio del plan de pruebas: cada campo con su posición, tipo, largo, decimales, si es obligatorio y un ejemplo (Unitarias · manual).
+
+**Lo que ya existe (revisado el 5-dic en el código):**
+- `lib/csv.ts` define `COLUMNAS_CABECERA`, `COLUMNAS_FACTORES` y `ENCABEZADO_EJEMPLO`, y aplica las reglas con expresiones regulares en `errorCabecera` y `FACTOR_CSV`.
+- `carga.ts` tiene los límites (`TAMANO_MAXIMO`, `FILAS_MAXIMAS`) y los textos de cada campo (`CAMPO`).
+- `CargaFactoresPage.tsx` muestra un párrafo con las reglas y el encabezado en un bloque `<code>`.
+- El nombre oficial de cada factor sale de `columnas_sii` (D6), igual que en `consulta.ts` e `ingreso.ts`.
+- Los diálogos usan `<dialog>` nativo con `showModal()`, como `DialogoEliminar.tsx`.
+- En la nube hay un solo mercado: `AC` Acciones.
+
+| # | Tema | Decisión |
+|---|---|---|
+| F-1 | Alcance | Botón **«Ver formato»** en la pantalla «Carga x Factor» (HU-11), que hoy solo usa el analista. Abre un diálogo con el formato del **archivo de factores**. <br>El formato de montos lo agrega la HU-13 al mismo contrato, porque esa carga todavía no existe. **No es deuda.** |
+| F-2 | Una sola fuente | Un módulo `lib/formatoCsv.ts` describe cada columna con estos datos: <br>• posición; <br>• nombre; <br>• tipo; <br>• largo máximo; <br>• decimales; <br>• si es obligatoria; <br>• un ejemplo; <br>• la regla en palabras. <br>**`leerCsv`, el diálogo, el párrafo de la pantalla y el ejemplo descargable salen de ese módulo.** <br>Se eliminan las listas y los límites repetidos. `COLUMNAS_CSV` y `ENCABEZADO_EJEMPLO` se derivan del contrato. <br>Las expresiones regulares pueden quedarse en `csv.ts`, pero la descripción tiene que coincidir con ellas, y lo comprueba F-5. |
+| F-3 | Contenido | Una tabla de 36 filas: las 6 de la cabecera y F8 a F37. <br>• Columnas: Posición · Campo · Tipo · Largo · Decimales · Obligatorio · Ejemplo · Regla. <br>• Los factores muestran el nombre oficial del SII (D6), leído de `columnas_sii` como en la HU-07. Si la lectura falla, se muestra solo `F8` y el diálogo sigue funcionando. <br>• Debajo, las **reglas del archivo**: <br>&nbsp;&nbsp;– UTF-8 con o sin BOM; <br>&nbsp;&nbsp;– separador `;`; <br>&nbsp;&nbsp;– el encabezado va en la fila 1 y no distingue mayúsculas; <br>&nbsp;&nbsp;– coma decimal; <br>&nbsp;&nbsp;– un factor vacío vale 0 y no se redondea; <br>&nbsp;&nbsp;– la suma de F8 a F16 no puede pasar de 1; <br>&nbsp;&nbsp;– hasta 10 MB y 10.000 filas; <br>&nbsp;&nbsp;– las celdas se leen como texto y nunca se evalúan como fórmulas; <br>&nbsp;&nbsp;– una fila con la misma llave actualiza en vez de duplicar (D5); <br>&nbsp;&nbsp;– el NEMO tiene que existir en ese mercado. <br>**Los valores salen del código, no de este documento.** Si el código y D27 A-2 no coinciden, se reporta como Z antes de elegir uno. |
+| F-4 | Ejemplo descargable | Botón **«Descargar ejemplo»**: genera en el navegador un `.csv` con el encabezado y una fila de ejemplo armada con los ejemplos del contrato. Usa UTF-8 con BOM, para que Excel muestre bien los acentos. <br>No llama a la red ni a Storage. El ejemplo tiene que pasar `leerCsv` **sin errores**. |
+| F-5 | Prueba de contrato | Pruebas unitarias que fallen si el contrato y el lector se separan: <br>• el ejemplo pasa `leerCsv` sin errores; <br>• por cada columna, un valor que rompe su regla (largo + 1, decimales + 1, vacío si es obligatoria, letra en un número) da error en esa misma columna; <br>• el encabezado del diálogo es igual al que exige `leerCsv`. |
+| F-6 | Diálogo | `<dialog>` nativo con `showModal()`, título «Formato del archivo», foco inicial en Cerrar; Esc cierra y el foco vuelve a «Ver formato». <br>La tabla lleva `<caption>` y `<th scope>`. <br>A 375 y 320 px la página no se desplaza a lo ancho: la tabla va dentro de un contenedor con desplazamiento propio, con `tabIndex=0` y nombre accesible, o se apila en tarjetas. El programador elige y lo justifica. |
+| F-7 | Sin base | No hay migración ni cambios en la base, la RLS o Storage. `db:test` y `test:api` deben seguir en verde sin tocarlos. |
+
+**Pruebas:** P12-U (unitarias, F-2 a F-6), break-ui sobre el diálogo y M1 (manual, con el usuario iniciando sesión como María). No hace falta P12-B ni P12-C, porque la HU no toca la base ni la API.
+
+**Fuera de alcance (no es deuda; son otras HU):** el formato de montos y su carga (HU-13), exportar (HU-15) y la carga de oficiales por CSV (no está en el backlog).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.

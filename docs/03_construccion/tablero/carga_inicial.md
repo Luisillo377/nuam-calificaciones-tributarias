@@ -202,3 +202,5 @@ NUAM-34 sigue *En progreso*.
 **Actualización (5-dic, cierre de la HU-12):** E-1 quedó corregido y M1 en verde, sin grabar nada. La nube sigue con 10 calificaciones y 0 sesiones (adenda 3 de D30).
 - NUAM-62 pasa a *Hecho* y NUAM-32 a *En revisión*; la revisión de pares queda para la tanda final de la E2.
 - Falta el `git push`, con el OK del usuario.
+
+**Actualización (5-dic, noche):** la HU-12 ya está en main (`e701576..649bb44`), con el OK del usuario («Sí, autorizo») y gitleaks sin hallazgos en los 9 commits. NUAM-32 sigue *En revisión* hasta la revisión de pares de la E2.

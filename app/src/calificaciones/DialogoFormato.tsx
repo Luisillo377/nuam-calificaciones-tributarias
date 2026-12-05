@@ -12,7 +12,9 @@ import { AVISO_SIN_NOMBRES, FORMATO_CSV, REGLAS_ARCHIVO, textoObligatoria, TITUL
  *
  * F-6 · En escritorio es una tabla dentro de un marco con desplazamiento propio
  * (tabIndex=0 y nombre accesible), con Campo fijo a la izquierda: las 36 filas
- * se comparan por columna (largo, decimales). Bajo 40rem (375 y 320 px) la misma
+ * se comparan por columna (largo, decimales). E-1 (adenda 2): el marco tiene
+ * alto propio y se desplaza en los dos ejes, así los encabezados quedan fijos
+ * arriba al bajar por las 36 filas. Bajo 40rem (375 y 320 px) la misma
  * tabla se apila en tarjetas con CSS: en el marco solo cabía columna y media y
  * la regla quedaba fuera de la vista (break-ui). Los roles ARIA explícitos
  * mantienen la semántica de tabla cuando el CSS cambia el display.

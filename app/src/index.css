@@ -2212,10 +2212,16 @@ a.boton {
   line-height: 1.45;
 }
 
-/* La tabla se desplaza dentro de su marco; la página no (F-6) */
+/*
+ * La tabla se desplaza dentro de su marco, en los dos ejes; la página no (F-6).
+ * E-1 (adenda 2 de D30): con alto propio, los encabezados y Campo quedan fijos
+ * dentro del marco. 13rem = margen del diálogo, título con Cerrar, el párrafo
+ * y el relleno de abajo: el marco cabe entero bajo la cabecera del diálogo.
+ */
 .formato-tabla-marco {
   max-width: 100%;
-  overflow-x: auto;
+  max-height: max(16rem, calc(100dvh - 13rem));
+  overflow: auto;
   overscroll-behavior-x: contain;
   border: 1px solid var(--borde);
   border-radius: var(--radio);
@@ -2251,7 +2257,12 @@ a.boton {
   background: var(--superficie);
 }
 
+/* E-1: «Largo», «Decimales» y los demás títulos no salen de la vista al bajar por las 36 filas */
 .formato-tabla thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--borde);
   background: var(--superficie-2);
   color: var(--texto-suave);
   font-size: 0.75rem;
@@ -2274,6 +2285,12 @@ a.boton {
   max-width: 13rem;
   box-shadow: 1px 0 0 var(--borde);
   font-weight: 600;
+}
+
+/* La esquina (título «Campo») queda fija en los dos ejes, sobre los demás títulos y sobre Campo */
+.formato-tabla thead th.formato-campo {
+  z-index: 3;
+  box-shadow: 1px 0 0 var(--borde), 0 1px 0 var(--borde);
 }
 
 .formato-nombre {
@@ -2330,8 +2347,10 @@ a.boton {
     max-width: calc(100vw - 1rem);
     padding-inline: 1rem;
   }
+  /* En tarjetas no hay nada que desplazar a lo ancho y cada dato lleva su etiqueta: baja el diálogo, con título y Cerrar fijos */
   .formato-tabla-marco {
-    overflow-x: visible;
+    max-height: none;
+    overflow: visible;
   }
   .formato-tabla,
   .formato-tabla tbody,

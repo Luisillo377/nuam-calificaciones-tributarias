@@ -7,8 +7,8 @@
 | Pantalla | `/calificaciones/carga` («Carga x Factor»): botones «Ver formato» y «Descargar ejemplo», y el diálogo «Formato del archivo» |
 | Ruta de prueba | `/_dev/peores-casos?data=demo\|worst\|one\|admin\|empty\|error&pantalla=carga` (solo en desarrollo; no se incluye en producción) |
 | Anchos | escritorio (911 px), **375 px** y **320 px** |
-| Fecha | 5-dic-2026 |
-| Resultado | **2 defectos corregidos** en este paso (§2) y 5 durante la construcción (§3). Sin desplazamiento horizontal de la página en ningún ancho. Sin errores en consola. Sin deuda técnica. |
+| Fecha | 5-dic-2026 (E-1 el mismo día) |
+| Resultado | **2 defectos corregidos** en este paso (§2), 5 durante la construcción (§3) y **E-1** hecho con su break-ui repetido (§6). Sin desplazamiento horizontal de la página en ningún ancho. Sin errores en consola. Sin deuda técnica. |
 
 ## 1. Datos del peor caso
 
@@ -58,7 +58,11 @@ También cambió un texto como efecto de Z-2: el mensaje de la secuencia ahora d
 | 5 | 320 | Tarjeta «Archivo»: los tres botones caben, de 44 px de alto | [HU-12_BU_5_carga_botones_320.jpg](evidencias/HU-12_BU_5_carga_botones_320.jpg) |
 | 6 | 320 | Diálogo a 304 px (corrección 2), DESCRIPCION y F8 con nombre largo | [HU-12_BU_6_dialogo_320.jpg](evidencias/HU-12_BU_6_dialogo_320.jpg) |
 | 7 | escritorio | Tabla con las 8 columnas; Campo con el nombre oficial debajo | [HU-12_BU_7_dialogo_escritorio.jpg](evidencias/HU-12_BU_7_dialogo_escritorio.jpg) |
-| 8 | escritorio | La tabla desplazada a la derecha dentro de su marco: Campo queda fijo a la izquierda y se lee la regla completa | [HU-12_BU_8_dialogo_escritorio_desplazado.jpg](evidencias/HU-12_BU_8_dialogo_escritorio_desplazado.jpg) |
+| 8 | escritorio | **Antes de E-1:** la tabla desplazada a la derecha; Campo queda fija, pero la fila de encabezados ya salió de la vista | [HU-12_BU_8_dialogo_escritorio_desplazado.jpg](evidencias/HU-12_BU_8_dialogo_escritorio_desplazado.jpg) |
+| 9 | escritorio | **E-1:** marco desplazado en los dos ejes con el teclado (F16 a F21); los títulos y «Campo» quedan fijos, y el título del diálogo y Cerrar siguen a la vista | [HU-12_BU_9_E1_encabezados_fijos_escritorio.jpg](evidencias/HU-12_BU_9_E1_encabezados_fijos_escritorio.jpg) |
+| 10 | 700 × 560 | **E-1** en una ventana baja: marco de 350 px con los títulos y Campo fijos | [HU-12_BU_10_E1_700x560.jpg](evidencias/HU-12_BU_10_E1_700x560.jpg) |
+| 11 | 375 | Tarjetas después de E-1: sin cambios, cabecera del diálogo fija | [HU-12_BU_11_E1_tarjetas_375.jpg](evidencias/HU-12_BU_11_E1_tarjetas_375.jpg) |
+| 12 | 320 | Tarjetas después de E-1, recorridas con el teclado (foco en el marco, PageDown) | [HU-12_BU_12_E1_tarjetas_teclado_320.jpg](evidencias/HU-12_BU_12_E1_tarjetas_teclado_320.jpg) |
 
 Ninguna captura muestra contraseñas, códigos ni datos reales: todo sale de los fixtures de desarrollo. La barra de la ruta de prueba se ocultó para tomar las capturas, porque en el celular tapa los botones. Es parte de la herramienta de prueba, no de la aplicación.
 
@@ -71,9 +75,29 @@ Ninguna captura muestra contraseñas, códigos ni datos reales: todo sale de los
 - **Escritorio:** el marco de la tabla tiene foco (`tabIndex=0`) y nombre («Columnas del archivo de factores»), y se desplaza solo, con Campo fijo (captura 8). Es lo que pide F-6.
 - **Números:** ningún ejemplo numérico ni fecha se corta en ningún ancho, después de la corrección 1.
 
-## 6. Decisión para el TL (no la tomo yo)
+## 6. E-1 · Encabezados fijos (adenda 2 de D30, commit `146e9bb`)
 
-- **Encabezados de la tabla en escritorio:** al bajar por las 36 filas, la fila de encabezados sale de la vista; Campo lleva el nombre en cada fila, pero «Largo» y «Decimales» se leen sin su título. Fijarla (`sticky`) no funciona dentro del marco con `overflow-x: auto`, porque ese marco no se desplaza en vertical. Propuesta: dejarlo así; la tabla es corta por columna y en celulares cada dato ya lleva su etiqueta. La alternativa es que el marco tenga alto propio con desplazamiento vertical, lo que pone dos barras de desplazamiento dentro de un modal.
+En la primera versión de este informe, al bajar por las 36 filas en escritorio, la fila de encabezados salía de la vista. El TL decidió en E-1 que no se acepta y fijó la solución. Así quedó hecha en `index.css`:
+
+| Pedido de E-1 | Cómo quedó |
+|---|---|
+| El contenedor se desplaza en los dos ejes y tiene alto máximo en `dvh`, dejando visibles el título y Cerrar | `.formato-tabla-marco { overflow: auto; max-height: max(16rem, calc(100dvh - 13rem)); }`. Los 13rem son el margen del diálogo, el título con Cerrar, el párrafo y el relleno de abajo. El mínimo de 16rem cubre ventanas muy bajas: ahí baja el diálogo y su cabecera sigue fija |
+| `thead th` con `position: sticky; top: 0` | Con `z-index: 2`, fondo `--superficie-2` (opaco) y una línea inferior (`box-shadow`) |
+| Campo fija a la izquierda, con fondo | Ya lo estaba (`left: 0`, fondo `--superficie`). Se agregó la esquina: el título «Campo» queda fijo en los dos ejes, con `z-index: 3` |
+| El contenedor sigue con `tabIndex=0` y nombre accesible | Sin cambios en el componente (solo su comentario). Con Tab desde Cerrar, el foco llega al marco, cuyo nombre es «Columnas del archivo de factores» |
+
+**Medidas** (peor caso, nombres de 85 caracteres):
+
+| Ventana | Lo medido |
+|---|---|
+| 911 × 949 (escritorio) | El marco mide 791 × 724 px y su contenido 956 × 3747. El marco termina en y = 881 y el diálogo en 933: cabe entero y el diálogo no se desplaza. Después de PageDown ×2 y → ×10 con el foco en el marco (desplazado 1266 px abajo y 165 a la derecha), los 8 títulos están a 1 px del borde superior del marco y Campo a 1 px del izquierdo. `scrollWidth` de la página: 911 |
+| 700 × 560 (tabla, ventana baja) | El marco mide 350 px de alto, entre y = 162 y 514; el diálogo termina en 544. Con el marco desplazado (900 abajo, 300 a la derecha), «Largo» está a 1 px arriba y «Campo» a 1 px a la izquierda. `scrollWidth`: 700 |
+| 375 × 812 (tarjetas) | El marco no limita el alto (`max-height: none`, `overflow: visible`); baja el diálogo, con la cabecera fija a 1 px. Diálogo de 357 px sin desbordar; página de 375 |
+| 320 × 700 (tarjetas) | Diálogo de 304 px; marco de 268 sin desbordar; página de 320. Con el foco en el marco, PageDown ×3 baja el diálogo (1914 px) |
+
+**Teclado:** en escritorio y a 320 px, Enter en «Ver formato» abre con el foco en Cerrar; Tab pasa al marco; PageDown y las flechas lo desplazan; Esc cierra y el foco vuelve a «Ver formato». Consola sin errores.
+
+**Lectura de E-1 que dejo marcada para el TL:** E-1 dice que Campo va fija «para no perder la fila al desplazarse a lo ancho en el celular». Bajo 40rem (375 y 320 px) el diálogo no es una tabla con desplazamiento horizontal, sino tarjetas (§3, corrección 3): no hay nada que desplazar a lo ancho, y cada dato lleva su etiqueta y el nombre del campo encabeza la tarjeta. Por eso apliqué E-1 en el modo tabla (40rem o más, desde 640 px) y dejé las tarjetas como estaban. Si el TL quiere la tabla con encabezados fijos también en el celular, hay que quitar las tarjetas; a 375 px eso deja de nuevo columna y media a la vista.
 
 ## 7. Verificación
 

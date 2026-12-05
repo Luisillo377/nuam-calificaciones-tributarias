@@ -216,12 +216,19 @@ export function puedeGrabarFactores(cabeceraSinErrores: boolean, estado: EstadoF
   return cabeceraSinErrores && Object.keys(estado.errores).length === 0 && !estado.todosCero && !estado.excede
 }
 
-/** Por qué Grabar sigue deshabilitado en Factores (la nota junto al botón), o null si se puede grabar. */
-export function motivoNoGrabarFactores(cabeceraSinErrores: boolean, estado: EstadoFactores): string | null {
-  if (!cabeceraSinErrores) return 'Completa la cabecera para grabar.'
-  if (Object.keys(estado.errores).length > 0) return 'Corrige los factores marcados para grabar.'
-  if (estado.excede) return 'La suma de los factores 8 a 16 supera 1: corrígela para grabar.'
-  if (estado.todosCero) return 'Ingresa al menos un factor para grabar.'
+/**
+ * Por qué Grabar sigue deshabilitado en Factores (la nota junto al botón), o null si se puede grabar.
+ * HU-14 (break-ui de W-3): al publicar, la nota dice «publicar», igual que el botón.
+ */
+export function motivoNoGrabarFactores(
+  cabeceraSinErrores: boolean,
+  estado: EstadoFactores,
+  verbo: 'grabar' | 'publicar' = 'grabar',
+): string | null {
+  if (!cabeceraSinErrores) return `Completa la cabecera para ${verbo}.`
+  if (Object.keys(estado.errores).length > 0) return `Corrige los factores marcados para ${verbo}.`
+  if (estado.excede) return `La suma de los factores 8 a 16 supera 1: corrígela para ${verbo}.`
+  if (estado.todosCero) return `Ingresa al menos un factor para ${verbo}.`
   return null
 }
 

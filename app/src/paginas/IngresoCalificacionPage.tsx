@@ -353,16 +353,19 @@ export default function IngresoCalificacionPage({
   const sumaTexto = formatearFactor(estadoFactores.sumaTexto) ?? '0,00000000'
   const errorSuma = errorBase?.destino.tipo === 'suma' ? errorBase.mensaje : null
   const sinCambio = pestana === 'montos' ? sinCambioMontos : sinCambioFactores
+  // W-3: al publicar, el botón y su nota dicen «Publicar»; en los demás modos, «Grabar».
+  const publicando = oficial && !original
+  const verbo = publicando ? 'publicar' : 'grabar'
   const notaGrabar =
     sinCambio && !grabando
       ? 'No hay cambios que grabar: modifica algún dato.'
       : pestana === 'montos'
       ? grabable
-        ? 'Listo para grabar.'
-        : 'Grabar se habilita después de calcular, y se deshabilita si cambias un dato.'
+        ? `Listo para ${verbo}.`
+        : `${publicando ? 'Publicar' : 'Grabar'} se habilita después de calcular, y se deshabilita si cambias un dato.`
       : grabable
-        ? 'Listo para grabar los factores.'
-        : (motivoNoGrabarFactores(cabeceraSinErrores, estadoFactores) ?? 'Grabando…')
+        ? `Listo para ${verbo} los factores.`
+        : (motivoNoGrabarFactores(cabeceraSinErrores, estadoFactores, verbo) ?? textoBotonGrabar(publicando, true))
 
   return (
     <>
@@ -640,7 +643,7 @@ export default function IngresoCalificacionPage({
               Factores
             </h2>
             {hayMontos && (
-              <Aviso tono="info">Al grabar por factores, los montos de la pestaña Montos no se guardan: solo se graban los factores.</Aviso>
+              <Aviso tono="info">Al {verbo} por factores, los montos de la pestaña Montos no se guardan: solo se {publicando ? 'publican' : 'graban'} los factores.</Aviso>
             )}
             <p className="contenido-texto">
               Escribe cada factor entre 0 y 1, con coma decimal. Al salir del campo se redondea a 8 decimales. Los vacíos valen 0.
@@ -651,7 +654,7 @@ export default function IngresoCalificacionPage({
               aria-live="polite"
             >
               <span>Suma de factores 8 a 16 =</span> <strong className="tabular">{sumaTexto}</strong>
-              {estadoFactores.excede ? <span className="ingreso-suma-nota">Supera 1: corrige los factores para poder grabar.</span> : null}
+              {estadoFactores.excede ? <span className="ingreso-suma-nota">Supera 1: corrige los factores para poder {verbo}.</span> : null}
               {!estadoFactores.excede && errorSuma ? <span className="ingreso-suma-nota">{errorSuma}</span> : null}
             </p>
             {GRUPOS.map((g) => (
@@ -732,7 +735,7 @@ export default function IngresoCalificacionPage({
             onClick={grabarCalificacion}
             aria-describedby={`${id}-grabar-nota`}
           >
-            {textoBotonGrabar(oficial && !original, grabando)}
+            {textoBotonGrabar(publicando, grabando)}
           </button>
           <p className="ingreso-nota" id={`${id}-grabar-nota`}>
             {notaGrabar}

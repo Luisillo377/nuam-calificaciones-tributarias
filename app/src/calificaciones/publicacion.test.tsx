@@ -12,8 +12,10 @@ import type { FuenteMantencion } from './fuenteMantencion'
 import {
   cabeceraParaBase,
   cabeceraPorDefecto,
+  construirFactores,
   MENSAJE_SOLO_ADMIN,
   MENSAJE_SOLO_INSCRITOS,
+  motivoNoGrabarFactores,
   traducirError,
   validarCabecera,
   type CabeceraIngreso,
@@ -186,8 +188,23 @@ describe('P14-U · el formulario en modo oficial (P-2 y P-5)', () => {
     expect(textoBotonGrabar(false, false)).toBe('Grabar')
     expect(textoBotonGrabar(false, true)).toBe('Grabando…')
     // «Publicar» solo con oficial y sin edición: Corregir (oficial con edición) sigue en «Grabar».
-    expect(formulario).toContain('{textoBotonGrabar(oficial && !original, grabando)}')
+    expect(formulario).toContain('const publicando = oficial && !original')
+    expect(formulario).toContain('{textoBotonGrabar(publicando, grabando)}')
     expect(formulario).not.toContain("'Grabando…' : 'Grabar'")
+  })
+
+  it('break-ui de W-3: la nota junto al botón usa el mismo verbo que el botón', () => {
+    expect(formulario).toContain("const verbo = publicando ? 'publicar' : 'grabar'")
+    expect(formulario).toContain("`${publicando ? 'Publicar' : 'Grabar'} se habilita después de calcular")
+    expect(formulario).toContain('motivoNoGrabarFactores(cabeceraSinErrores, estadoFactores, verbo)')
+    expect(formulario).not.toContain("'Grabar se habilita después de calcular")
+    // La suma que supera 1 y el aviso de la pestaña Factores también siguen el verbo del botón.
+    expect(formulario).toContain('corrige los factores para poder {verbo}.')
+    expect(formulario).toContain("Al {verbo} por factores, los montos de la pestaña Montos no se guardan: solo se {publicando ? 'publican' : 'graban'} los factores.")
+    const vacio = construirFactores({})
+    expect(motivoNoGrabarFactores(false, vacio, 'publicar')).toBe('Completa la cabecera para publicar.')
+    expect(motivoNoGrabarFactores(true, vacio, 'publicar')).toBe('Ingresa al menos un factor para publicar.')
+    expect(motivoNoGrabarFactores(true, vacio)).toBe('Ingresa al menos un factor para grabar.')
   })
 
   it('al corregir, el aviso del analista (crear un ajuste) no aparece y el de la grilla dice «corregida»', () => {

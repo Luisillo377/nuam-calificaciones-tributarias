@@ -1237,7 +1237,7 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 - **P13-B (12), nueva:** 1.000 filas al azar dan siempre F8–F19 = 1,00000000, y cada factor difiere del redondeo simple en 0,00000001 como máximo.
 - **HU-06:** el mismo caso de 1/6 por `calcular_factores`. P1 y HU06-I1 siguen sin tocarse.
 
-**Adenda 2 del 6-dic-2026: revisión de la migración T0** (`20261205120000_carga_montos_csv.sql`, commit `21a8bd6`). El Tech Lead la leyó completa y la comparó con las definiciones vivas de `validar_carga_factores`, `grabar_carga_factores`, `validar_montos` y `calcular_factores`. **Queda aprobada para el `--dry-run`.**
+**Adenda 2 del 6-dic-2026: revisión de la migración T0** (`20261205120000_carga_montos_csv.sql`, commit `4b252e9`). El Tech Lead la leyó completa y la comparó con las definiciones vivas de `validar_carga_factores`, `grabar_carga_factores`, `validar_montos` y `calcular_factores`. **Queda aprobada para el `--dry-run`.**
 
 - **Refactor fiel:**
   - `validar_carga_factores` conserva el orden de los errores (analista, filas, cabecera 1 a 6, factores 7 y llave 8), los códigos, las columnas y los textos.

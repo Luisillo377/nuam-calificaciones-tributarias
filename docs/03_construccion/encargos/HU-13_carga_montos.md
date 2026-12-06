@@ -34,6 +34,8 @@ Responde con evidencia:
 
 Si algo de D31 no calza con el código, **repórtalo como Z con tu propuesta y no elijas tú**. Si todo calza, dilo y sigue.
 
+**Revisión hecha el 5-dic-2026:** las Z-1 a Z-6 quedaron decididas en la adenda 1 de D31. La Z-3 cambia el redondeo a mayor resto (adenda de D1, decidida por el usuario). Lo que sigue es la migración T0, que **me mandas para revisar antes de cualquier `--dry-run`**.
+
 ## 3. Qué construir (D31)
 
 | T | Qué |

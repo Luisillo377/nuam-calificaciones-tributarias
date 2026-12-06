@@ -27,6 +27,26 @@ Todo agente debe leer este archivo antes de escribir requisitos, diseño o códi
 
 **Implementado en:** `02_diseno/sql/02_logica.sql` (`calcular_factores` y el trigger de validación de F8–F16).
 
+**Adenda del 5-dic-2026 (HU-13, D31 Z-3): el redondeo pasa a mayor resto. Lo decidió el usuario.**
+- **El hecho que cambia:** la frase «los factores 8 a 19 calculados desde montos siempre suman uno» es **falsa**.
+  - Con montos 8 a 13 iguales a 1, cada factor es 0,16666667 y la suma da 1,00000002.
+  - Con 20.000 filas de montos ficticios al azar en 3, 4, 6 y 9 columnas entre la 8 y la 16, la suma de los factores redondeados pasó de 1 en el 12,5 %, 16,5 %, 23,1 % y 27,9 % de las filas.
+  - Esas filas no se pueden grabar: el trigger las rechaza con `SUMA_FACTORES` (23514). La HU-06 ya rechaza declaraciones válidas, y la HU-13 las rechazaría igual. Es un defecto de correctitud, no un riesgo.
+- **Regla nueva (reemplaza «sin ajuste por mayor resto»):**
+  1. Para F8 a F19, cada factor se trunca a 8 decimales.
+  2. Las unidades de 0,00000001 que faltan para sumar 1 se reparten, una por columna, a las de mayor resto. Si dos restos empatan, va primero la columna de número menor.
+  3. Así, F8 a F19 suman **exactamente 1** y F8 a F16 nunca pasan de 1.
+  4. F20 a F37 (créditos) se siguen redondeando a 8 decimales por separado, porque no entran en esa suma.
+- **Lo que no cambia:**
+  - la validación Σ F8–F16 ≤ 1 y el trigger, que queda como última barrera;
+  - el ejemplo del HDU, que ya sumaba 1: F8 0,52277431, F9 0,17400052 y F11 0,30322517;
+  - la carga y el ingreso directo de factores, que no se calculan.
+- **Evidencia:**
+  - En la nube, con SQL de solo lectura y 80.000 filas al azar, todas suman 1,00000000.
+  - Cada factor difiere a lo más en 0,00000001 del redondeo simple.
+  - Con montos 8 a 13 iguales a 1, los factores son 0,16666667 en la 8, 9, 10 y 11, y 0,16666666 en la 12 y 13.
+- **Fuente:** la versión antigua del informe ya traía el mayor resto como mitigación de R-01. La nota de vigencia del informe dice «redondeo simple» y se corrige en el próximo informe. La pregunta al cliente (Anexo A n.° 6) sigue abierta: si el cliente fija otra regla, se cambia en un solo lugar, `privado.factores_de_montos`.
+
 ### D2: ingreso "directamente desde una declaración jurada" · Decidida (RF-12; HU-13)
 **Decisión:** significa una **carga CSV con los montos de la DJ 1948** (botón "Carga x Monto"), con vista previa de los factores calculados antes de grabar. Leer archivos PDF queda fuera del alcance. El envío de la declaración al SII también queda fuera (HU-16, Won't).
 
@@ -1196,9 +1216,30 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 - el cálculo para CFI y fondos mutuos (D4);
 - exportar (HU-15).
 
+**Adenda 1 del 5-dic-2026: revisión del §2 y contradicciones Z-1 a Z-6.** El programador leyó las funciones en la nube con SQL de solo lectura y la app, sin escribir código. El Tech Lead verificó en la nube `validar_montos`, `calcular_factores`, `privado.error_factores` y `tg_validar_suma_factores`, y midió el redondeo (ver la adenda de D1).
+
+| Z | Decisión | Por qué |
+|---|---|---|
+| Z-1 | **Dos funciones que se componen, sin parámetro booleano.** <br>• `privado.error_montos` aplica las reglas de `validar_montos`. <br>• `privado.error_calculo_montos` llama primero a `error_montos` y después revisa `MONTOS_EN_CERO` y `FACTOR_FUERA_DE_RANGO:<columna mínima>`, en ese orden. <br>`validar_montos` usa la primera y `calcular_factores` la segunda. | Un parámetro booleano junta dos responsabilidades en una función. Componerlas mantiene el orden de detección de hoy y deja cada regla en un solo lugar. |
+| Z-2 | **Se acepta la propuesta.** `validar_montos` y `calcular_factores` levantan el error con el mismo SQLSTATE de hoy: `MONTO_NEGATIVO` 22003, `MONTOS_EN_CERO` 22012 y el resto 22023. <br>La tabla código → SQLSTATE vive en **un solo lugar**, una función interna en `privado`, y no se repite en cada RPC. <br>Los mensajes quedan **idénticos, letra por letra**. | Las pruebas de `pruebas_nube.sql` (líneas 286, 364 y 742) siguen sin tocarse. |
+| Z-3 | **Mayor resto, decidido por el usuario** (adenda de D1). <br>• `privado.factores_de_montos` aplica la regla nueva. `calcular_factores` la usa, así que el ingreso de la HU-06 también queda corregido. **Es el único cambio de comportamiento permitido** en las funciones existentes. <br>• Después de calcular, la carga sigue pasando los factores por `privado.error_factores`, como defensa. Con la regla nueva no debería saltar nunca. <br>• Como `SUMA_FACTORES` (23514) es un código conocido de la base, el traductor de errores de la app lo muestra con el mismo mensaje que `SUMA_FACTORES_EXCEDE`, en vez del error genérico, y lleva su prueba unitaria. | Con redondeo simple, entre el 12 % y el 28 % de las filas reales con 3 o más montos entre la 8 y la 16 no se podrían grabar. Es un defecto, y la regla de cero deuda pide corregirlo. |
+| Z-4 | **(a)** Las aserciones de `formato.test.tsx` que leen el código fuente como texto pasan a revisar la página renderizada, con los dos tipos. La auditoría muestra el antes, el después y por qué no quedan más débiles. **(b) queda prohibida.** | Una prueba que busca nombres de variables en el código fuente no prueba comportamiento. C-8 permite el cambio si se justifica. |
+| Z-5 | **Misma forma que `validar_carga_factores`:** `{fila, columna, codigo, detalle, mensaje}`, con la columna como `M<n>`. <br>**La columna y el código no se sacan del texto del mensaje.** Las funciones de Z-1 los entregan como campos separados (columna, código y mensaje), y la versión de texto que usan `validar_montos` y `calcular_factores` se arma a partir de ellos. Las firmas exactas las propone el programador en la migración, y yo las reviso. | Analizar el texto de un mensaje es frágil: el de `MONTO_NEGATIVO` lleva la columna entre paréntesis, y cualquier cambio de redacción rompería la vista previa. |
+| Z-6 | **Se acepta la propuesta.** El lector no envía las celdas vacías, y para la base un monto ausente vale 0. Un `0` escrito se envía tal cual. | No cambia `validar_montos` y cumple C-2. |
+
+**§2.3 (tamaño):**
+- Se aceptan 4,4 MB de respuesta.
+- Lo que se envía en el peor caso (10.000 filas × 30 montos de 19 caracteres, unos 9,7 MB, dos veces) se mide en la prueba de rendimiento y en P13-API con ese peor caso exacto.
+- Si la API lo rechaza o no cumple C-9, se reporta como Z antes de seguir, sin bajar los límites.
+
+**Pruebas que se agregan:**
+- **P13-B (11) cambia:** con montos 8 a 13 iguales a 1, `calcular_factores`, `previsualizar_carga_montos` y el grabado dan 0,16666667 × 4 y 0,16666666 × 2, con suma exacta 1, y la fila se graba.
+- **P13-B (12), nueva:** 1.000 filas al azar dan siempre F8–F19 = 1,00000000, y cada factor difiere del redondeo simple en 0,00000001 como máximo.
+- **HU-06:** el mismo caso de 1/6 por `calcular_factores`. P1 y HU06-I1 siguen sin tocarse.
+
 ## Historial
 
-Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse.
+Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.
 
 ## Pendientes
 _(ninguno fuera de las preguntas del Anexo A del informe)_

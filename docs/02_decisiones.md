@@ -1278,6 +1278,44 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 
 **Lo que no se pudo ejecutar:** el ejemplo del HDU y el caso de 1/6, porque el rol de solo lectura no tiene `EXECUTE`, lo cual es correcto. Los cubren P1 (en verde) y P13-B (11).
 
+**Adenda 4 del 6-dic-2026: P13-B en verde y Z-7 (rendimiento).**
+
+**Lo que reportó el programador:**
+- P13-B (1) a (12) y HU06-I6 están en verde, y `db:test` da 195/195 (commits `f9aca84` y `c39985b`).
+- C-9 no se cumple:
+
+| Medición | Tiempo | Meta |
+|---|---|---|
+| Vista previa de 10.000 filas, en el peor caso | 11,7 s | 5 s o menos |
+| Grabado de filas nuevas | 91 s | 35 s o menos |
+
+- El grabado se reparte en unos 12 s de validación, 58 s de sentencia y 21 s de COMMIT.
+- La nube quedó con 10 calificaciones, 0 sesiones y sin datos de prueba (verificado con SQL de solo lectura).
+
+**Lo que verificó el Tech Lead en la nube:**
+- Al insertar, `factores` **no tiene bitácora por fila**. Su único trigger por fila es `tr_bitacora_factor_update`, que solo corre en los UPDATE.
+- Con filas nuevas, el COMMIT corre dos triggers diferidos por fila: `ct_bitacora_insert` sobre `calificaciones` (10.000 veces) y `ct_validar_suma_factores` sobre F8 a F16 (90.000 veces).
+- La HU-11 graba la misma cantidad de filas y factores, con los mismos triggers, en 31,7 s, y valida en 3,0 s (adenda 3 de D27).
+- Por eso la bitácora no explica, por sí sola, por qué el grabado de montos tarda el triple. Falta medir dónde se va el tiempo.
+
+| Punto de la Z-7 | Decisión |
+|---|---|
+| 1. Calcular y validar de una sola vez | **Se aprueba, sin duplicar reglas.** <br>• Habrá **una sola definición por conjuntos**, por ejemplo `privado.calculo_montos_lote(p_filas jsonb)`, que devuelva para cada fila el primer error (código, columna, detalle y mensaje) o sus 30 factores. Tendrá el mismo orden de detección y los mismos textos que hoy. <br>• `error_montos`, `error_calculo_montos` y `factores_de_montos` pasan a ser **envolturas de una fila** sobre esa definición, con su firma y su comportamiento actuales. Así la HU-06 y P13-B siguen sin tocarse. <br>• No se permite una segunda copia de las reglas para el lote: ese es el mismo patrón de `error_factores` en la HU-11. |
+| — Defensa con `error_factores` en la vista previa | **Se quita de la vista previa y del grabado de montos** (corrige la adenda 1, Z-3). Cuesta 4,0 s y nunca salta, por tres razones: <br>• con mayor resto, F8 a F19 suman exactamente 1, como prueban P13-B (11) y (12); <br>• `FACTOR_FUERA_DE_RANGO` ya cubre los créditos; <br>• el trigger `ct_validar_suma_factores` sigue siendo la última barrera al grabar. <br>No es deuda: es una verificación redundante, demostrada por la regla y por las pruebas. |
+| 2. Grabar con el resultado ya calculado | **Se aprueba solo si se sigue usando `privado.grabar_filas_carga`**, la misma grabación de la HU-11 (C-6). Si hay que cambiar cómo recibe las filas, por ejemplo con una tabla temporal en vez de jsonb, el cambio vale para los dos tipos, y la HU-11 sigue sin cambios: Q1 a Q6 y G4 en verde. No se permite un INSERT propio para los montos. |
+| 3. Bitácora por sentencia | **No se aprueba por ahora.** <br>• El trigger por fila que propone cambiar no corre en el caso medido (filas nuevas). <br>• La bitácora es compartida por las HU-03, HU-06, HU-08 y HU-11, y debe ser inalterable. <br>• Se decide **con datos**, en la siguiente medición. |
+
+**Medición que se pide antes de escribir la migración Z-7** (en la base, revertida, como hoy):
+1. Repetir hoy `rendimiento_q5.sql` (a), para separar la carga de la nube de la diferencia real.
+2. Medir `grabar_carga_montos` (b) **por pasos**, con `clock_timestamp()` o `RAISE NOTICE`:
+   - la vista previa interna;
+   - armar `v_filas`;
+   - cada sentencia de `grabar_filas_carga`;
+   - en el COMMIT, por separado, `SET CONSTRAINTS ct_bitacora_insert IMMEDIATE` y `SET CONSTRAINTS ct_validar_suma_factores IMMEDIATE`.
+3. Medir `grabar_carga_factores` con las mismas filas, pero con factores en vez de montos (30 distintos de cero), para saber si influye cuántos factores son distintos de cero.
+
+Con esos números el Tech Lead decide el punto 3 y aprueba la migración Z-7. **Las metas no se bajan.**
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

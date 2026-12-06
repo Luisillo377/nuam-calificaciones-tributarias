@@ -2408,6 +2408,32 @@ BEGIN
                  THEN 'OK    I3 ajustar_calificacion_oficial guarda la descripción con inyección literalmente; los factores de la oficial y el rol de María no cambian'
                  ELSE format('FALLA I3 %s', v_txt2) END;
 
+  -- ---------- B1-0 · Insertada y borrada antes del COMMIT (adenda 6 de D31) ----
+  -- Documenta lo que deja hoy la bitácora cuando una calificación se ingresa y se
+  -- elimina en la misma transacción, con los triggers diferidos como en la API:
+  --   1. DELETE (tr_bitacora_delete, BEFORE): la foto de la fila en valor_anterior;
+  --   2. INSERT (ct_bitacora_insert, diferido): se dispara igual, pero la fila ya no
+  --      existe, así que la foto (valor_nuevo) queda nula.
+  -- Mismo usuario, misma corredora, mismo origen y la hora de la transacción. La
+  -- Z-8 (B1) tiene que dejar exactamente lo mismo.
+  SET CONSTRAINTS ALL DEFERRED;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_id := ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TADP","fecha_pago":"02-01-2025","secuencia_evento":"900777","descripcion":"PRUEBA B1-0"}',
+                              '{"8":"40","11":"60","25":"5"}');
+  SELECT coalesce(modificado_en, creado_en)::text INTO v_ver FROM calificaciones WHERE id = v_id;
+  PERFORM eliminar_calificacion(v_id, v_ver);
+  RESET ROLE;
+  SET CONSTRAINTS ALL IMMEDIATE;   -- dispara los diferidos pendientes, como el COMMIT
+  SELECT string_agg(concat_ws(' ', accion, usuario_id = MARIA::uuid, corredor_id = cx, origen, fecha_hora = now(),
+                              valor_anterior IS NULL, valor_anterior ->> 'descripcion', valor_anterior -> 'factores',
+                              valor_nuevo IS NULL), ' | ' ORDER BY id)
+    INTO v_txt FROM bitacora WHERE calificacion_id = v_id;
+  r := r || CASE WHEN v_txt = 'DELETE t t MANUAL t f PRUEBA B1-0 {"8": 0.40000000, "11": 0.60000000, "25": 0.05000000} t'
+                              || ' | INSERT t t MANUAL t t t'
+                 THEN 'OK    B1-0 ingresada y eliminada en la misma transacción: la bitácora deja la entrada DELETE con su foto y después la INSERT con la foto nula, del mismo usuario, corredora, origen y hora'
+                 ELSE format('FALLA B1-0 bitácora: %s', v_txt) END;
+
   -- ---------- A3 · Solo el administrador con aal2 -------------------
   FOREACH v_rol IN ARRAY ARRAY['analista', 'auditor', 'administrador sin aal2'] LOOP
     PERFORM t_como(CASE v_rol WHEN 'analista' THEN MARIA WHEN 'auditor' THEN JORGE ELSE PAULA END, 'aal1');

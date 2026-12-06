@@ -1443,6 +1443,53 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    - Mientras tanto, **las metas no cambian.**
 5. **El dry-run espera la Z-10.** Las migraciones Z-7, Z-8 y Z-9 van juntas en un solo push.
 
+**Adenda 8 del 6-dic-2026: incidente de tamaño en la nube, revisión de la Z-9 (commit `42b2f27`) y decisión sobre la Z-10.**
+
+**Incidente.** Unas 20 corridas revertidas de 300.000 factores dejaron ~7 millones de filas muertas en `factores`. La base llegó a 716 MB, sobre el límite de 500 MB del plan Free, y Supabase la pasó a solo lectura. Los datos no cambiaron.
+- **Leído en la nube por el Tech Lead a las 23:57 UTC:**
+  - la base ya volvió sola a lectura y escritura (`default_transaction_read_only = off`);
+  - pesa 300 MB;
+  - el autovacuum terminó a las 23:15 y dejó 0 filas muertas en `factores`, `bitacora` y `calificaciones`;
+  - hay 10 calificaciones, 0 sesiones, y la última migración sigue siendo `20261205120000`.
+- **Queda hinchazón:** `factores` ocupa 175 MB con 300 filas y `bitacora` 95 MB con 5.306. Ese espacio se reutiliza, pero deja solo 200 MB de margen y no es la misma base en la que se midió la HU-11.
+- La guía de Supabase (*Understanding Database and Disk Size*) confirma que la escritura vuelve sola al bajar del límite. No hace falta el `SET SESSION CHARACTERISTICS … READ WRITE`, y no se autoriza.
+- **Causa en el proceso:** las corridas pesadas se encadenaron sin vigilar el tamaño. La regla nueva es el punto 4.
+
+**Lo que muestran los datos de la Z-9:**
+- `equivalencia_z7` da 0 diferencias en 3.048 casos; invertir el mayor resto da 1.703.
+- `equivalencia_z8` da 0 diferencias en 27 escenarios.
+- `equivalencia_z9` da 0 diferencias en 28 comparaciones, sobre 7 cargas y 3.167 filas (corpus de la HU-11 Q1 a Q4, casos borde y 3.000 al azar); quitar el error de ejercicio NULL da 8.
+- Con la base sana, la vista previa bajó de 4,5–5,2 s a 3,3–3,4 s, y `calculo_montos_lote` de 3,2 s a 2,4 s, sin ir a disco.
+
+**Lo que muestra la Z-10, y por qué no sirve para decidir:** las 9 corridas (20:01–20:13) se tomaron mientras la base se llenaba.
+- La vista previa, que aislada daba 3,3 s, salió entre 5,0 y 10,9 s.
+- El COMMIT del grabado subió a 21 s, frente a 11,6–14,7 s antes.
+- La primera corrida de montos dio 63,0 s.
+- Las medianas (montos 36,1 s, factores 30,1 s, vista previa 6,3 s) se registran pero **no cuentan** para el criterio del punto 4 de la adenda 7.
+- El perfil por pasos sí sirve para ordenar el costo, aunque no sirva como medida absoluta. Dentro del INSERT de factores (12,3 s) pesan el índice PK con su WAL (~4,0 s), las FK (~3,9 s) y la RLS `fact_insert` (~3,4 s); los triggers por sentencia, ~0.
+- El grabado de montos supera al de factores en unos 6 s; eso es lo propio de los montos (`revisar_carga_montos` 3,7 s y `cargar_filas_carga` 1,1 s).
+
+**Decisión:**
+1. **Migración Z-9: aprobada en su contenido.**
+   - Se acepta la desviación de P4: `p_filas` se lee dos veces (antes, cinco). La lectura de `verificar_filas_carga` tiene que ir antes, para rechazar un elemento que no es objeto con su propio mensaje.
+   - `errores_cabecera_lote` sigue el patrón de permisos de la Z-7. No hay `SECURITY DEFINER` nuevo.
+2. **Propuestas del grabado:**
+   - **C aprobada:** llenar `carga_filas` con la misma lectura de `p_filas`. Va en una **migración Z-11 nueva**, posterior a la Z-9, con equivalencia propia; la Z-9 ya revisada no se toca.
+   - **A rechazada tal como viene.** La revisión depende de la base (que el mercado y el instrumento existan, y las llaves), así que reutilizar la de la vista previa podría grabar con datos viejos.
+     - Queda una variante **A′** para estimar, sin implementarla: reutilizar solo el resultado de `calculo_montos_lote`, que es IMMUTABLE y depende solo de los montos. La cabecera se vuelve a revisar siempre.
+   - **B rechazada.** Necesita un `SECURITY DEFINER` nuevo, y `fact_insert` ya usa `(SELECT …)` en sus funciones; no hay un arreglo barato que respete la regla.
+   - **D y E siguen rechazadas** (F2, y punto 1 de la adenda 7).
+3. **La Z-10 se repite limpia (Z-10b)** con las Z-7, Z-8, Z-9 y Z-11, y con el mismo diseño: 3 grabados de montos intercalados con 3 de factores, y la vista previa en mediana de 3. Se reportan todos los intentos.
+   - Antes de la serie, **un `VACUUM FULL` y un `ANALYZE`** de `factores`, `bitacora` y `calificaciones`, para medir sobre una base sin hinchazón. No cambia datos; las tablas tienen pocas filas vivas y el bloqueo dura poco. Lo autorizo yo, como Tech Lead.
+   - El criterio de la adenda 7 se aplica a la Z-10b. Si factores cumple y montos no, con la brecha bajo ~2 s, se presenta A′ con su ahorro estimado y decido yo.
+4. **Regla nueva para toda prueba pesada en la nube:**
+   - antes de cada corrida, `pg_database_size` bajo 400 MB; si no, se detiene la serie;
+   - después de cada corrida revertida de más de 10.000 filas, un `VACUUM` (sin FULL) de `factores`, `calificaciones` y `bitacora`;
+   - a lo más 8 corridas pesadas por serie;
+   - el tamaño antes y después de cada serie va en el reporte;
+   - si la base vuelve a quedar en solo lectura, se detiene todo y se avisa. Salir de solo lectura a mano no está autorizado.
+5. **Pendientes de la Z-9:** `db:test` y `test:api` se corren con la base sana antes de la Z-10b. El dry-run espera la Z-10b, y las Z-7, Z-8, Z-9 y Z-11 van en un solo push.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

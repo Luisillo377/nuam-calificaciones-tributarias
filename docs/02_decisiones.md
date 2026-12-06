@@ -1316,6 +1316,37 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 
 Con esos números el Tech Lead decide el punto 3 y aprueba la migración Z-7. **Las metas no se bajan.**
 
+**Adenda 5 del 6-dic-2026: mediciones por pasos (commit `e8e3db1`) y decisión de la Z-7.**
+
+**Lo que muestran los datos:**
+- La nube varía hasta un 40 % entre corridas. Las 4 corridas, todas en la base y revertidas:
+
+| Corrida | Antes | Hoy |
+|---|---|---|
+| Q5 de la HU-11 | 31,7 s | 30,6 s y 42,1 s |
+| Grabado de montos | 91 s | 55,2 s |
+| Grabado de factores con 30 factores distintos de cero | — | 45,7 s y 41,8 s |
+
+- **Lo propio de los montos son unos 11 a 15 s:** la vista previa interna (11,1 s) y el armado de `v_filas` (3,6 s), contra 3,0 s de `validar_carga_factores`. `grabar_filas_carga` cuesta casi lo mismo en los dos tipos.
+- **El resto es compartido con la HU-11:**
+  - el INSERT de 300.000 factores, entre 10 y 12 s;
+  - `ct_bitacora_insert`, entre 10 y 15 s;
+  - `ct_validar_suma_factores`, entre 11 y 16 s, en 90.000 llamadas.
+- **Leído en la nube por el Tech Lead:**
+  - `fact_insert` revisa en su WITH CHECK un `EXISTS` sobre `calificaciones` en cada una de las 300.000 filas, y ese `EXISTS` a su vez pasa por la RLS de `calificaciones`. Las funciones de rol ya están envueltas en `(SELECT …)`.
+  - `tg_bitacora_insert` llama a `fn_foto_calificacion` una vez por calificación.
+
+**Decisión:**
+1. **Puntos 1 y 2 de la Z-7, aprobados.** Se escriben ahora, como dice la adenda 4: una sola definición por conjuntos, sin la defensa de `error_factores`, y `grabar_filas_carga` sin copiar. Así el costo propio de los montos baja a lo mismo que el de los factores.
+2. **Z-8 (nueva): perfilar el costo compartido antes de cerrar la migración Z-7.** La migración no se manda al dry-run hasta que yo decida la Z-8, así ambas van en un solo push. El perfil se hace **sin cambiar nada** y con 10.000 filas revertidas:
+   - `EXPLAIN (ANALYZE, BUFFERS)` del INSERT de factores como `authenticated` y como `postgres`, para aislar el costo de `fact_insert`;
+   - el costo de `fn_foto_calificacion` por llamada;
+   - el costo de `tg_validar_suma_factores` por llamada.
+
+   Con eso se propone cómo bajarlos **sin** `SECURITY DEFINER` nuevo, **sin** debilitar la RLS y **sin** perder una sola entrada de bitácora, que sigue siendo una por calificación y con su foto. Cada propuesta va con su ahorro estimado, y yo decido.
+3. **Cómo se mide desde ahora:** la **mediana de 3 corridas**, por la variación de la nube. Las metas **no se bajan**: vista previa ≤ 5 s y grabado ≤ 35 s en la base, y después una medición por la API con umbral de 45 s (C-9).
+4. **Punto 3 de la Z-7 (bitácora por sentencia):** queda **descartado**. El trigger que proponía cambiar no corre al insertar, y lo que cuesta es `ct_bitacora_insert`, que entra en la Z-8.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

@@ -112,6 +112,27 @@ DECLARE
   p_md5  text;
   p_md5b text;
   p_txt  text;
+  m_q    jsonb;      -- HU-13
+  m_q2   jsonb;
+  m_calc jsonb;
+  m_f    jsonb;
+  m_f2   jsonb;
+  m_filas jsonb;
+  m_ruta text;
+  m_txt  text;
+  m_txt2 text;
+  m_err  text;
+  m_bit  text;
+  m_n    bigint;
+  m_n2   bigint;
+  m_num  numeric;
+  m_id   bigint;
+  m_ofi  bigint;
+  m_aj   bigint;
+  m_k    bigint;
+  m_s    bigint;
+  m_carga bigint;
+  m_sexto bigint;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -251,7 +272,7 @@ BEGIN
   RESET ROLE;
 
   -- =================================================================
-  -- HU-06 · Ingreso por montos (D23) · HU06-I1 a HU06-I5
+  -- HU-06 · Ingreso por montos (D23) · HU06-I1 a HU06-I6
   -- (prefijo HU06- para no confundirlas con I1 a I3 de inyección SQL, D20 G-2)
   -- =================================================================
   -- ---------- HU06-I1 · Escenario 1: el ejemplo del HDU como María --------
@@ -391,6 +412,24 @@ BEGIN
   r := r || CASE WHEN v_txt = '' AND n = 0
                  THEN 'OK    HU06-I5 30 entradas inválidas responden su código (cabecera, mercado, instrumento, montos, factor > 1 en las dos funciones, SOLO_ANALISTA y duplicada), nunca 22P02, 23502 ni 23505, y no crean instrumentos'
                  ELSE format('FALLA HU06-I5%s · instrumentos creados %s', v_txt, n) END;
+
+  -- ---------- HU06-I6 · Adenda de D1 (D31 Z-3): montos 8 a 13 iguales a 1, mayor resto ---
+  -- Con redondeo simple daban 0,16666667 × 6 = 1,00000002 y el trigger rechazaba la fila.
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  SELECT string_agg(columna || '=' || factor::numeric(18,8), ',' ORDER BY columna) FILTER (WHERE factor <> 0),
+         sum(factor) FILTER (WHERE columna BETWEEN 8 AND 19)
+    INTO m_txt, m_num
+    FROM calcular_factores('{"8":"1","9":"1","10":"1","11":"1","12":"1","13":"1"}');
+  m_sexto := ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TSEXTO6","fecha_pago":"05-01-2025","descripcion":"PRUEBA HU06 I6"}',
+                                 '{"8":"1","9":"1","10":"1","11":"1","12":"1","13":"1"}');
+  RESET ROLE;
+  SELECT string_agg(columna || '=' || factor::numeric(18,8), ',' ORDER BY columna) FILTER (WHERE factor <> 0), count(*)
+    INTO m_txt2, m_n FROM factores WHERE calificacion_id = m_sexto;
+  r := r || CASE WHEN m_txt = '8=0.16666667,9=0.16666667,10=0.16666667,11=0.16666667,12=0.16666666,13=0.16666666'
+                      AND m_num = 1 AND m_txt2 = m_txt AND m_n = 30
+                 THEN 'OK    HU06-I6 montos 8 a 13 iguales a 1: calcular_factores da 0,16666667 en la 8 a la 11 y 0,16666666 en la 12 y la 13 (suma exacta 1, mayor resto) e ingresar_por_montos graba la fila con esos factores'
+                 ELSE format('FALLA HU06-I6 calcular %s (suma %s) · grabado %s (%s factores)', m_txt, m_num, m_txt2, m_n) END;
 
   -- =================================================================
   -- HU-07 · Ingreso directo de factores (D24) · HU07-J1 a HU07-J5
@@ -1335,6 +1374,272 @@ BEGIN
                                substring(v_txt FROM '^3:0/([0-9]+)/'))
                    ELSE format('FALLA HU11-Q4 filas:oficial/X/Y %s', v_txt) END;
   END IF;
+
+  -- =================================================================
+  -- HU-13 · Carga masiva de montos (D31 y adendas 1 a 3) · P13-B (1) a (12)
+  -- =================================================================
+  -- Datos: un mercado sin cálculo (C-1), instrumentos, una oficial con montos,
+  -- una propia de María y el archivo en Storage, todo dentro de esta transacción.
+  INSERT INTO mercados (codigo, nombre, declaracion, calculo_automatico) VALUES ('ZQ', 'PRUEBA SIN CALCULO', 'DJ1922', false);
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES
+    ('TM13A', 'AC', 'PRUEBA M13 A'), ('TM13O', 'AC', 'PRUEBA M13 O'), ('TM13R', 'AC', 'PRUEBA M13 R');
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TM13O', '2025-08-01', 151000, NULL, 'OFICIAL M13', 'SISTEMA', PAULA::uuid)
+  RETURNING id INTO m_ofi;
+  INSERT INTO factores (calificacion_id, columna, monto, factor)
+  SELECT m_ofi, s.numero, CASE s.numero WHEN 8 THEN 40 WHEN 11 THEN 60 ELSE 0 END, CASE s.numero WHEN 8 THEN 0.4 WHEN 11 THEN 0.6 ELSE 0 END
+    FROM columnas_sii s;
+  m_ruta := cx || '/2026-12-06_m13aaaaa_prueba_m13.csv';
+  INSERT INTO storage.objects (bucket_id, name, owner_id) VALUES ('cargas-csv', m_ruta, MARIA);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_id := ingresar_por_montos('{"ejercicio":"2025","mercado":"AC","instrumento":"TM13A","fecha_pago":"01-08-2025","secuencia_evento":"151005","descripcion":"PROPIA M13"}',
+                              '{"8":"1"}');
+  RESET ROLE;
+
+  -- ---------- P13-B (1) a (4) · Vista previa: factores de RF-05, errores en su celda, sin escribir ---
+  m_filas := '[
+    {"fila":"2","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151001","descripcion":"HDU M13",
+     "montos":{"8":"192770580","9":"64161878","10":"0","11":"111812860","25":"71298705","30":"15837333"}},
+    {"fila":"3","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151002","descripcion":"CERO M13","montos":{"8":"0","19":"0","25":"1000"}},
+    {"fila":"4","ejercicio":"2025","mercado":"ZQ","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151003","descripcion":"MERCADO M13","montos":{"8":"1"}},
+    {"fila":"5","ejercicio":"2025","mercado":"AC","nemo":"TM13NOEX","fec_pago":"01-08-2025","sec_eve":"151004","descripcion":"NEMO M13","montos":{"8":"1"}},
+    {"fila":"6","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151006","descripcion":"NUEVE M13","montos":{"8":"1.123456789"}},
+    {"fila":"7","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151007","descripcion":"NEGATIVO M13","montos":{"8":"10","9":"-5"}},
+    {"fila":"8","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151008","descripcion":"CREDITO M13","montos":{"8":"100","25":"500"}},
+    {"fila":"9","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151009","descripcion":"SEXTO M13",
+     "montos":{"8":"1","9":"1","10":"1","11":"1","12":"1","13":"1"}}]';
+  SELECT format('%s/%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
+                (SELECT count(*) FROM bitacora), (SELECT count(*) FROM instrumentos)) INTO m_txt;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_q := previsualizar_carga_montos(m_filas);
+  SELECT jsonb_agg(factor::numeric(18,8)::text ORDER BY columna) INTO m_q2 FROM calcular_factores(m_filas -> 0 -> 'montos');
+  SELECT jsonb_agg(factor::numeric(18,8)::text ORDER BY columna) INTO m_calc FROM calcular_factores(m_filas -> 7 -> 'montos');
+  RESET ROLE;
+  SELECT format('%s/%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
+                (SELECT count(*) FROM bitacora), (SELECT count(*) FROM instrumentos)) INTO m_txt2;
+  SELECT e -> 'f' INTO m_f FROM jsonb_array_elements(m_q -> 'factores') e WHERE e ->> 'fila' = '2';
+  SELECT e -> 'f' INTO m_f2 FROM jsonb_array_elements(m_q -> 'factores') e WHERE e ->> 'fila' = '9';
+  SELECT string_agg(format('%s:%s:%s', e ->> 'fila', e ->> 'columna', e ->> 'codigo'), ' ' ORDER BY ord) INTO m_err
+    FROM jsonb_array_elements(m_q -> 'errores') WITH ORDINALITY AS x(e, ord);
+  r := r || CASE WHEN jsonb_array_length(m_f) = 30 AND m_f = m_q2
+                      AND m_f ->> 0 = '0.52277431' AND m_f ->> 1 = '0.17400052' AND m_f ->> 2 = '0.00000000' AND m_f ->> 3 = '0.30322517'
+                      AND m_f ->> 17 = '0.19335488' AND m_f ->> 22 = '0.04294924'
+                 THEN 'OK    P13-B (1) la vista previa del ejemplo del HDU da los 30 factores de RF-05 (F8 0,52277431, F9 0,17400052, F11 0,30322517, F25 0,19335488, F30 0,04294924), iguales a calcular_factores'
+                 ELSE format('FALLA P13-B (1) vista previa %s · calcular_factores %s', m_f, m_q2) END;
+  r := r || CASE WHEN m_err LIKE '3:M8-M19:MONTOS_EN_CERO %'
+                      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(m_q -> 'factores') e WHERE e ->> 'fila' = '3')
+                 THEN 'OK    P13-B (2) la fila con los montos 8 a 19 en cero queda marcada con MONTOS_EN_CERO en M8-M19 y no trae factores'
+                 ELSE format('FALLA P13-B (2) errores %s', m_err) END;
+  r := r || CASE WHEN m_err = '3:M8-M19:MONTOS_EN_CERO 4:MERCADO:MERCADO_SIN_CALCULO 5:NEMO:INSTRUMENTO_NO_EXISTE 6:M8:MONTO_INVALIDO 7:M9:MONTO_NEGATIVO 8:M25:FACTOR_FUERA_DE_RANGO'
+                      AND (SELECT string_agg(e ->> 'fila', ',' ORDER BY (e ->> 'fila')::int) FROM jsonb_array_elements(m_q -> 'factores') e) = '2,9'
+                      AND (SELECT e ->> 'detalle' FROM jsonb_array_elements(m_q -> 'errores') e WHERE e ->> 'fila' = '6') = '8'
+                      AND (SELECT e ->> 'mensaje' FROM jsonb_array_elements(m_q -> 'errores') e WHERE e ->> 'fila' = '7')
+                          = 'MONTO_NEGATIVO: los montos no pueden ser negativos (columna 9)'
+                      AND (SELECT e ->> 'detalle' FROM jsonb_array_elements(m_q -> 'errores') e WHERE e ->> 'fila' = '8') = '25'
+                 THEN 'OK    P13-B (3) cada error en su fila y columna: MERCADO_SIN_CALCULO, INSTRUMENTO_NO_EXISTE, 9 decimales en M8, negativo en M9 y crédito mayor que la suma en M25 (columna y código como campos, mensaje de hoy); solo las filas sin error traen factores'
+                 ELSE format('FALLA P13-B (3) errores %s · %s', m_err, m_q -> 'errores') END;
+  r := r || CASE WHEN m_txt = m_txt2
+                      AND EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.previsualizar_carga_montos(jsonb)'::regprocedure
+                                     AND provolatile = 's' AND NOT prosecdef)
+                      AND NOT EXISTS (SELECT 1 FROM instrumentos WHERE nemo = 'TM13NOEX')
+                 THEN 'OK    P13-B (4) la vista previa no escribe nada (calificaciones, factores, cargas, bitácora e instrumentos iguales) y es STABLE y SECURITY INVOKER'
+                 ELSE format('FALLA P13-B (4) antes %s · después %s', m_txt, m_txt2) END;
+
+  -- ---------- P13-B (5) · Un solo error: CARGA_CON_ERRORES y nada grabado ---
+  SELECT format('%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
+                (SELECT count(*) FROM bitacora)) INTO m_txt;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'prueba_m13.csv', m_ruta,
+                            jsonb_build_array(m_filas -> 0, m_filas -> 1)));
+  RESET ROLE;
+  SELECT format('%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
+                (SELECT count(*) FROM bitacora)) INTO m_txt2;
+  r := r || CASE WHEN v_txt2 = '22023|CARGA_CON_ERRORES:1' AND m_txt = m_txt2
+                 THEN 'OK    P13-B (5) un archivo con una fila buena y una con error responde CARGA_CON_ERRORES:1 y no graba nada'
+                 ELSE format('FALLA P13-B (5) grabar %s · antes %s · después %s', v_txt2, m_txt, m_txt2) END;
+
+  -- ---------- P13-B (6), (8) y (11) · Grabar: montos y factores, tipo MONTO, ajuste y 1/6 ---
+  -- La fila 5 trae «factores» del cliente: se ignoran, porque la base los vuelve a calcular.
+  m_filas := '[
+    {"fila":"2","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151001","descripcion":"HDU M13",
+     "montos":{"8":"192770580","9":"64161878","10":"0","11":"111812860","25":"71298705","30":"15837333"}},
+    {"fila":"3","ejercicio":"2025","mercado":"AC","nemo":"TM13O","fec_pago":"01-08-2025","sec_eve":"151000","descripcion":"AJUSTE M13","montos":{"8":"30","11":"70"}},
+    {"fila":"4","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151009","descripcion":"SEXTO M13",
+     "montos":{"8":"1","9":"1","10":"1","11":"1","12":"1","13":"1"}},
+    {"fila":"5","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"01-08-2025","sec_eve":"151005","descripcion":"PROPIA M13 POR ARCHIVO",
+     "montos":{"8":"3","9":"1"},"factores":{"8":"1"}}]';
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_q := grabar_carga_montos('prueba_m13.csv', m_ruta, m_filas);
+  RESET ROLE;
+  m_carga := (m_q ->> 'carga_id')::bigint;
+  SELECT id INTO m_k FROM calificaciones WHERE instrumento = 'TM13A' AND secuencia_evento = 151001 AND corredor_id = cx;
+  SELECT id INTO m_s FROM calificaciones WHERE instrumento = 'TM13A' AND secuencia_evento = 151009 AND corredor_id = cx;
+  SELECT id INTO m_aj FROM calificaciones WHERE calificacion_oficial_id = m_ofi AND corredor_id = cx;
+  m_txt := concat_ws(' · ',
+    CASE WHEN (m_q ->> 'insertadas')::int <> 3 OR (m_q ->> 'actualizadas')::int <> 1 THEN format('resultado %s', m_q) END,
+    CASE WHEN NOT EXISTS (SELECT 1 FROM cargas_masivas WHERE id = m_carga AND tipo = 'MONTO' AND estado = 'GRABADA' AND filas_total = 4
+                            AND filas_error = 0 AND corredor_id = cx AND usuario_id = MARIA::uuid AND ruta_storage = m_ruta
+                            AND nombre_archivo = 'prueba_m13.csv')
+         THEN 'cargas_masivas' END,
+    CASE WHEN (SELECT count(*) FROM calificaciones WHERE id IN (m_k, m_s, m_aj, m_id) AND origen = 'ARCHIVO' AND carga_id = m_carga
+                 AND corredor_id = cx) <> 4
+         THEN 'origen o carga_id' END,
+    CASE WHEN (SELECT count(*) FROM factores WHERE calificacion_id = m_k AND monto IS NOT NULL) <> 30
+           OR (SELECT string_agg(columna || '=' || monto || '/' || factor, ',' ORDER BY columna) FROM factores
+                WHERE calificacion_id = m_k AND (factor <> 0 OR monto <> 0))
+              <> '8=192770580.00000000/0.52277431,9=64161878.00000000/0.17400052,11=111812860.00000000/0.30322517,25=71298705.00000000/0.19335488,30=15837333.00000000/0.04294924'
+         THEN 'montos y factores de la nueva' END,
+    CASE WHEN (SELECT count(*) FROM factores WHERE calificacion_id = m_id AND monto IS NOT NULL) <> 30
+           OR (SELECT string_agg(columna || '=' || monto || '/' || factor, ',' ORDER BY columna) FROM factores
+                WHERE calificacion_id = m_id AND factor <> 0) <> '8=3.00000000/0.75000000,9=1.00000000/0.25000000'
+           OR NOT EXISTS (SELECT 1 FROM calificaciones WHERE id = m_id AND descripcion = 'PROPIA M13 POR ARCHIVO' AND modificado_en IS NOT NULL)
+         THEN 'propia actualizada (factores del cliente ignorados)' END);
+  r := r || CASE WHEN m_txt = ''
+                 THEN 'OK    P13-B (6) grabar_carga_montos guarda montos y factores (el ejemplo del HDU con sus 30 montos), crea cargas_masivas tipo MONTO y deja origen ARCHIVO con su carga_id; actualiza la propia por su llave con los factores que calcula la base, no con los del cliente'
+                 ELSE format('FALLA P13-B (6) %s', m_txt) END;
+  r := r || CASE WHEN m_aj IS NOT NULL
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = m_aj AND descripcion = 'AJUSTE M13' AND creado_por = MARIA::uuid)
+                      AND (SELECT string_agg(columna || '=' || monto || '/' || factor, ',' ORDER BY columna) FROM factores
+                            WHERE calificacion_id = m_aj AND factor <> 0) = '8=30.00000000/0.30000000,11=70.00000000/0.70000000'
+                      AND EXISTS (SELECT 1 FROM calificaciones WHERE id = m_ofi AND modificado_en IS NULL AND descripcion = 'OFICIAL M13'
+                                     AND origen = 'SISTEMA' AND carga_id IS NULL)
+                      AND (SELECT string_agg(columna || '=' || monto || '/' || factor, ',' ORDER BY columna) FROM factores
+                            WHERE calificacion_id = m_ofi AND factor <> 0) = '8=40.00000000/0.40000000,11=60.00000000/0.60000000'
+                 THEN 'OK    P13-B (8) la llave de una oficial crea el ajuste de la Corredora X con los montos y factores del archivo (F8 0,3 y F11 0,7) y la oficial no cambia'
+                 ELSE format('FALLA P13-B (8) ajuste %s', m_aj) END;
+  SELECT jsonb_agg(factor::numeric(18,8)::text ORDER BY columna), sum(factor) FILTER (WHERE columna BETWEEN 8 AND 19)
+    INTO m_q2, m_num FROM factores WHERE calificacion_id = m_s;
+  r := r || CASE WHEN m_calc ->> 0 = '0.16666667' AND m_calc ->> 3 = '0.16666667' AND m_calc ->> 4 = '0.16666666' AND m_calc ->> 5 = '0.16666666'
+                      AND m_calc ->> 6 = '0.00000000' AND m_f2 = m_calc AND m_q2 = m_calc AND m_num = 1
+                 THEN 'OK    P13-B (11) montos 8 a 13 iguales a 1: calcular_factores, la vista previa y el grabado dan 0,16666667 en la 8 a la 11 y 0,16666666 en la 12 y la 13, con suma exacta 1, y la fila se graba'
+                 ELSE format('FALLA P13-B (11) calcular %s · vista previa %s · grabado %s (suma %s)', m_calc, m_f2, m_q2, m_num) END;
+  -- (10), primera parte: la bitácora registra los INSERT y los UPDATE de la carga
+  m_bit := concat_ws(' · ',
+    CASE WHEN (SELECT count(DISTINCT calificacion_id) FROM bitacora WHERE accion = 'INSERT' AND calificacion_id IN (m_k, m_s, m_aj)) <> 3
+         THEN 'INSERT' END,
+    CASE WHEN NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = m_id AND accion = 'UPDATE'
+                            AND valor_anterior ->> 'origen' = 'MANUAL' AND valor_nuevo ->> 'origen' = 'ARCHIVO')
+           OR NOT EXISTS (SELECT 1 FROM bitacora WHERE calificacion_id = m_id AND accion = 'UPDATE' AND valor_anterior ->> 'columna' = '8'
+                            AND (valor_anterior ->> 'monto')::numeric = 1 AND (valor_nuevo ->> 'monto')::numeric = 3
+                            AND (valor_nuevo ->> 'factor')::numeric = 0.75)
+         THEN 'UPDATE' END);
+
+  -- ---------- P13-B (7) · Cargar dos veces no duplica; la tercera solo cambia lo que cambió ---
+  SELECT count(*) INTO m_n FROM bitacora WHERE calificacion_id IN (m_k, m_s, m_aj, m_id) AND valor_anterior ? 'columna';
+  SELECT count(*) INTO m_n2 FROM calificaciones WHERE corredor_id = cx AND instrumento IN ('TM13A', 'TM13O');
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_q := grabar_carga_montos('prueba_m13.csv', m_ruta, m_filas);
+  RESET ROLE;
+  SELECT count(*) INTO n FROM bitacora WHERE calificacion_id IN (m_k, m_s, m_aj, m_id) AND valor_anterior ? 'columna';
+  m_filas := jsonb_set(m_filas, '{3,montos}', '{"8":"1","9":"1"}');
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_q2 := grabar_carga_montos('prueba_m13.csv', m_ruta, m_filas);
+  RESET ROLE;
+  SELECT count(*) INTO v_n2 FROM bitacora WHERE calificacion_id IN (m_k, m_s, m_aj, m_id) AND valor_anterior ? 'columna';
+  SELECT count(*) INTO f8_b FROM bitacora WHERE calificacion_id = m_id AND valor_anterior ? 'columna'
+     AND valor_anterior ->> 'columna' IN ('8', '9') AND (valor_nuevo ->> 'monto')::numeric = 1 AND (valor_nuevo ->> 'factor')::numeric = 0.5;
+  r := r || CASE WHEN (m_q ->> 'insertadas')::int = 0 AND (m_q ->> 'actualizadas')::int = 4 AND n = m_n
+                      AND (m_q2 ->> 'insertadas')::int = 0 AND (m_q2 ->> 'actualizadas')::int = 4 AND v_n2 = m_n + 2 AND f8_b = 2
+                      AND (SELECT count(*) FROM calificaciones WHERE corredor_id = cx AND instrumento IN ('TM13A', 'TM13O')) = m_n2
+                      AND (SELECT count(*) FROM cargas_masivas WHERE corredor_id = cx AND nombre_archivo = 'prueba_m13.csv' AND tipo = 'MONTO') = 3
+                 THEN 'OK    P13-B (7) cargar dos veces el mismo archivo no duplica nada (0 nuevas, 4 actualizadas, ningún factor reescrito); con un solo monto distinto solo cambian los 2 factores de esa fila'
+                 ELSE format('FALLA P13-B (7) segunda %s (factores reescritos %s) · tercera %s (factores reescritos %s, de la propia %s) · filas %s',
+                             m_q, n - m_n, m_q2, v_n2 - m_n, f8_b, m_n2) END;
+
+  -- ---------- P13-B (9) · Seguridad: roles, anónimo y ruta de otra corredora ---
+  v_txt := '';
+  m_filas := '[{"fila":"2","ejercicio":"2025","mercado":"AC","nemo":"TM13A","fec_pago":"02-08-2025","sec_eve":"151100","descripcion":"P9","montos":{"8":"1"}}]';
+  FOR v_b IN SELECT * FROM (VALUES (JORGE, 'aal1'), (PAULA, 'aal2')) AS t(uid, aal) LOOP
+    PERFORM t_como(v_b.uid, v_b.aal);
+    SET LOCAL ROLE authenticated;
+    v_txt2 := t_codigo(format('SELECT previsualizar_carga_montos(%L::jsonb)', m_filas));
+    IF v_txt2 <> '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [%s vista previa → %s]', v_b.uid, v_txt2); END IF;
+    v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'p9.csv', m_ruta, m_filas));
+    IF v_txt2 <> '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [%s grabar → %s]', v_b.uid, v_txt2); END IF;
+    RESET ROLE;
+  END LOOP;
+  PERFORM t_como(NULL);
+  SET LOCAL ROLE anon;
+  v_txt2 := t_codigo(format('SELECT previsualizar_carga_montos(%L::jsonb)', m_filas));
+  IF v_txt2 NOT LIKE '42501|%' THEN v_txt := v_txt || format(' [anónimo vista previa → %s]', v_txt2); END IF;
+  v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'p9.csv', m_ruta, m_filas));
+  IF v_txt2 NOT LIKE '42501|%' THEN v_txt := v_txt || format(' [anónimo grabar → %s]', v_txt2); END IF;
+  RESET ROLE;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'p9.csv', cy || '/2026-12-01_q3bbbbbb_de_y.csv', m_filas));
+  IF v_txt2 <> 'P0002|ARCHIVO_NO_ENCONTRADO' THEN v_txt := v_txt || format(' [ruta de Y → %s]', v_txt2); END IF;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = '' AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE instrumento = 'TM13A' AND secuencia_evento = 151100)
+                 THEN 'OK    P13-B (9) Jorge (auditor) y Paula (administradora, aal2) reciben 42501 SOLO_ANALISTA en la vista previa y el grabado, el anónimo no puede ejecutarlas y la ruta de la Corredora Y da ARCHIVO_NO_ENCONTRADO'
+                 ELSE format('FALLA P13-B (9)%s', v_txt) END;
+
+  -- ---------- P13-B (10) · Bitácora y Realtime por sentencia: mismos avisos con 3 filas que con 100 ---
+  SELECT count(*) INTO n FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhrelid
+   WHERE i.inhparent = 'realtime.messages'::regclass
+     AND now()::timestamp >= (regexp_match(pg_get_expr(p.relpartbound, p.oid), $$FROM \('([^']+)'\)$$))[1]::timestamp
+     AND now()::timestamp <  (regexp_match(pg_get_expr(p.relpartbound, p.oid), $$TO \('([^']+)'\)$$))[1]::timestamp;
+  IF n = 0 THEN
+    r := r || 'FALLA P13-B (10) realtime.messages no tiene partición para hoy: abre la app (activa Realtime) y repite'::text;
+  ELSE
+    v_txt := '';
+    FOR v_b IN SELECT * FROM (VALUES (3, 152000), (100, 153000)) AS t(filas, base) LOOP
+      m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',
+                                                      'fec_pago', '02-08-2025', 'sec_eve', (v_b.base + g)::text, 'descripcion', 'P10 ' || g,
+                                                      'montos', '{"8":"1","11":"1"}'::jsonb))
+                    FROM generate_series(1, v_b.filas) g);
+      SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial'), count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx),
+             count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy)
+        INTO f8, f9, f10 FROM realtime.messages;
+      PERFORM t_como(MARIA);
+      SET LOCAL ROLE authenticated;
+      PERFORM grabar_carga_montos('prueba_p10.csv', m_ruta, m_filas);
+      RESET ROLE;
+      SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial') - f8, count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx) - f9,
+             count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy) - f10
+        INTO n, v_n2, f11 FROM realtime.messages;
+      v_txt := v_txt || format('%s:%s/%s/%s ', v_b.filas, n, v_n2, f11);
+    END LOOP;
+    r := r || CASE WHEN m_bit = '' AND v_txt ~ '^3:0/[1-9][0-9]*/0 100:0/[1-9][0-9]*/0 $'
+                        AND substring(v_txt FROM '^3:0/([0-9]+)/') = substring(v_txt FROM ' 100:0/([0-9]+)/')
+                   THEN format('OK    P13-B (10) la bitácora registra los INSERT de las nuevas y del ajuste y los UPDATE de la propia (origen y montos 1 → 3); la carga de montos avisa el mismo número de veces a calificaciones:corredor:<X> con 3 filas que con 100 (%s por carga), y nada a la oficial ni a la otra corredora',
+                               substring(v_txt FROM '^3:0/([0-9]+)/'))
+                   ELSE format('FALLA P13-B (10) bitácora %s · filas:oficial/X/Y %s', m_bit, v_txt) END;
+  END IF;
+
+  -- ---------- P13-B (12) · 1.000 filas al azar: F8 a F19 suman 1 y cada factor está a 0,00000001 del redondeo simple ---
+  PERFORM setseed(0.13);
+  m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',
+                                                  'fec_pago', '03-08-2025', 'sec_eve', (160000 + g)::text, 'descripcion', 'P12 ' || g,
+                                                  'montos', (SELECT jsonb_object_agg(c::text, ((100000000 + floor(random() * 1e17)) / 100000000)::numeric(18,8)::text)
+                                                               FROM generate_series(8, 19) c WHERE g > 0 AND (c = 8 OR random() < 0.5))
+                                                            || CASE WHEN g % 3 = 0 THEN '{"25":"1"}'::jsonb ELSE '{}'::jsonb END))
+                FROM generate_series(1, 1000) g);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_q := previsualizar_carga_montos(m_filas);
+  RESET ROLE;
+  SELECT count(*), count(*) FILTER (WHERE z.s <> 1), max(z.d), count(DISTINCT a.m)
+    INTO n, v_n2, m_num, f8_b
+    FROM (SELECT (x ->> 'fila')::int AS fila, x -> 'montos' AS m FROM jsonb_array_elements(m_filas) x) a
+    JOIN (SELECT (y ->> 'fila')::int AS fila, y -> 'f' AS f FROM jsonb_array_elements(m_q -> 'factores') y) b USING (fila)
+   CROSS JOIN LATERAL (
+     SELECT sum((b.f ->> (c - 8))::numeric) FILTER (WHERE c <= 19) AS s,
+            max(abs((b.f ->> (c - 8))::numeric
+                    - round(coalesce((a.m ->> c::text)::numeric, 0)
+                            / (SELECT sum(coalesce((a.m ->> k::text)::numeric, 0)) FROM generate_series(8, 19) k), 8))) AS d
+       FROM generate_series(8, 37) c) z;
+  r := r || CASE WHEN jsonb_array_length(m_q -> 'errores') = 0 AND n = 1000 AND v_n2 = 0 AND m_num <= 0.00000001 AND f8_b = 1000
+                 THEN format('OK    P13-B (12) 1.000 filas al azar en la vista previa: F8 a F19 suman siempre 1,00000000 y ningún factor difiere en más de 0,00000001 del redondeo simple (máximo %s)', m_num)
+                 ELSE format('FALLA P13-B (12) errores %s · filas %s · suma distinta de 1 %s · diferencia máxima %s · montos distintos %s',
+                             jsonb_array_length(m_q -> 'errores'), n, v_n2, m_num, f8_b) END;
 
 
   -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----

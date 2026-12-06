@@ -1261,6 +1261,23 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 
   Si algo falla, se corrige con una **migración nueva**. Nunca se edita una migración ya aplicada.
 
+**Adenda 3 del 6-dic-2026: migración T0 aplicada en la nube.** El usuario autorizó el `db push`, y lo corrió el programador con `npx supabase db push --remote --yes`. El CLI en modo agente no acepta una `Y` escrita en la entrada, y `--yes` equivale a esa respuesta.
+
+**Lo que reportó el programador:**
+- las funciones compilaron sin errores;
+- `db:test` sigue en 182/182, sin tocar ninguna prueba, y P1 sigue igual;
+- los advisors siguen en 19, sin ninguno nuevo;
+- los tipos regenerados (commit `7e20cb4`) solo agregan las dos RPC.
+
+**Lo que verificó el Tech Lead con SQL de solo lectura:**
+- la última migración es `20261205120000`;
+- las 14 funciones son INVOKER, con `search_path=public`, sin `EXECUTE` para `anon` y con `EXECUTE` para `authenticated`;
+- las 4 RPC de carga llevan `statement_timeout=60s`;
+- las ACL son iguales a las de las funciones que no cambiaron (`postgres`, `authenticated` y `service_role`);
+- la nube tiene 10 calificaciones y 0 sesiones.
+
+**Lo que no se pudo ejecutar:** el ejemplo del HDU y el caso de 1/6, porque el rol de solo lectura no tiene `EXECUTE`, lo cual es correcto. Los cubren P1 (en verde) y P13-B (11).
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

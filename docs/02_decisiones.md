@@ -1347,6 +1347,64 @@ Con esos números el Tech Lead decide el punto 3 y aprueba la migración Z-7. **
 3. **Cómo se mide desde ahora:** la **mediana de 3 corridas**, por la variación de la nube. Las metas **no se bajan**: vista previa ≤ 5 s y grabado ≤ 35 s en la base, y después una medición por la API con umbral de 45 s (C-9).
 4. **Punto 3 de la Z-7 (bitácora por sentencia):** queda **descartado**. El trigger que proponía cambiar no corre al insertar, y lo que cuesta es `ct_bitacora_insert`, que entra en la Z-8.
 
+**Adenda 6 del 6-dic-2026: revisión de la migración Z-7 (commit `0fce1f4`) y decisión de la Z-8 (perfil en `b7d5bd7`).**
+
+**Lo que muestran los datos (mediana de 3, en la base):**
+- **Con la Z-7 sola, las dos metas siguen fuera:** la vista previa tarda 6,4 s (antes 11,1 s) y el grabado 50,3 s. El grabado reparte unos 22 s en la sentencia y unos 23 s en el COMMIT.
+- **La equivalencia de la Z-7 está demostrada** (`03d0153`): 48 casos de borde y 3.000 al azar dan 0 diferencias en las tres reglas y en la vista previa. db:test da 195/195 con la migración aplicada en una transacción revertida.
+- **La RLS no es el costo del INSERT de factores:** como `authenticated` tarda 10,8 s y como `postgres` 10,9 s. Lo que pesa son las dos FK, revisadas fila por fila (3,2 s y 2,6 s). Mi lectura de la adenda 5 sobre `fact_insert` queda refutada por la medición.
+- **La bitácora cuesta 6,9 s** en 10.000 llamadas a `ct_bitacora_insert`, y de eso la foto es solo 1,0 s. El resto es disparar el trigger y hacer un INSERT de una fila cada vez.
+- **La suma F8–F16 cuesta 12,0 s** en 90.000 llamadas: se recalcula 9 veces por calificación. La misma regla, agrupada una sola vez, tarda 0,6 s.
+- **Leído en la nube por el Tech Lead:**
+  - `tg_bitacora_insert` y `tg_validar_suma_factores` ya son `SECURITY DEFINER` con `search_path=""`, y sus triggers son de restricción, diferidos y por fila.
+  - Los únicos roles con LOGIN que pueden escribir en `factores` o `bitacora` son `postgres` y `supabase_admin`. `authenticated` es NOLOGIN y solo se llega a él por la API, que no permite SQL libre.
+
+**Revisión de la migración Z-7:** su contenido queda **aprobado**:
+- una sola definición por conjuntos (`privado.calculo_montos_lote`), con tres envolturas de una fila;
+- sin la defensa de `error_factores`;
+- `grabar_filas_carga` reutilizada mediante `carga_filas`;
+- la unión `carga_revision`–`carga_filas` por número de fila es segura, porque `verificar_filas_carga` rechaza números repetidos;
+- no hay `SECURITY DEFINER` nuevo, y los permisos siguen el patrón.
+
+Irá al dry-run junto con la migración Z-8, en un solo push.
+
+**Decisión de la Z-8:**
+1. **S1, suma una vez por calificación: aprobada con condiciones.** Va en una migración nueva, posterior a la Z-7.
+   - Se cambia el cuerpo de `tg_validar_suma_factores`. La cola la llena un trigger por sentencia **INVOKER**; no se crea ningún `SECURITY DEFINER`.
+   - **Cada disparo por fila garantiza la revisión de su propia calificación.** Solo puede saltarla si esa calificación ya se validó después de su último cambio. No puede depender del orden entre los triggers por fila y por sentencia, porque con `SET CONSTRAINTS … IMMEDIATE` los triggers por fila corren antes que el de sentencia.
+   - **El resultado es idéntico al de hoy:** mismo SQLSTATE (23514) y mismo mensaje. Ante varias calificaciones inválidas se informa la misma que hoy, la primera en orden de disparo.
+   - La cola es una temporal de la transacción, referida como `pg_temp.<nombre>` desde las funciones `SECURITY DEFINER`.
+2. **B1, bitácora por conjunto: aprobada con condiciones.**
+   - Se cambia el cuerpo de `tg_bitacora_insert`.
+   - Sigue habiendo **exactamente una entrada INSERT por calificación**, con la foto tomada en el COMMIT, el mismo usuario y la misma hora. Los id de la bitácora quedan en el mismo orden que hoy.
+   - Cada disparo por fila garantiza que su calificación tenga su entrada, así que vaciar la cola no puede borrar una entrada. El INSERT por conjunto solo escribe entradas para calificaciones que todavía no tienen la suya, sin duplicar.
+   - Una calificación insertada y borrada antes del COMMIT debe dejar en la bitácora **lo mismo que hoy**. Primero se documenta qué deja hoy, con una prueba.
+3. **F2, cambiar la FK `columna` por un CHECK: rechazada.**
+   - La FK a `columnas_sii` está en el modelo de datos del informe EV2, que manda.
+   - Un CHECK repetiría en otro lugar el catálogo de 30 columnas.
+   - El ahorro estimado es de 2,6 s.
+   - La FK `calificacion_id` también se queda.
+4. **`fact_insert` con IN: no se hace.** Ahorra 0,08 s.
+5. **Riesgo residual de S1 y B1, aceptado y documentado:** la cola vive en la sesión.
+   - Para alterarla dentro de la misma transacción hace falta SQL libre con un rol que pueda pasar a `authenticated`.
+   - Ese acceso hoy lo tienen solo los roles de la plataforma y el dueño, que ya pueden desactivar triggers o escribir la bitácora directamente.
+   - Por eso S1 y B1 no abren nada que hoy esté cerrado por la API. Este análisis queda en la auditoría, con la consulta de roles.
+6. **Equivalencia obligatoria (`equivalencia_z8.sql`).** Cada escenario se ejecuta con las funciones de hoy y con las nuevas, en transacciones revertidas, y debe dar resultados idénticos:
+   - INSERT de varias calificaciones válidas e inválidas;
+   - UPDATE después de un INSERT en la misma transacción;
+   - varias sentencias;
+   - `SET CONSTRAINTS ct_validar_suma_factores IMMEDIATE`;
+   - `SAVEPOINT` y `ROLLBACK TO`;
+   - una calificación insertada y borrada;
+   - la carga de factores (HU-11) y la de montos (HU-13);
+   - el ingreso y la modificación de las HU-06 y HU-07.
+7. **Z-9 (nueva): la vista previa sigue en 6,4 s.**
+   - Se perfila por pasos, sin cambiar nada, para explicar la diferencia entre 4,5 s, cuando se mide por pasos, y 6,4 s, cuando se mide la llamada completa.
+   - Hoy `p_filas` se lee entre 3 y 4 veces (`verificar_filas_carga`, `errores_cabecera_carga` y `revisar_carga_montos`), y el arreglo `f` se arma con una subconsulta por fila.
+   - Se propone cómo bajarlo, con el ahorro estimado. Yo decido.
+   - Como referencia, se mide también `validar_carga_factores` con 10.000 filas.
+8. **Las metas no cambian.** Si con S1 y B1 el grabado sigue sobre 35 s (mediana de 3), se reporta como Z con los números. No se reabre F2 por cuenta propia.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

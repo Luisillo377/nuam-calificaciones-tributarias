@@ -1405,6 +1405,44 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    - Como referencia, se mide también `validar_carga_factores` con 10.000 filas.
 8. **Las metas no cambian.** Si con S1 y B1 el grabado sigue sobre 35 s (mediana de 3), se reporta como Z con los números. No se reabre F2 por cuenta propia.
 
+**Adenda 7 del 6-dic-2026: revisión de la migración Z-8 (commit `5a66c30`) y decisión de la Z-9 y del grabado.**
+
+**Lo que muestran los datos:**
+- **Equivalencia Z-8** (`5a2d09e`): 27 escenarios dan 0 diferencias, comparando error, mensaje y 212 entradas de bitácora con su foto y su orden.
+  - Las colas se usan de verdad: 23 escenarios llegan al COMMIT con la cola de suma con datos y 22 con la de bitácora.
+  - La prueba detecta cambios: invertir el orden de la cola da 16 diferencias, y quitar la regla `revisada_en_sentencia` da 1 (E4c).
+  - db:test da 196/196, con la prueba B1-0 nueva (`81c5518`).
+- **La Z-8 baja el COMMIT de ~26,8 s a 11,6–14,7 s.** El grabado con las Z-7 y Z-8 tiene dos corridas completas, de 38,1 s y 42,8 s. Una tercera se cortó a los ~100 s por el límite de Cloudflare del endpoint de consultas, y la tabla de medianas del reporte mezcla corridas con y sin la Z-8. La mediana oficial queda pendiente de una medición limpia.
+- **Vista previa:**
+  - mediana de 5,9 s con corridas de 5,3, 5,9 y 8,3 s;
+  - en el perfil de la Z-9, entre 4,0 y 4,3 s;
+  - `calculo_montos_lote` es el 75 % (3,1 s), y su plan se derrama a disco en `totales` y en el ordenamiento del mayor resto;
+  - `validar_carga_factores` con 10.000 filas tarda 3,2 s, como referencia.
+- **Leído en la nube por el Tech Lead:**
+  - B1 busca la entrada INSERT de cada calificación con `ix_bitacora_calif_id (calificacion_id, id)`, que ya existe.
+  - Las 2 entradas UPDATE del 6-dic sobre una calificación MANUAL de la corredora 9 son de la prueba G7. Esa prueba cambia la descripción y la restaura desde el 22-nov; ya se ha corrido 18 veces y siempre revierte el valor. La calificación no cambia; es un comportamiento conocido y no hay que hacer nada.
+
+**Decisión:**
+1. **Migración Z-8: aprobada en su contenido.**
+   - Se acepta el trigger extra `tr_factores_suma_inicio`, un BEFORE por sentencia e INVOKER. Es lo que hace correcta la regla con `SET CONSTRAINTS … IMMEDIATE`, y el control de mutación E4c lo demuestra.
+   - El riesgo residual de las colas queda documentado en `HU-13_riesgo_colas_z8.md`.
+   - **No se aprueba cambiar la definición de los triggers por fila** para bajar el piso de ~12 s del COMMIT.
+2. **Z-9:**
+   - **P1 a P4 aprobadas:** recorrer cada objeto una sola vez, ordenar solo números antes de armar el jsonb, armar la respuesta con `jsonb_build_array` y leer `p_filas` una sola vez.
+   - **P5 aprobada con una condición:** `errores_cabecera_carga` es compartida con la HU-11, así que `validar_carga_factores` debe dar una salida idéntica a la de hoy en el corpus de pruebas de la HU-11 y en 3.000 filas al azar.
+   - **P6 descartada** por los datos.
+   - **P7 no se adopta:** una instancia más grande es un gasto, y para eso no hay justificación.
+   - Los cambios van en una **migración nueva (Z-9), posterior a la Z-8**, para no tocar archivos ya revisados. `equivalencia_z7.sql` debe seguir dando 0 diferencias.
+3. **Z-10 (nueva): ¿la meta del grabado se puede alcanzar en esta instancia?** Se mide con las Z-7, Z-8 y Z-9 aplicadas, en transacciones revertidas y en la misma ventana de tiempo. Se intercalan 3 corridas completas del grabado de montos con 3 del grabado de factores de la HU-11 (Q5 con 10.000 filas), como control.
+   - Se reportan **todos** los intentos, también los cortados. Un corte no cuenta como corrida: se repite.
+   - La parte de la sentencia (21 a 28 s) se perfila por pasos: el INSERT de calificaciones, el INSERT de factores con sus FK, los triggers por sentencia con tablas de transición (los avisos y las colas nuevas, sobre 300.000 filas), `crear_ajustes`, `revisar_carga_montos` y `cargar_filas_carga`.
+   - Con eso, el programador propone sin elegir.
+4. **Criterio para decidir con la Z-10:**
+   - **Si el grabado de factores cumple 35 s y el de montos no**, la diferencia es propia de los montos y se sigue optimizando.
+   - **Si ninguno de los dos cumple**, el límite es de la instancia y no del código. En ese caso reabro C-9 con esa evidencia y se lo informo al usuario.
+   - Mientras tanto, **las metas no cambian.**
+5. **El dry-run espera la Z-10.** Las migraciones Z-7, Z-8 y Z-9 van juntas en un solo push.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

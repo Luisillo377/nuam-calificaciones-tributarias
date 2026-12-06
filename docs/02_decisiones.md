@@ -1237,6 +1237,30 @@ Con esto no hace falta migración. T1a junta en `formatoCsv.ts` las listas, los 
 - **P13-B (12), nueva:** 1.000 filas al azar dan siempre F8–F19 = 1,00000000, y cada factor difiere del redondeo simple en 0,00000001 como máximo.
 - **HU-06:** el mismo caso de 1/6 por `calcular_factores`. P1 y HU06-I1 siguen sin tocarse.
 
+**Adenda 2 del 6-dic-2026: revisión de la migración T0** (`20261205120000_carga_montos_csv.sql`, commit `21a8bd6`). El Tech Lead la leyó completa y la comparó con las definiciones vivas de `validar_carga_factores`, `grabar_carga_factores`, `validar_montos` y `calcular_factores`. **Queda aprobada para el `--dry-run`.**
+
+- **Refactor fiel:**
+  - `validar_carga_factores` conserva el orden de los errores (analista, filas, cabecera 1 a 6, factores 7 y llave 8), los códigos, las columnas y los textos.
+  - `grabar_carga_factores` conserva la secuencia: analista, nombre, ruta, `CARGA_CON_ERRORES` y grabación.
+  - Con `FACTOR`, la condición `f.monto IS DISTINCT FROM NULL` equivale a la de hoy, `f.monto IS NOT NULL`.
+- **Mayor resto (Z-3):** `div` y `mod` sobre monto × 10⁸ dan el truncado y el resto exactos, aunque la suma tenga decimales.
+  - La suma de los restos es un entero menor que la cantidad de restos distintos de cero, así que nunca recibe unidad una columna con resto cero.
+  - F20 a F37 usan la misma expresión de hoy.
+- **Punto 1 del programador (`errores_cabecera_carga(jsonb, p_exige_calculo boolean)`): se acepta.** No junta dos responsabilidades: solo pasa el mismo parámetro a la función ya existente `error_mercado_existe(…, p_exige_calculo)`. Z-1 sigue valiendo para las reglas de montos.
+- **Punto 2 (leer el código del texto de `error_factores`): se acepta.** Es el patrón vivo de la HU-11 para validadores que devuelven texto, y en la carga de montos es solo una defensa que con mayor resto no salta. Z-5 se refería a las funciones nuevas de montos.
+- **Punto 3 (`grabar_filas_carga` no vuelve a validar): se acepta.**
+  - La API no expone `privado` (D24 F-2, prueba J6).
+  - La función vuelve a exigir analista y toma la corredora de la sesión.
+  - Por ser INVOKER, rigen la RLS, los CHECK y el trigger de suma.
+- **Lo que queda por verificar después del push, no antes:**
+  - la compilación de las funciones PL/pgSQL;
+  - `db:test` sin tocar las pruebas de las HU-06, HU-07, HU-08, HU-11 y HU-14;
+  - P13-B (1) a (12);
+  - advisors en 19;
+  - los tiempos de C-9.
+
+  Si algo falla, se corrige con una **migración nueva**. Nunca se edita una migración ya aplicada.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

@@ -721,6 +721,10 @@ export type Database = {
         Args: { p_filas: Json; p_nombre_archivo: string; p_ruta: string }
         Returns: Json
       }
+      grabar_carga_montos: {
+        Args: { p_filas: Json; p_nombre_archivo: string; p_ruta: string }
+        Returns: Json
+      }
       ingresar_por_factores: {
         Args: { p_cabecera: Json; p_factores: Json }
         Returns: number
@@ -744,6 +748,7 @@ export type Database = {
         Args: { p_cambios: Json; p_id: number; p_montos: Json }
         Returns: number
       }
+      previsualizar_carga_montos: { Args: { p_filas: Json }; Returns: Json }
       publicar_por_factores: {
         Args: { p_cabecera: Json; p_factores: Json }
         Returns: Json

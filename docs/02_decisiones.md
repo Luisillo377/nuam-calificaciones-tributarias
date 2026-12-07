@@ -1490,6 +1490,46 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    - si la base vuelve a quedar en solo lectura, se detiene todo y se avisa. Salir de solo lectura a mano no está autorizado.
 5. **Pendientes de la Z-9:** `db:test` y `test:api` se corren con la base sana antes de la Z-10b. El dry-run espera la Z-10b, y las Z-7, Z-8, Z-9 y Z-11 van en un solo push.
 
+**Adenda 9 del 6-dic-2026: revisión de la migración Z-11 (commit `7c7e0c4`), resultado de la Z-10b y paso al dry-run.**
+
+**Lo que muestran los datos:**
+- **Base sana.** El `VACUUM FULL` y el `ANALYZE` bajaron la base de 300 MB a 41 MB:
+  - `factores` de 175 MB a 48 kB;
+  - `bitacora` de 95 MB a 26 MB;
+  - `calificaciones` de 14 MB a 120 kB.
+  - `db:test` da 196/196 y `test:api` 57 + 2 omitidas.
+- **Equivalencias con la Z-11 ensamblada:**
+  - `equivalencia_z11` da 0 diferencias en 14 escenarios: 1.013 filas de `carga_filas`, 1.014 calificaciones con sus 30 factores y 1.088 entradas de bitácora. La versión mutada da 4.
+  - `equivalencia_z7`, `equivalencia_z8` y `equivalencia_z9` siguen en 0.
+- **Z-10b** (6 corridas pesadas de las 8 permitidas, sin cortes, con la base siempre bajo 400 MB y en lectura y escritura):
+
+| Medición | Corridas | Mediana | Meta |
+|---|---|---|---|
+| Grabado de montos | 28,1 · 30,5 · 27,5 s | **28,1 s** | 35 s ✓ |
+| Grabado de factores (HU-11, control) | 17,5 · 17,6 · 17,6 s | 17,6 s | 35 s ✓ |
+| Vista previa | 4,0 · 4,5 · 4,2 s | **4,2 s** | 5 s ✓ |
+
+  - El COMMIT de los montos queda en 9,5–10,5 s.
+  - El grabado de factores de la HU-11 bajó de 30,1 s a 17,6 s solo por quitar la hinchazón. Eso confirma que la Z-10 estaba contaminada.
+- **Leído en la nube por el Tech Lead (02:05 UTC):**
+  - la base pesa 84 MB, está en lectura y escritura y tiene 0 filas muertas;
+  - hay 10 calificaciones, 300 factores y 0 sesiones;
+  - la última migración sigue siendo `20261205120000`;
+  - hay 14 cargas masivas: la nueva la deja `test:api` por diseño (D27 A-7).
+
+**Revisión de la Z-11:**
+- Cambia solo `grabar_carga_montos`, con la misma firma. Es INVOKER, no tiene `SECURITY DEFINER` nuevo y `CREATE OR REPLACE` conserva los permisos.
+- El INSERT a `carga_filas` va en un CTE que modifica datos, y PostgreSQL lo ejecuta una vez aunque nadie lea su salida.
+- La condición `(SELECT e.n FROM e) = 0` no depende de cada fila, así que se evalúa una sola vez antes de convertir. Si hay errores, no se convierte nada y la respuesta sigue siendo `CARGA_CON_ERRORES`. Los 7 escenarios con error de la equivalencia lo comprueban.
+- `carga_filas` se sigue creando en `cargar_filas_carga`, así que su definición queda en un solo lugar.
+
+**Decisión:**
+1. **Migración Z-11: aprobada en su contenido.**
+2. **C-9 se cumple en la base de datos** con la mediana de 3 de la Z-10b: grabado de montos 28,1 s y vista previa 4,2 s. **Las metas no cambian.** Falta medir por la API, con el umbral de 45 s, después del push.
+3. **A′ no se adopta.** No hace falta, y agregaría estado entre llamadas, una tabla que limpiar y una vista previa que deja de ser STABLE.
+4. **Dry-run autorizado** de las Z-7, Z-8, Z-9 y Z-11 juntas. El `db push` real necesita el OK explícito del usuario, y yo reviso el dry-run antes de pedirlo.
+5. **La regla de tamaño de la adenda 8 queda permanente** para toda prueba pesada en la nube, también la medición por la API.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

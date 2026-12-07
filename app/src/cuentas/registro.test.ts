@@ -116,9 +116,9 @@ describe('admin-crear-usuario (manejador)', () => {
     expect(ajeno.headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 
-  it('sin cabecera Origin (llamada de servidor) usa el origen de la app para el enlace', async () => {
+  it('con cabecera Origin de la app usa ese origen para el enlace', async () => {
     const { manejador } = armar()
-    const r = await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin' }))
+    const r = await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin', Origin: APP }))
     expect(((await r.json()) as { enlace: string }).enlace.startsWith(`${APP}/activar-cuenta?`)).toBe(true)
   })
 
@@ -159,12 +159,32 @@ describe('admin-crear-usuario · origen de producción (la lista real de origene
     )
   })
 
+  it('POST sin cabecera Origin se rechaza (403, sin CORS y sin crear nada)', async () => {
+    const { manejador, secreto, delAdmin } = armar({}, ORIGENES_APP)
+    const r = await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin' }))
+    expect(r.status).toBe(403)
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    expect(secreto.invitar).not.toHaveBeenCalled()
+    expect(delAdmin.insertarUsuario).not.toHaveBeenCalled()
+  })
+
+  it('OPTIONS sin cabecera Origin y OPTIONS desde un origen ajeno se rechazan (403, sin CORS)', async () => {
+    const { manejador } = armar({}, ORIGENES_APP)
+    const sinOrigen = await manejador(solicitud(null, {}, 'OPTIONS'))
+    expect(sinOrigen.status).toBe(403)
+    expect(sinOrigen.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    const ajeno = await manejador(solicitud(null, { Origin: 'https://evil.example' }, 'OPTIONS'))
+    expect(ajeno.status).toBe(403)
+    expect(ajeno.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
   it.each([
     'https://evil.example',
     'https://nuam-calificaciones-tributarias-git-main-luis.vercel.app', // vista previa de Vercel
     'https://otra-app.vercel.app',
     'http://nuam-calificaciones-tributarias.vercel.app', // sin https
     'https://nuam-calificaciones-tributarias.vercel.app.evil.example',
+    'https://nuam-calificaciones-tributarias.vercel.app/', // barra final: la comparación es exacta
     'null',
   ])('un origen ajeno se rechaza (403, sin CORS y sin crear nada): %s', async (ajeno) => {
     const { manejador, secreto, delAdmin } = armar({}, ORIGENES_APP)

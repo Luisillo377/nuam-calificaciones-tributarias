@@ -10,10 +10,16 @@
  *   validarEnBase  → RPC validar_carga_factores (errores por fila y columna, sin escribir)
  *   grabarCarga    → RPC grabar_carga_factores (todo o nada, en una transacción)
  *
+ * HU-13 · «Carga x Monto» por lotes (Z-13, adenda 15 de D31): nunca un JSON de ~10 MB.
+ *   prepararYRevisarMontos → RPC preparar_lote_montos (lotes de 1.000, de a 2) y revisar_carga_preparada (resumen)
+ *   paginaMontos           → RPC pagina_carga_montos (errores y factores de 100 filas)
+ *   grabarCargaPreparada   → RPC grabar_carga_preparada (todo o nada; la base vuelve a validar y a calcular)
+ *   descartarCargaPreparada→ RPC descartar_carga_preparada
+ *
  * RNF-02: los factores viajan como texto exacto («0.52277431»); nada pasa por Number.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '../lib/database.types.ts'
+import type { Database, Json } from '../lib/database.types.ts'
 import { MENSAJE_CAMPO, MENSAJE_DEMASIADAS_FILAS, MENSAJE_SUBIDA } from '../lib/formatoCsv.ts'
 
 // HU-12 · Los límites y los textos de cada campo viven en el contrato único (formatoCsv.ts, D30 F-2)
@@ -107,12 +113,18 @@ export function mensajeError(codigo: string, columna: string, detalle?: string |
   return 'El dato no es válido.'
 }
 
+/** HU-13 · La carga preparada ya no existe (otra pestaña empezó otra carga, o pasó mucho tiempo). */
+export const MENSAJE_CARGA_NO_ENCONTRADA =
+  'La revisión de este archivo ya no está disponible (por ejemplo, empezaste otra carga en otra pestaña). Vuelve a elegir el archivo.'
+
 export const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
+
+/** El código de negocio con que empieza el mensaje de la base (SOLO_ANALISTA, CARGA_NO_ENCONTRADA…). */
+const codigoDe = (error: { message?: string } | null) => /^([A-Z_]+)/.exec(error?.message ?? '')?.[1] ?? ''
 
 /** Errores de la carga completa (no de una celda), traducidos. */
 export function traducirErrorCarga(error: { code?: string; message?: string } | null, status = 400): string {
-  const texto = error?.message ?? ''
-  const codigo = /^([A-Z_]+)/.exec(texto)?.[1] ?? ''
+  const codigo = codigoDe(error)
   switch (codigo) {
     case 'SOLO_ANALISTA':
       return 'Solo un analista de corredora puede cargar calificaciones.'
@@ -124,6 +136,10 @@ export function traducirErrorCarga(error: { code?: string; message?: string } | 
       return 'El archivo no tiene el formato esperado.'
     case 'CARGA_DEMASIADO_GRANDE':
       return MENSAJE_DEMASIADAS_FILAS
+    case 'CARGA_NO_ENCONTRADA':
+      return MENSAJE_CARGA_NO_ENCONTRADA
+    case 'CARGA_INCOMPLETA':
+      return 'No llegaron a la base todas las filas del archivo; no se grabó nada. Vuelve a elegir el archivo.'
   }
   if (error?.code === '57014') return 'La carga tardó demasiado y no se grabó nada. Intenta de nuevo en unos minutos.'
   return status === 0 || !error?.code ? MENSAJE_RED : 'No se pudo completar la carga. Intenta de nuevo en unos minutos.'
@@ -148,8 +164,18 @@ export function puedeGrabarCarga(filas: number, errores: ReadonlyArray<ErrorCeld
 // ---------- Llamadas a la base y a Storage ----------------------------------
 
 export type ResultadoValidar = { ok: true; errores: ErrorCelda[] } | { ok: false; mensaje: string }
-/** HU-13 · La vista previa de montos: los errores de la base y los 30 factores (F8…F37, texto exacto) de cada fila sin error. */
-export type ResultadoPrevisualizar = { ok: true; errores: ErrorCelda[]; factores: Map<number, readonly string[]> } | { ok: false; mensaje: string }
+/** HU-13 · Resumen de la revisión de una carga preparada: filas, filas con error, errores y los números de línea con error. */
+export interface ResumenRevision {
+  filas: number
+  filasConError: number
+  errores: number
+  filasError: number[]
+}
+export type ResultadoRevision = { ok: true; resumen: ResumenRevision } | { ok: false; mensaje: string; codigo: string }
+/** HU-13 · Una página de la vista previa: los errores de la base y los 30 factores (F8…F37, texto exacto) de cada fila sin error. */
+export type ResultadoPagina =
+  | { ok: true; errores: ErrorCelda[]; factores: Map<number, readonly string[]> }
+  | { ok: false; mensaje: string; codigo: string }
 export type ResultadoSubir = { ok: true; ruta: string } | { ok: false; mensaje: string }
 export type ResultadoGrabarCarga =
   | { ok: true; cargaId: number; insertadas: number; actualizadas: number }
@@ -174,18 +200,70 @@ export async function validarEnBase(cliente: Cliente, filas: ReadonlyArray<FilaC
   return { ok: true, errores: erroresDeLaBase((r.data ?? []) as unknown as ErrorBase[]) }
 }
 
-/** HU-13 · D31 C-5: la base revisa las filas y calcula los factores, sin escribir nada. */
-export async function previsualizarMontos(cliente: Cliente, filas: ReadonlyArray<FilaMontos>): Promise<ResultadoPrevisualizar> {
-  const r = await cliente.rpc('previsualizar_carga_montos', {
-    p_filas: filas as unknown as Database['public']['Functions']['previsualizar_carga_montos']['Args']['p_filas'],
-  })
-  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status) }
+/** HU-13 · Z-13: filas por lote, lotes enviados a la vez y filas por página de la vista previa (adenda 15 de D31). */
+export const FILAS_POR_LOTE = 1000
+export const LOTES_A_LA_VEZ = 2
+export const FILAS_POR_PAGINA = 100
+
+/**
+ * HU-13 · Z-13 (opción 1): envía las filas en lotes de hasta 1.000 a la tabla de
+ * preparación (de a LOTES_A_LA_VEZ) y pide la revisión de toda la carga. La base
+ * no escribe calificaciones; la respuesta es solo el resumen (opción 2).
+ */
+export async function prepararYRevisarMontos(
+  cliente: Cliente,
+  carga: string,
+  filas: ReadonlyArray<FilaMontos>,
+  lote = FILAS_POR_LOTE,
+  aLaVez = LOTES_A_LA_VEZ,
+): Promise<ResultadoRevision> {
+  const inicios = Array.from({ length: Math.ceil(filas.length / lote) }, (_, i) => i * lote)
+  // Sin filas, un solo envío vacío: la base responde el mismo error que con cualquier carga vacía
+  if (inicios.length === 0) inicios.push(0)
+  let siguiente = 0
+  const corte: { error: { message?: string; code?: string } | null; estado: number } = { error: null, estado: 400 }
+  await Promise.all(
+    Array.from({ length: Math.min(aLaVez, inicios.length) }, async () => {
+      // Un lote fallido detiene a los demás: no tiene sentido seguir enviando
+      while (!corte.error && siguiente < inicios.length) {
+        const i = inicios[siguiente++]
+        const r = await cliente.rpc('preparar_lote_montos', {
+          p_carga: carga,
+          p_inicio: i + 1,
+          p_filas: filas.slice(i, i + lote) as unknown as Json,
+        })
+        if (r.error && !corte.error) {
+          corte.error = r.error
+          corte.estado = r.status
+        }
+      }
+    }),
+  )
+  if (corte.error) return { ok: false, mensaje: traducirErrorCarga(corte.error, corte.estado), codigo: codigoDe(corte.error) }
+  const r = await cliente.rpc('revisar_carga_preparada', { p_carga: carga })
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
+  const d = (r.data ?? {}) as unknown as { filas: number; filas_con_error: number; errores: number; filas_error: number[] }
+  return {
+    ok: true,
+    resumen: { filas: Number(d.filas), filasConError: Number(d.filas_con_error), errores: Number(d.errores), filasError: (d.filas_error ?? []).map(Number) },
+  }
+}
+
+/** HU-13 · Z-13 (opción 2): errores y los 30 factores (F8…F37, texto exacto) de las filas desde la posición `desde`. */
+export async function paginaMontos(cliente: Cliente, carga: string, desde: number, cantidad = FILAS_POR_PAGINA): Promise<ResultadoPagina> {
+  const r = await cliente.rpc('pagina_carga_montos', { p_carga: carga, p_desde: desde, p_cantidad: cantidad })
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
   const d = (r.data ?? {}) as unknown as { errores?: ErrorBase[]; factores?: { fila: number; f: string[] }[] }
   return {
     ok: true,
     errores: erroresDeLaBase(d.errores ?? []),
     factores: new Map((d.factores ?? []).map((x) => [Number(x.fila), x.f] as const)),
   }
+}
+
+/** HU-13 · Descarta una carga preparada que no se va a grabar (otro archivo o salir de la página). */
+export async function descartarCargaPreparada(cliente: Cliente, carga: string): Promise<void> {
+  await cliente.rpc('descartar_carga_preparada', { p_carga: carga })
 }
 
 export async function subirArchivo(cliente: Cliente, ruta: string, contenido: Blob): Promise<ResultadoSubir> {
@@ -200,19 +278,19 @@ export async function grabarCarga(cliente: Cliente, nombre: string, ruta: string
     p_ruta: ruta,
     p_filas: filas as unknown as Database['public']['Functions']['grabar_carga_factores']['Args']['p_filas'],
   })
-  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: /^([A-Z_]+)/.exec(r.error.message ?? '')?.[1] ?? '' }
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
   const d = r.data as unknown as { carga_id: number; insertadas: number; actualizadas: number }
   return { ok: true, cargaId: d.carga_id, insertadas: d.insertadas, actualizadas: d.actualizadas }
 }
 
-/** HU-13 · D31 C-6: la base vuelve a validar y a calcular los factores; nunca recibe factores del cliente. */
-export async function grabarCargaMontos(cliente: Cliente, nombre: string, ruta: string, filas: ReadonlyArray<FilaMontos>): Promise<ResultadoGrabarCarga> {
-  const r = await cliente.rpc('grabar_carga_montos', {
-    p_nombre_archivo: nombre,
-    p_ruta: ruta,
-    p_filas: filas as unknown as Database['public']['Functions']['grabar_carga_montos']['Args']['p_filas'],
-  })
-  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: /^([A-Z_]+)/.exec(r.error.message ?? '')?.[1] ?? '' }
+/**
+ * HU-13 · D31 C-6: graba la carga preparada en una sola llamada. La base vuelve a
+ * validar y a calcular los factores desde lo preparado (nunca recibe factores) y
+ * exige las filas 1..total: un lote perdido da CARGA_INCOMPLETA y no graba nada.
+ */
+export async function grabarCargaPreparada(cliente: Cliente, nombre: string, ruta: string, carga: string, total: number): Promise<ResultadoGrabarCarga> {
+  const r = await cliente.rpc('grabar_carga_preparada', { p_nombre_archivo: nombre, p_ruta: ruta, p_carga: carga, p_total: total })
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
   const d = r.data as unknown as { carga_id: number; insertadas: number; actualizadas: number }
   return { ok: true, cargaId: d.carga_id, insertadas: d.insertadas, actualizadas: d.actualizadas }
 }

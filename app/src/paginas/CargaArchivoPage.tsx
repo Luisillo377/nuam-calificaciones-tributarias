@@ -1,6 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { puedeGrabarCarga, rutaUnica, unirErrores, type ErrorCelda, type FilaCarga, type FilaMontos } from '../calificaciones/carga'
+import {
+  FILAS_POR_PAGINA,
+  puedeGrabarCarga,
+  rutaUnica,
+  unirErrores,
+  type ErrorCelda,
+  type FilaCarga,
+  type FilaMontos,
+  type ResumenRevision,
+} from '../calificaciones/carga'
 import { crearRetornoFoco, leerNombres, type EstadoNombres } from '../calificaciones/cargaPantalla'
 import { DialogoFormato } from '../calificaciones/DialogoFormato'
 import { FUENTE_CARGA, type FuenteCarga } from '../calificaciones/fuenteCarga'
@@ -17,10 +26,12 @@ import { blobEjemploDe, FORMATOS_CARGA, mensajeDemasiadoGrande, TAMANO_MAXIMO, t
  *  1. Elegir un .csv de hasta 10 MB (TAMANO_MAXIMO).
  *  2. Leerlo en el navegador (csv.ts) y mostrar TODAS las filas, virtualizadas.
  *  3. Con cero errores en el navegador, revisar en la base:
- *     factores → validar_carga_factores; montos → previsualizar_carga_montos,
- *     que además devuelve los 30 factores calculados de cada fila (C-5).
+ *     factores → validar_carga_factores; montos (Z-13, adenda 15 de D31) → las
+ *     filas van en lotes de 1.000 a la tabla de preparación y la base devuelve
+ *     solo el resumen; los errores y los 30 factores calculados (C-5) llegan por
+ *     páginas de 100 filas a medida que se desplaza la tabla.
  *  4. Con cero errores en las dos capas, Grabar sube el archivo a Storage y llama
- *     a grabar_carga_factores o grabar_carga_montos (todo o nada).
+ *     a grabar_carga_factores o grabar_carga_preparada (todo o nada).
  * Los errores de las dos capas se unen sin repetir el par (fila, columna).
  * HU-12 · «Ver formato» abre el diálogo del contrato (D30 F-3 y F-6) y
  * «Descargar ejemplo» genera el .csv de ejemplo en el navegador (F-4). Los
@@ -76,6 +87,11 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
   const [erroresBase, setErroresBase] = useState<ErrorCelda[]>([])
   const [factoresBase, setFactoresBase] = useState<Map<number, readonly string[]>>(new Map())
   const [validadaEnBase, setValidadaEnBase] = useState(false)
+  // Montos: la carga preparada en la base, su resumen y los bloques de 100 filas ya leídos
+  const [revision, setRevision] = useState<{ carga: string; resumen: ResumenRevision } | null>(null)
+  const [bloques, setBloques] = useState<ReadonlySet<number>>(new Set())
+  const cargaActual = useRef<string | null>(null)
+  const pedidos = useRef(new Set<number>())
   const [fase, setFase] = useState<Fase>({ tipo: 'inicio' })
   const [aviso, setAviso] = useState<string | null>(null)
   const [destino, setDestino] = useState<{ fila: number; columna: string } | null>(null)
@@ -117,6 +133,54 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
     retornoFoco.current.alCambiar(verFormato, () => botonFormato.current?.focus())
   }, [verFormato])
 
+  /** Montos: suelta la carga preparada (otro archivo, carga perdida o salir de la página). */
+  function soltarCarga() {
+    const c = cargaActual.current
+    cargaActual.current = null
+    pedidos.current = new Set()
+    setRevision(null)
+    setBloques(new Set())
+    if (c) void fuente.descartarMontos(c)
+  }
+
+  // Al salir de la página, la carga preparada que no se grabó se descarta
+  useEffect(
+    () => () => {
+      if (cargaActual.current) void fuente.descartarMontos(cargaActual.current)
+    },
+    [fuente],
+  )
+
+  /** CARGA_NO_ENCONTRADA o CARGA_INCOMPLETA: la revisión ya no vale; hay que volver a elegir el archivo. */
+  function cargaPerdida(mensaje: string) {
+    soltarCarga()
+    setValidadaEnBase(false)
+    setErroresBase([])
+    setFactoresBase(new Map())
+    setAviso(mensaje)
+  }
+
+  /** Montos: pide a la base los bloques de 100 filas que cubren las posiciones [desde, hasta). */
+  function verFilas(desde: number, hasta: number) {
+    const carga = cargaActual.current
+    if (!carga || hasta <= desde) return
+    for (let b = Math.floor(desde / FILAS_POR_PAGINA); b <= Math.floor((hasta - 1) / FILAS_POR_PAGINA); b++) {
+      if (pedidos.current.has(b)) continue
+      pedidos.current.add(b)
+      void fuente.paginaMontos(carga, b * FILAS_POR_PAGINA + 1, FILAS_POR_PAGINA).then((r) => {
+        if (cargaActual.current !== carga) return // llegó tarde: ya es otra carga
+        if (!r.ok) {
+          pedidos.current.delete(b)
+          if (r.codigo === 'CARGA_NO_ENCONTRADA') return cargaPerdida(r.mensaje)
+          return setAviso(r.mensaje)
+        }
+        setErroresBase((antes) => [...antes, ...r.errores])
+        setFactoresBase((antes) => new Map([...antes, ...r.factores]))
+        setBloques((antes) => new Set(antes).add(b))
+      })
+    }
+  }
+
   const errores = useMemo(() => unirErrores(lectura?.errores ?? [], erroresBase), [lectura, erroresBase])
   const porCelda = useMemo(() => {
     const m = new Map<string, string>()
@@ -128,9 +192,16 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
     for (const e of errores) m.set(e.fila, [...(m.get(e.fila) ?? []), e])
     return m
   }, [errores])
-  const filasConError = porFila.size
+  // Montos: los totales salen del resumen de la base, aunque falten páginas por leer
+  const filasConError = revision ? revision.resumen.filasConError : porFila.size
+  const totalErrores = revision ? revision.resumen.errores : errores.length
+  const filasError = useMemo(() => (revision ? new Set(revision.resumen.filasError) : null), [revision])
   const ocupado = fase.tipo === 'leyendo' || fase.tipo === 'validando' || fase.tipo === 'grabando'
-  const grabable = !!lectura && puedeGrabarCarga(lectura.filas.length, errores, validadaEnBase) && !ocupado
+  const grabable =
+    !!lectura &&
+    puedeGrabarCarga(lectura.filas.length, errores, validadaEnBase) &&
+    (tipo !== 'montos' || revision?.resumen.errores === 0) &&
+    !ocupado
 
   async function elegir(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null
@@ -140,6 +211,7 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
     setErroresBase([])
     setFactoresBase(new Map())
     setValidadaEnBase(false)
+    soltarCarga()
     setArchivo(f)
     if (!f) return setFase({ tipo: 'inicio' })
     // A-7 y S1: solo .csv, hasta TAMANO_MAXIMO
@@ -158,13 +230,17 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
     // Sin errores en el navegador: la base revisa lo que solo ella sabe (A-4) y, en montos, calcula los factores (C-5)
     setFase({ tipo: 'validando' })
     if (tipo === 'montos') {
-      const v = await fuente.previsualizarMontos(r.filas as FilaMontos[])
+      const carga = crypto.randomUUID()
+      cargaActual.current = carga
+      const v = await fuente.prepararMontos(carga, r.filas as FilaMontos[])
+      if (cargaActual.current !== carga) return // se eligió otro archivo mientras tanto
       if (!v.ok) {
+        soltarCarga()
         setAviso(v.mensaje)
         return setFase({ tipo: 'lista' })
       }
-      setErroresBase(v.errores)
-      setFactoresBase(v.factores)
+      setRevision({ carga, resumen: v.resumen })
+      // La primera página se pide al mostrarse la tabla (verFilas desde la vista previa)
     } else {
       const v = await fuente.validar(r.filas as FilaCarga[])
       if (!v.ok) {
@@ -192,16 +268,19 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
       setFase({ tipo: 'lista' })
       return setAviso(s.mensaje)
     }
-    // C-6: los montos se graban con su RPC, que vuelve a calcular los factores; nunca se envían factores
+    // C-6: los montos se graban desde la carga preparada; la base vuelve a calcular los factores y exige todas las filas
     const g =
-      tipo === 'montos'
-        ? await fuente.grabarMontos(archivo.name, ruta, lectura.filas as FilaMontos[])
+      tipo === 'montos' && revision
+        ? await fuente.grabarMontos(archivo.name, ruta, revision.carga, lectura.filas.length)
         : await fuente.grabar(archivo.name, ruta, lectura.filas as FilaCarga[])
     if (!g.ok) {
       setFase({ tipo: 'lista' })
+      if (g.codigo === 'CARGA_NO_ENCONTRADA' || g.codigo === 'CARGA_INCOMPLETA')
+        return cargaPerdida(`${g.mensaje} El archivo quedó guardado en la carpeta de tu corredora, sin carga: no cambia ningún dato.`)
       // A-7: el archivo quedó en Storage sin carga; es un rastro del intento y no afecta a los datos
       return setAviso(`${g.mensaje} El archivo quedó guardado en la carpeta de tu corredora, sin carga: no cambia ningún dato.`)
     }
+    cargaActual.current = null // la base ya la borró al grabar
     navegar('/calificaciones', {
       state: { aviso: `Carga grabada · ${numero(g.insertadas)} ${g.insertadas === 1 ? 'nueva' : 'nuevas'} · ${numero(g.actualizadas)} ${g.actualizadas === 1 ? 'actualizada' : 'actualizadas'}` },
     })
@@ -285,6 +364,11 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
           errores={errores}
           porCelda={porCelda}
           porFila={porFila}
+          filasConError={filasConError}
+          totalErrores={totalErrores}
+          filasError={filasError}
+          bloques={revision ? bloques : null}
+          alVer={verFilas}
           factores={factoresBase}
           nombres={nombres}
           destino={destino}
@@ -306,7 +390,7 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
             ? 'Elige un archivo para ver la vista previa.'
             : lectura.erroresArchivo.length > 0
               ? 'El archivo no se pudo leer.'
-              : errores.length > 0
+              : totalErrores > 0
                 ? 'Corrige las filas marcadas y vuelve a elegir el archivo.'
                 : !validadaEnBase
                   ? 'Falta la validación en la base.'
@@ -339,6 +423,11 @@ function VistaPrevia({
   errores,
   porCelda,
   porFila,
+  filasConError,
+  totalErrores,
+  filasError,
+  bloques,
+  alVer,
   factores,
   nombres,
   destino,
@@ -350,6 +439,13 @@ function VistaPrevia({
   errores: ErrorCelda[]
   porCelda: Map<string, string>
   porFila: Map<number, ErrorCelda[]>
+  filasConError: number
+  totalErrores: number
+  /** Montos: las líneas con error según el resumen de la base (también las de páginas aún no leídas). */
+  filasError: ReadonlySet<number> | null
+  /** Montos: los bloques de FILAS_POR_PAGINA filas ya leídos; null si no hay carga preparada. */
+  bloques: ReadonlySet<number> | null
+  alVer: (desde: number, hasta: number) => void
   factores: Map<number, readonly string[]>
   nombres: Record<number, string>
   destino: { fila: number; columna: string } | null
@@ -360,7 +456,6 @@ function VistaPrevia({
   const [desplazado, setDesplazado] = useState(0)
   const [altoVisible, setAltoVisible] = useState(480)
   const filas = lectura.vista
-  const filasConError = porFila.size
   const columnasFila = useMemo(() => new Set<string>(formato.columnasCsv), [formato])
   const columnas = useMemo(() => columnasDeLaTabla(formato), [formato])
   const conCalculo = formato.tipo === 'montos'
@@ -396,6 +491,21 @@ function VistaPrevia({
   const hasta = Math.min(filas.length, Math.ceil((desplazado + altoVisible) / ALTO_FILA) + MARGEN_FILAS)
   const visibles = filas.slice(desde, hasta)
   const lista = errores.slice(0, 100)
+  const hayCarga = bloques !== null
+
+  // Montos: pide las páginas de las filas a la vista (y las del margen)
+  useEffect(() => {
+    if (hayCarga) alVer(desde, hasta)
+  }, [hayCarga, desde, hasta, alVer])
+
+  // «Ir al primer error»: el primero ya leído o, si su página aún no llega, la primera línea con error del resumen
+  const primerFilaError = filasError ? Math.min(...filasError) : null
+  const primerError: ErrorCelda | undefined =
+    errores[0] && (primerFilaError === null || errores[0].fila <= primerFilaError)
+      ? errores[0]
+      : primerFilaError !== null && Number.isFinite(primerFilaError)
+        ? { fila: primerFilaError, columna: '', codigo: '', mensaje: '' }
+        : undefined
 
   return (
     <section className="tarjeta tabla-tarjeta carga-vista" aria-labelledby={`${id}-titulo`}>
@@ -407,18 +517,22 @@ function VistaPrevia({
           <strong className="tabular">{numero(filas.length)}</strong> {filas.length === 1 ? 'fila' : 'filas'} ·{' '}
           <strong className="tabular">{numero(filasConError)}</strong> con errores
         </p>
-        {errores.length > 0 && (
-          <button type="button" className="boton boton-secundario" onClick={() => onIr(errores[0])}>
+        {totalErrores > 0 && primerError && (
+          <button type="button" className="boton boton-secundario" onClick={() => onIr(primerError)}>
             Ir al primer error
           </button>
         )}
       </div>
 
-      {errores.length > 0 && (
-        <details className="carga-errores" open={errores.length <= 20}>
+      {totalErrores > 0 && (
+        <details className="carga-errores" open={totalErrores <= 20}>
           <summary>
-            {numero(errores.length)} {errores.length === 1 ? 'error' : 'errores'}
-            {errores.length > lista.length ? ` (se listan los primeros ${lista.length})` : ''}
+            {numero(totalErrores)} {totalErrores === 1 ? 'error' : 'errores'}
+            {totalErrores > lista.length
+              ? hayCarga
+                ? ` (se listan ${numero(lista.length)}: los de las filas que ya se mostraron)`
+                : ` (se listan los primeros ${lista.length})`
+              : ''}
           </summary>
           <ul>
             {lista.map((e) => (
@@ -476,14 +590,17 @@ function VistaPrevia({
             {visibles.map((f, i) => {
               const deFila = porFila.get(f.fila) ?? []
               const deLaFila = deFila.filter((e) => !columnasFila.has(e.columna))
+              const conError = deFila.length > 0 || !!filasError?.has(f.fila)
               const calculados = factores.get(f.fila)
+              // Montos: hasta que llega su página, la celda calculada muestra «…»
+              const leida = !bloques || bloques.has(Math.floor((desde + i) / FILAS_POR_PAGINA))
               return (
-                <tr key={f.fila} aria-rowindex={desde + i + 2} className={deFila.length ? 'fila-con-error' : undefined}>
+                <tr key={f.fila} aria-rowindex={desde + i + 2} className={conError ? 'fila-con-error' : undefined}>
                   <th scope="row" className="carga-col-fila tabular">
                     {f.fila}
                   </th>
                   <td id={`${id}-${f.fila}-ESTADO`} tabIndex={-1} className="carga-col-estado">
-                    {deFila.length ? (
+                    {conError ? (
                       <span className="carga-estado-error" title={deLaFila.map((e) => e.mensaje).join(' ') || undefined}>
                         Con error{deLaFila.length ? `: ${deLaFila.map((e) => e.mensaje).join(' ')}` : ''}
                       </span>
@@ -495,8 +612,8 @@ function VistaPrevia({
                     if (c.tipo === 'calculado') {
                       const texto = calculados ? formatearFactor(calculados[c.indice]) : null
                       return (
-                        <td key={c.clave} className="num tabular carga-col-calculada">
-                          {texto ?? <span className="carga-vacio">—</span>}
+                        <td key={c.clave} className="num tabular carga-col-calculada" aria-busy={!leida || undefined}>
+                          {texto ?? (leida ? <span className="carga-vacio">—</span> : <span className="carga-vacio" aria-label="Calculando">…</span>)}
                         </td>
                       )
                     }

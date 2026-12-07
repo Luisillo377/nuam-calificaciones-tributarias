@@ -1,5 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
-import { erroresDeLaBase, grabarCargaMontos, mensajeError, previsualizarMontos, unirErrores, type ErrorCelda } from '../calificaciones/carga'
+import {
+  descartarCargaPreparada,
+  erroresDeLaBase,
+  grabarCargaPreparada,
+  MENSAJE_CARGA_NO_ENCONTRADA,
+  mensajeError,
+  paginaMontos,
+  prepararYRevisarMontos,
+  traducirErrorCarga,
+  unirErrores,
+  type ErrorCelda,
+  type FilaMontos,
+} from '../calificaciones/carga'
 import fuenteCsv from './csv.ts?raw'
 import { leerCsv, leerCsvMontos } from './csv'
 import {
@@ -172,7 +184,51 @@ describe('P13-U (f) · la vista previa une los errores de las dos capas y muestr
     }
   })
 
-  it('previsualizarMontos llama a la RPC con las filas tal cual y devuelve errores y los 30 factores por fila', async () => {
+  // Z-13 (adenda 15 de D31): las filas van por lotes a la tabla de preparación; la base devuelve el resumen
+  const RESUMEN = { filas: 2_500, filas_con_error: 1, errores: 2, filas_error: [7] }
+  const muchas = (n: number): FilaMontos[] => {
+    const base = leerCsvMontos(textoEjemploDe(M), HOY).filas[0]
+    return Array.from({ length: n }, (_, i) => ({ ...base, fila: String(i + 2) }))
+  }
+  type Llamada = [string, Record<string, unknown>]
+
+  it('prepararYRevisarMontos envía lotes de 1.000 con su posición de inicio y luego pide el resumen', async () => {
+    const rpc = vi.fn(async (nombre: string) =>
+      nombre === 'revisar_carga_preparada' ? { data: RESUMEN, error: null, status: 200 } : { data: { recibidas: 1000, total: 1000 }, error: null, status: 200 },
+    )
+    const filas = muchas(2_500)
+    // @ts-expect-error: un cliente mínimo con solo lo que usa la vista previa
+    const r = await prepararYRevisarMontos({ rpc }, 'c-1', filas)
+    const lotes = (rpc.mock.calls as unknown as Llamada[]).filter(([n]) => n === 'preparar_lote_montos').map(([, a]) => a)
+    expect(lotes.map((a) => [a.p_carga, a.p_inicio, (a.p_filas as FilaMontos[]).length]).sort((x, y) => Number(x[1]) - Number(y[1]))).toEqual([
+      ['c-1', 1, 1000],
+      ['c-1', 1001, 1000],
+      ['c-1', 2001, 500],
+    ])
+    expect((lotes.find((a) => a.p_inicio === 2001)?.p_filas as FilaMontos[] | undefined)?.[0]).toBe(filas[2000])
+    expect(rpc.mock.calls.at(-1)).toEqual(['revisar_carga_preparada', { p_carga: 'c-1' }])
+    expect(r).toEqual({ ok: true, resumen: { filas: 2_500, filasConError: 1, errores: 2, filasError: [7] } })
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain('factores')
+  })
+
+  it('un lote fallido detiene el envío y no pide el resumen', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { code: '42501', message: 'SOLO_ANALISTA: …' }, status: 403 }))
+    // @ts-expect-error: cliente mínimo
+    const r = await prepararYRevisarMontos({ rpc }, 'c-1', muchas(5_000))
+    expect(r).toEqual({ ok: false, codigo: 'SOLO_ANALISTA', mensaje: 'Solo un analista de corredora puede cargar calificaciones.' })
+    expect(rpc.mock.calls.length).toBeLessThanOrEqual(2) // los dos lotes que ya estaban en vuelo, nada más
+    expect((rpc.mock.calls as unknown as Llamada[]).some(([n]) => n === 'revisar_carga_preparada')).toBe(false)
+  })
+
+  it('sin filas, un solo envío vacío para que la base responda su error', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { code: '22023', message: 'CARGA_INVALIDA:filas: …' }, status: 400 }))
+    // @ts-expect-error: cliente mínimo
+    expect(await prepararYRevisarMontos({ rpc }, 'c-1', [])).toEqual({ ok: false, codigo: 'CARGA_INVALIDA', mensaje: 'El archivo no tiene el formato esperado.' })
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith('preparar_lote_montos', { p_carga: 'c-1', p_inicio: 1, p_filas: [] })
+  })
+
+  it('paginaMontos pide una página y devuelve los errores traducidos y los 30 factores por fila', async () => {
     const f30 = ['0.52277431', '0.17400052', '0.00000000', '0.30322517', ...Array.from({ length: 26 }, () => '0.00000000')]
     const rpc = vi.fn(async () => ({
       data: {
@@ -182,26 +238,44 @@ describe('P13-U (f) · la vista previa une los errores de las dos capas y muestr
       error: null,
       status: 200,
     }))
-    const filas = leerCsvMontos(textoEjemploDe(M), HOY).filas
-    // @ts-expect-error: un cliente mínimo con solo lo que usa la vista previa
-    const r = await previsualizarMontos({ rpc }, filas)
-    expect(rpc).toHaveBeenCalledWith('previsualizar_carga_montos', { p_filas: filas })
+    // @ts-expect-error: cliente mínimo
+    const r = await paginaMontos({ rpc }, 'c-1', 101, 100)
+    expect(rpc).toHaveBeenCalledWith('pagina_carga_montos', { p_carga: 'c-1', p_desde: 101, p_cantidad: 100 })
     expect(r).toEqual({ ok: true, errores: [e(3, 'NEMO', 'INSTRUMENTO_NO_EXISTE')], factores: new Map([[2, f30]]) })
   })
 
-  it('si la RPC falla, un mensaje traducido y sin factores', async () => {
-    const rpc = vi.fn(async () => ({ data: null, error: { code: '42501', message: 'SOLO_ANALISTA: …' }, status: 403 }))
+  it('si la carga ya no existe, paginaMontos lo dice con un mensaje para volver a elegir el archivo', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { code: 'P0002', message: 'CARGA_NO_ENCONTRADA: la carga ya no está preparada; vuelve a elegir el archivo' }, status: 404 }))
     // @ts-expect-error: cliente mínimo
-    expect(await previsualizarMontos({ rpc }, [])).toEqual({ ok: false, mensaje: 'Solo un analista de corredora puede cargar calificaciones.' })
+    expect(await paginaMontos({ rpc }, 'c-1', 1, 100)).toEqual({ ok: false, codigo: 'CARGA_NO_ENCONTRADA', mensaje: MENSAJE_CARGA_NO_ENCONTRADA })
+    expect(MENSAJE_CARGA_NO_ENCONTRADA).toContain('Vuelve a elegir el archivo')
   })
 
-  it('grabarCargaMontos envía montos, nunca factores, y devuelve el resultado de la base', async () => {
+  it('grabarCargaPreparada envía la carga y el total de filas, nunca filas ni factores', async () => {
     const rpc = vi.fn(async () => ({ data: { carga_id: 9, insertadas: 1, actualizadas: 0 }, error: null, status: 200 }))
-    const filas = leerCsvMontos(textoEjemploDe(M), HOY).filas
     // @ts-expect-error: cliente mínimo
-    expect(await grabarCargaMontos({ rpc }, 'a.csv', '7/r_a.csv', filas)).toEqual({ ok: true, cargaId: 9, insertadas: 1, actualizadas: 0 })
-    expect(rpc).toHaveBeenCalledWith('grabar_carga_montos', { p_nombre_archivo: 'a.csv', p_ruta: '7/r_a.csv', p_filas: filas })
-    expect(JSON.stringify(filas)).not.toContain('factores')
+    expect(await grabarCargaPreparada({ rpc }, 'a.csv', '7/r_a.csv', 'c-1', 2_500)).toEqual({ ok: true, cargaId: 9, insertadas: 1, actualizadas: 0 })
+    expect(rpc).toHaveBeenCalledWith('grabar_carga_preparada', { p_nombre_archivo: 'a.csv', p_ruta: '7/r_a.csv', p_carga: 'c-1', p_total: 2_500 })
+  })
+
+  it('CARGA_INCOMPLETA y CARGA_NO_ENCONTRADA al grabar: código y mensaje claro, nada grabado', async () => {
+    for (const [message, codigo] of [
+      ['CARGA_INCOMPLETA:1: faltan 1 de 2500 filas de la carga preparada; vuelve a elegir el archivo', 'CARGA_INCOMPLETA'],
+      ['CARGA_NO_ENCONTRADA: la carga ya no está preparada; vuelve a elegir el archivo', 'CARGA_NO_ENCONTRADA'],
+    ]) {
+      const rpc = vi.fn(async () => ({ data: null, error: { code: '22023', message }, status: 400 }))
+      // @ts-expect-error: cliente mínimo
+      const r = await grabarCargaPreparada({ rpc }, 'a.csv', '7/r_a.csv', 'c-1', 2_500)
+      expect(r).toEqual({ ok: false, codigo, mensaje: traducirErrorCarga({ code: '22023', message }) })
+      expect(r.ok ? '' : r.mensaje).toContain('Vuelve a elegir el archivo')
+    }
+  })
+
+  it('descartarCargaPreparada borra la carga en la base', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null, status: 204 }))
+    // @ts-expect-error: cliente mínimo
+    await descartarCargaPreparada({ rpc }, 'c-1')
+    expect(rpc).toHaveBeenCalledWith('descartar_carga_preparada', { p_carga: 'c-1' })
   })
 
   it('erroresDeLaBase toma la fila de LLAVE_REPETIDA del texto, como en factores', () => {

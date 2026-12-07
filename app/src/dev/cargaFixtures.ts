@@ -14,7 +14,7 @@
  * INSTRUMENTO_NO_EXISTE en la fila 3 y MERCADO_SIN_CALCULO en la fila 4.
  */
 import type { FuenteCarga } from '../calificaciones/fuenteCarga'
-import { mensajeError, type ErrorCelda, type FilaMontos } from '../calificaciones/carga'
+import { MENSAJE_CARGA_NO_ENCONTRADA, mensajeError, type ErrorCelda, type FilaMontos } from '../calificaciones/carga'
 import { NOMBRES } from './ingresoFixtures'
 
 const NOMBRE_LARGO = 'Rentas afectas · no sujetos a restitución desde 01.01.2020 · con derecho a devolución'
@@ -40,6 +40,7 @@ function factoresFalsos(f: FilaMontos): string[] | null {
 const espera = (ms = 400) => new Promise((r) => setTimeout(r, ms))
 
 export function fuenteCargaDePrueba(caso: Caso): FuenteCarga {
+  const preparadas = new Map<string, { filas: ReadonlyArray<FilaMontos>; errores: ErrorCelda[] }>()
   return {
     miCorredora: async () => 7,
     nombresFactores: async () => {
@@ -59,27 +60,43 @@ export function fuenteCargaDePrueba(caso: Caso): FuenteCarga {
       }
       return { ok: true, errores: [] }
     },
-    previsualizarMontos: async (filas) => {
+    // Z-13: la «base» de prueba guarda las filas preparadas en memoria, como la tabla de preparación
+    prepararMontos: async (carga, filas) => {
       await espera(caso === 'worst' ? 1500 : 400)
-      if (caso === 'error') return { ok: false, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' }
+      if (caso === 'error') return { ok: false, codigo: '', mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.' }
       const errores: ErrorCelda[] = []
       if (caso === 'worst' && filas.length >= 3) {
         errores.push({ fila: Number(filas[1].fila), columna: 'NEMO', codigo: 'INSTRUMENTO_NO_EXISTE', mensaje: mensajeError('INSTRUMENTO_NO_EXISTE', 'NEMO') })
         errores.push({ fila: Number(filas[2].fila), columna: 'MERCADO', codigo: 'MERCADO_SIN_CALCULO', mensaje: mensajeError('MERCADO_SIN_CALCULO', 'MERCADO') })
       }
+      preparadas.set(carga, { filas, errores })
+      const filasError = [...new Set(errores.map((e) => e.fila))]
+      return { ok: true, resumen: { filas: filas.length, filasConError: filasError.length, errores: errores.length, filasError } }
+    },
+    paginaMontos: async (carga, desde, cantidad) => {
+      await espera(caso === 'worst' ? 600 : 150)
+      const p = preparadas.get(carga)
+      if (!p) return { ok: false, codigo: 'CARGA_NO_ENCONTRADA', mensaje: MENSAJE_CARGA_NO_ENCONTRADA }
+      const tramo = p.filas.slice(desde - 1, desde - 1 + cantidad)
+      const enTramo = new Set(tramo.map((f) => Number(f.fila)))
+      const errores = p.errores.filter((e) => enTramo.has(e.fila))
       const conError = new Set(errores.map((e) => e.fila))
       const factores = new Map<number, readonly string[]>()
-      for (const f of filas) {
+      for (const f of tramo) {
         const calc = conError.has(Number(f.fila)) ? null : factoresFalsos(f)
         if (calc) factores.set(Number(f.fila), calc)
       }
       return { ok: true, errores, factores }
     },
-    grabarMontos: async (_nombre, _ruta, filas) => {
+    grabarMontos: async (_nombre, _ruta, carga, total) => {
       await espera(800)
       if (caso === 'error') return { ok: false, codigo: '', mensaje: 'No se pudo completar la carga. Intenta de nuevo en unos minutos.' }
-      const actualizadas = Math.min(1, filas.length)
-      return { ok: true, cargaId: 2, insertadas: filas.length - actualizadas, actualizadas }
+      if (!preparadas.delete(carga)) return { ok: false, codigo: 'CARGA_NO_ENCONTRADA', mensaje: MENSAJE_CARGA_NO_ENCONTRADA }
+      const actualizadas = Math.min(1, total)
+      return { ok: true, cargaId: 2, insertadas: total - actualizadas, actualizadas }
+    },
+    descartarMontos: async (carga) => {
+      preparadas.delete(carga)
     },
     subir: async (ruta) => {
       await espera()

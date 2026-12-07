@@ -15,8 +15,10 @@
  *
  * Cada corrida, desde el cliente:
  *   1. sube el archivo CSV a la carpeta de su corredora;
- *   2. previsualizar_carga_montos de las 10.000 filas (se informa el tiempo);
- *   3. grabar_carga_montos de las 10.000 nuevas: 45 s o menos (75 % de 60 s).
+ *   2. vista previa como la pantalla (Z-13, adenda 15 de D31): preparar_lote_montos
+ *      en lotes de 1.000 (de a 2), revisar_carga_preparada y la primera página de
+ *      pagina_carga_montos (se informa el tiempo de cada parte);
+ *   3. grabar_carga_preparada de las 10.000 nuevas: 45 s o menos (75 % de 60 s).
  * La recarga queda fuera (adenda 10).
  *
  * Datos ficticios, el peor caso de P13: 30 montos de 19 caracteres por fila
@@ -32,9 +34,18 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { miCorredora, rutaUnica, subirArchivo } from '../calificaciones/carga.ts'
+import {
+  FILAS_POR_LOTE,
+  FILAS_POR_PAGINA,
+  grabarCargaPreparada,
+  miCorredora,
+  paginaMontos,
+  prepararYRevisarMontos,
+  rutaUnica,
+  subirArchivo,
+} from '../calificaciones/carga.ts'
 import { eliminar, versionDe } from '../calificaciones/mantencion.ts'
-import type { Database, Json } from '../lib/database.types.ts'
+import type { Database } from '../lib/database.types.ts'
 
 const url = process.env.VITE_SUPABASE_URL ?? ''
 const clave = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''
@@ -193,23 +204,28 @@ describe.skipIf(!activa)(`HU-13 · medición por la API: ${FILAS_TXT} filas por 
   it(`subir, previsualizar y grabar ${FILAS_TXT} filas nuevas por montos: grabar en 45 s o menos`, async () => {
     expect(instrumentos.length).toBeGreaterThan(0)
     const filas = filasFicticias(instrumentos)
-    const envio = new TextEncoder().encode(JSON.stringify({ p_filas: filas })).length
+    // El envío más grande ahora es un lote de FILAS_POR_LOTE filas, no el archivo entero
+    const envio = new TextEncoder().encode(JSON.stringify({ p_carga: crypto.randomUUID(), p_inicio: 1, p_filas: filas.slice(0, FILAS_POR_LOTE) })).length
     const archivo = csv(filas)
     const nombre = 'pruebahu13_rendimiento.csv'
     const ruta = rutaUnica(corredor, nombre)
     const [s, subir] = await medir(() => subirArchivo(maria, ruta, archivo))
     if (!s.ok) throw new Error(s.mensaje)
-    const [v, previsualizar] = await medir(() => maria.rpc('previsualizar_carga_montos', { p_filas: filas as unknown as Json }))
-    if (v.error) throw new Error(`vista previa: ${v.error.code} ${v.error.message}`)
-    const errores = (v.data as { errores?: unknown[] } | null)?.errores ?? []
-    expect(errores).toEqual([])
-    const [g, grabar] = await medir(() => maria.rpc('grabar_carga_montos', { p_nombre_archivo: nombre, p_ruta: ruta, p_filas: filas as unknown as Json }))
-    if (g.error) throw new Error(`grabar: ${g.error.code} ${g.error.message}`)
-    const d = g.data as { carga_id: number; insertadas: number; actualizadas: number }
+    const carga = crypto.randomUUID()
+    const [v, preparar] = await medir(() => prepararYRevisarMontos(maria, carga, filas))
+    if (!v.ok) throw new Error(`vista previa: ${v.codigo} ${v.mensaje}`)
+    expect(v.resumen).toEqual({ filas: FILAS, filasConError: 0, errores: 0, filasError: [] })
+    const [pg, pagina] = await medir(() => paginaMontos(maria, carga, 1, FILAS_POR_PAGINA))
+    if (!pg.ok) throw new Error(`página: ${pg.codigo} ${pg.mensaje}`)
+    expect(pg.errores).toEqual([])
+    expect(pg.factores.size).toBe(Math.min(FILAS, FILAS_POR_PAGINA))
+    const [g, grabar] = await medir(() => grabarCargaPreparada(maria, nombre, ruta, carga, FILAS))
+    if (!g.ok) throw new Error(`grabar: ${g.codigo} ${g.mensaje}`)
     resultados.push(
-      `${FILAS} nuevas · archivo ${(archivo.size / 1024 / 1024).toFixed(2)} MB · envío ${(envio / 1024 / 1024).toFixed(2)} MB · subir ${subir} ms · vista previa ${previsualizar} ms · grabar ${grabar} ms · ${JSON.stringify(d)}`,
+      `${FILAS} nuevas · archivo ${(archivo.size / 1024 / 1024).toFixed(2)} MB · lote más grande ${(envio / 1024 / 1024).toFixed(2)} MB · subir ${subir} ms · ` +
+        `preparar y revisar ${preparar} ms · primera página ${pagina} ms · vista previa ${preparar + pagina} ms · grabar ${grabar} ms · ${JSON.stringify(g)}`,
     )
-    expect(d.insertadas).toBe(FILAS)
+    expect(g.insertadas).toBe(FILAS)
     expect(grabar).toBeLessThanOrEqual(UMBRAL_MS)
   }, 10 * MINUTO)
 })

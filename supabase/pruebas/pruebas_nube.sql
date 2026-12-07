@@ -2561,6 +2561,46 @@ BEGIN
     r := r || 'OK    A6 una cuenta inactiva sin fecha ni autor es rechazada (ck_usuarios_desactivacion)'::text;
   END;
 
+  -- ---------- SU1 · Ninguna función de public ni privado tiene un DELETE o UPDATE sin WHERE (adenda 11 de D31) ---
+  -- La API entra como authenticator, que carga safeupdate: rechaza con 21000 todo
+  -- DELETE o UPDATE sin WHERE, también dentro de funciones y triggers. db:test corre
+  -- como postgres, y LOAD 'safeupdate' no está permitido para postgres (42501), así
+  -- que se revisa el texto de las funciones: se quitan comentarios y literales, se
+  -- corta por ';' y se buscan las sentencias DELETE FROM o UPDATE … SET sin WHERE
+  -- (ON CONFLICT DO UPDATE no cuenta). Dos funciones de control, una mala y una
+  -- buena, prueban que el barrido detecta las dos formas y no acusa las correctas.
+  EXECUTE $q$CREATE FUNCTION public.t_su_control_mal() RETURNS void LANGUAGE plpgsql AS $f$
+    BEGIN DELETE FROM pg_temp.t_su_x; UPDATE public.t_su_y SET a = 1; END $f$$q$;
+  EXECUTE $q$CREATE FUNCTION public.t_su_control_bien() RETURNS void LANGUAGE plpgsql AS $f$
+    BEGIN DELETE FROM pg_temp.t_su_x WHERE true; UPDATE public.t_su_y SET a = 1 WHERE a <> 1;
+          INSERT INTO public.t_su_y (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 2;
+          -- DELETE FROM public.t_su_y;  (comentario: no cuenta)
+          PERFORM 'DELETE FROM public.t_su_y'; END $f$$q$;
+  WITH f AS (
+    SELECT ns.nspname || '.' || p.proname AS fn,
+           regexp_replace(regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', ' ', 'g'), '--[^\n]*', ' ', 'g'),
+                          '''([^'']|'''')*''', '''''', 'g') AS src
+      FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
+     WHERE ns.nspname IN ('public', 'privado') AND l.lanname IN ('plpgsql', 'sql')
+       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+  ), s AS (
+    SELECT f.fn, regexp_replace(btrim(x.stmt), '\s+', ' ', 'g') AS stmt
+      FROM f, regexp_split_to_table(f.src, ';') x(stmt)
+  ), malas AS (
+    SELECT s.fn, s.stmt FROM s
+     WHERE (s.stmt ~* '\mDELETE\s+FROM\M'
+            OR regexp_replace(s.stmt, '\mDO\s+UPDATE\M', '', 'gi') ~* '\mUPDATE\s+(ONLY\s+)?[a-z_."]+(\s+(AS\s+)?[a-z_]+)?\s+SET\M')
+       AND s.stmt !~* '\mWHERE\M'
+  )
+  SELECT (SELECT count(*) FROM f),
+         (SELECT string_agg(m.fn || ': ' || left(m.stmt, 80), ' · ' ORDER BY m.fn, m.stmt) FROM malas m WHERE m.fn NOT LIKE 'public.t_su_control_%'),
+         (SELECT count(*) FROM malas m WHERE m.fn = 'public.t_su_control_mal'),
+         (SELECT count(*) FROM malas m WHERE m.fn = 'public.t_su_control_bien')
+    INTO n, v_txt, v_n2, f8_b;
+  r := r || CASE WHEN v_txt IS NULL AND v_n2 = 2 AND f8_b = 0
+                 THEN format('OK    SU1 ninguna de las %s funciones de public y privado tiene un DELETE o UPDATE sin WHERE (safeupdate de la API); el control malo da sus 2 y el bueno ninguna', n)
+                 ELSE format('FALLA SU1 sin WHERE: %s · control malo %s (esperado 2) · control bueno %s (esperado 0)', coalesce(v_txt, 'ninguna'), v_n2, f8_b) END;
+
   SELECT count(*) INTO fallas FROM unnest(r) AS x WHERE x LIKE 'FALLA%';
   -- El mensaje lleva el resumen y las fallas; DETAIL lleva una línea por prueba.
   RAISE EXCEPTION USING

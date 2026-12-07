@@ -15,8 +15,8 @@ Ambas pautas usan escala de 1,0 a 7,0 con 60 % de exigencia, y ambas evalúan la
 
 El historial muestra 218 commits de Luis, 0 de Matías Cerda y 0 de Matías Soto. **No se reescribe el historial ni se inventa autoría.** La colaboración se demuestra con trabajo real desde ahora.
 
-1. **Nadie hace commit directo a `main`, incluido Luis.** Todo entra por una rama y un Pull Request. GitHub no permite proteger ramas en un repositorio privado gratuito, así que es una regla del equipo.
-2. **Cada PR lo revisa y lo aprueba otro integrante** en GitHub, con al menos un comentario concreto. Los PR de Luis los revisan Soto o Cerda; así los tres quedan en el historial, también como revisores.
+1. **Nadie hace commit directo a `main`, incluido Luis.** Todo entra por una rama y un Pull Request (PR), **uno por historia o por bloque grande**, no uno por commit. GitHub no permite proteger ramas en un repositorio privado gratuito, así que es una regla del equipo.
+2. **La aprobación no bloquea** (acordado con el usuario el 7-dic). Luis abre su PR, pide la revisión y sigue trabajando. Si en unas horas nadie revisó, Luis hace el merge él mismo. Soto y Cerda revisan y comentan cuando pueden, incluso después del merge, y eso también queda como colaboración visible. Los PR de Soto y Cerda los revisa y aprueba Luis.
 3. **Cada uno hace commit con el correo de su cuenta de GitHub** (`git config user.email`). Si no coincide, el commit no aparece como suyo.
 4. **Nombre de la rama:** `nombre/tema`, por ejemplo `cerda/despliegue`, `soto/modelo-datos` o `luis/hu13-pantalla`.
 5. **Cada commit lleva su clave de Jira** (`NUAM-xx`) y cada tarea de Jira tiene a su responsable asignado.

@@ -1644,7 +1644,14 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    - Si no tiene acceso a la organización Supabase, trabaja solo con las migraciones del repositorio, y la versión final del script la genera quien tenga acceso. Su acceso a la nube es solo de lectura.
    - La HU-15 se programa cuando la HU-13 cierre.
 4. **Para que Soto vea las migraciones Z-7 a Z-11 hace falta el `git push`,** que necesita el OK del usuario.
-5. **Orden hasta el 18-dic:**
+5. **Regla de PR (decidida por el usuario el 7-dic, «Sí, así»):**
+   - todo entra a `main` por un PR, uno por historia o por bloque grande;
+   - la aprobación **no bloquea**: si nadie revisa en unas horas, Luis hace el merge de su PR;
+   - Soto y Cerda revisan cuando pueden, también después del merge;
+   - los PR de ellos los revisa Luis.
+   - El OK del usuario para subir a GitHub ahora se refiere a subir la rama y abrir el PR.
+   - El detalle está en `docs/03_construccion/tablero/plan_cierre_eva3_eva4.md`.
+6. **Orden hasta el 18-dic:**
    1. HU-13;
    2. despliegue (en paralelo, Cerda);
    3. HU-15;

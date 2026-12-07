@@ -1557,6 +1557,7 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    5. T1/T2 (P13-U a–g y P13-API), break-ui y M1–M3 con mi OK previo;
    6. auditoría de la HU-13;
    7. `git push` con el OK del usuario.
+4. **OK del usuario para el push (7-dic):** el usuario escribió «Sí, autorizo el push». Cubre solo el `db push --remote --yes` de estas cuatro migraciones, una vez; no cubre el `git push`.
 
 ## Historial
 

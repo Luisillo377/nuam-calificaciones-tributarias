@@ -1632,6 +1632,17 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 4. **Mientras tanto, se construye la pantalla de la HU-13.** No depende de los tiempos: las firmas de las funciones no cambian.
 5. **Si con el diagnóstico la meta no es alcanzable en el plan Free sin romper reglas**, reabro C-9 con esa evidencia y se lo planteo al usuario. Las alternativas serían un límite menor de filas por archivo, documentado como restricción del plan, o pasar al plan Pro.
 
+**Adenda 14 del 7-dic-2026: revisión de Matías Soto al PR #10.** Soto revisó el PR (cuenta `MatiasSsSsSsSsSsS`, veredicto «Comment»), con lint, typecheck, `npm test` 392/392 y build en verde. Decido así sus observaciones:
+- **Se corrigen antes del merge, a cargo del programador:**
+  - el regex de SU1 en `pruebas_nube.sql` no acepta dígitos y el total cuenta las funciones de control;
+  - el `afterAll` de `rendimiento_hu13.apitest.ts` no cierra la sesión si falla la limpieza; es la causa probable de la sesión de María que quedó abierta y se corrige con `try/finally`;
+  - el comentario «cuatro versiones» de `verificacion_post_push_hu13.sql`;
+  - los avisos en tiempo futuro de `HU-13_plan_post_push.md`.
+- **Conteo de `test:api`:** desde `9ef5315` hay una prueba más que se omite por defecto (la medición de la HU-13), así que lo esperado es **57 + 3 omitidas**. Las menciones a «57 + 2» de las adendas 10 a 13 eran ciertas cuando se escribieron; el programador confirma el conteo nuevo.
+- **D32:** el punto 1 se alinea con el punto 5 (la aprobación no bloquea). Pendientes actualizado.
+- **Estimaciones de tamaño (dato real, no defecto):** la corrida 1 dejó 35 MB después del VACUUM, contra los ~15 MB estimados, y el CSV pesó 6,27 MB, contra los 9,7 MB estimados. La regla de tamaño se mantiene.
+- **Captura del script de la EVA 4 (ítem 12):** Soto la toma en **su propio proyecto Supabase gratis**, corriendo el script completo. Así también se demuestra que el script regenera la base desde cero, sin darle acceso a la nube del equipo.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:
@@ -1646,7 +1657,7 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 **Decisión:**
 1. **No se reescribe el historial ni se inventa autoría.** La colaboración se demuestra con trabajo real desde ahora:
    - cada integrante trabaja en su rama, con commits hechos con el correo de su cuenta de GitHub;
-   - cada PR lo revisa y aprueba otro integrante;
+   - cada PR lo revisa otro integrante; la aprobación no bloquea el merge (punto 5);
    - `Co-authored-by` solo para quien de verdad participó en ese commit.
 2. **Reparto según el tiempo de cada uno** (Matías Cerda tiene menos tiempo):
    - **Matías Cerda:**
@@ -1693,4 +1704,6 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.
 
 ## Pendientes
-_(ninguno fuera de las preguntas del Anexo A del informe)_
+- Z de rendimiento de la HU-13: diagnóstico Z-13 en curso (adenda 13 de D31).
+- Confirmar con el docente el código del curso para la portada: TIHI43 o TIHV43 (D32).
+- Preguntas del Anexo A del informe.

@@ -9,7 +9,7 @@
 --   20261207120000_safeupdate_colas.sql
 --
 -- No escribe nada. Una línea por comprobación, OK o FALLA:
---   · las cuatro versiones están en supabase_migrations.schema_migrations;
+--   · las cinco versiones están en supabase_migrations.schema_migrations;
 --   · cada función nueva o redefinida existe, con su volatilidad, su
 --     search_path fijo y SECURITY INVOKER (salvo las dos funciones de trigger
 --     que ya eran DEFINER: tg_validar_suma_factores y tg_bitacora_insert);

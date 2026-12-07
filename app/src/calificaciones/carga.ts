@@ -37,6 +37,12 @@ export interface FilaCarga {
   factores: Record<string, string>
 }
 
+/** HU-13 · Una fila del archivo de montos (D31 C-5): como FilaCarga, con montos en vez de factores. */
+export interface FilaMontos extends Omit<FilaCarga, 'factores'> {
+  /** { "8": "192770580", "25": "1234.5", … } con punto decimal y texto exacto; las celdas vacías no viajan (Z-6). */
+  montos: Record<string, string>
+}
+
 /** Un error marcado en una celda (columna) o en la fila entera (columna de grupo, p. ej. «F8-F16»). */
 export interface ErrorCelda {
   fila: number
@@ -82,6 +88,21 @@ export function mensajeError(codigo: string, columna: string, detalle?: string |
       return detalle ? `La suma de F8 a F16 es ${detalle.replace('.', ',')} y no puede superar 1.` : 'La suma de F8 a F16 no puede superar 1.'
     case 'LLAVE_REPETIDA':
       return detalle && /^\d+$/.test(detalle) ? `La misma llave ya está en la fila ${detalle}.` : 'La misma llave ya está en otra fila del archivo.'
+    // HU-13 · D31 C-2 y C-5: los códigos de los montos (los mismos del navegador y de la base)
+    case 'MERCADO_SIN_CALCULO':
+      return 'Este mercado no calcula factores desde montos (hoy, solo AC).'
+    case 'MONTO_INVALIDO':
+      return /^M\d+$/.test(columna)
+        ? `El monto ${columna} va en pesos, de 0 en adelante, sin puntos de miles, con coma decimal y hasta 10 enteros y 8 decimales.`
+        : 'Los montos van en las columnas M8 a M37.'
+    case 'MONTO_NEGATIVO':
+      return /^M\d+$/.test(columna) ? `El monto ${columna} no puede ser negativo.` : 'Los montos no pueden ser negativos.'
+    case 'MONTOS_EN_CERO':
+      return 'Los montos de M8 a M19 suman cero: no se pueden calcular los factores.'
+    case 'FACTOR_FUERA_DE_RANGO':
+      return /^M\d+$/.test(columna)
+        ? `El monto ${columna} supera la suma de M8 a M19: su factor pasaría de 1.`
+        : 'Un monto supera la suma de M8 a M19: su factor pasaría de 1.'
   }
   return 'El dato no es válido.'
 }
@@ -127,26 +148,43 @@ export function puedeGrabarCarga(filas: number, errores: ReadonlyArray<ErrorCeld
 // ---------- Llamadas a la base y a Storage ----------------------------------
 
 export type ResultadoValidar = { ok: true; errores: ErrorCelda[] } | { ok: false; mensaje: string }
+/** HU-13 · La vista previa de montos: los errores de la base y los 30 factores (F8…F37, texto exacto) de cada fila sin error. */
+export type ResultadoPrevisualizar = { ok: true; errores: ErrorCelda[]; factores: Map<number, readonly string[]> } | { ok: false; mensaje: string }
 export type ResultadoSubir = { ok: true; ruta: string } | { ok: false; mensaje: string }
 export type ResultadoGrabarCarga =
   | { ok: true; cargaId: number; insertadas: number; actualizadas: number }
   | { ok: false; mensaje: string; codigo: string }
 
-type ErrorBase = { fila: number; columna: string; codigo: string; detalle: string | null; mensaje: string }
+export type ErrorBase = { fila: number; columna: string; codigo: string; detalle: string | null; mensaje: string }
+
+/** Los errores de la base, con el texto de la pantalla para cada código. */
+export function erroresDeLaBase(lista: ReadonlyArray<ErrorBase>): ErrorCelda[] {
+  return lista.map((e) => ({
+    fila: Number(e.fila),
+    columna: e.columna,
+    codigo: e.codigo,
+    // LLAVE_REPETIDA trae la primera fila en el texto («… en la fila 20»)
+    mensaje: mensajeError(e.codigo, e.columna, e.codigo === 'LLAVE_REPETIDA' ? (/fila (\d+)/.exec(e.mensaje)?.[1] ?? null) : e.detalle),
+  }))
+}
 
 export async function validarEnBase(cliente: Cliente, filas: ReadonlyArray<FilaCarga>): Promise<ResultadoValidar> {
   const r = await cliente.rpc('validar_carga_factores', { p_filas: filas as unknown as Database['public']['Functions']['validar_carga_factores']['Args']['p_filas'] })
   if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status) }
-  const lista = (r.data ?? []) as unknown as ErrorBase[]
+  return { ok: true, errores: erroresDeLaBase((r.data ?? []) as unknown as ErrorBase[]) }
+}
+
+/** HU-13 · D31 C-5: la base revisa las filas y calcula los factores, sin escribir nada. */
+export async function previsualizarMontos(cliente: Cliente, filas: ReadonlyArray<FilaMontos>): Promise<ResultadoPrevisualizar> {
+  const r = await cliente.rpc('previsualizar_carga_montos', {
+    p_filas: filas as unknown as Database['public']['Functions']['previsualizar_carga_montos']['Args']['p_filas'],
+  })
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status) }
+  const d = (r.data ?? {}) as unknown as { errores?: ErrorBase[]; factores?: { fila: number; f: string[] }[] }
   return {
     ok: true,
-    errores: lista.map((e) => ({
-      fila: Number(e.fila),
-      columna: e.columna,
-      codigo: e.codigo,
-      // LLAVE_REPETIDA trae la primera fila en el texto («… en la fila 20»)
-      mensaje: mensajeError(e.codigo, e.columna, e.codigo === 'LLAVE_REPETIDA' ? (/fila (\d+)/.exec(e.mensaje)?.[1] ?? null) : e.detalle),
-    })),
+    errores: erroresDeLaBase(d.errores ?? []),
+    factores: new Map((d.factores ?? []).map((x) => [Number(x.fila), x.f] as const)),
   }
 }
 
@@ -161,6 +199,18 @@ export async function grabarCarga(cliente: Cliente, nombre: string, ruta: string
     p_nombre_archivo: nombre,
     p_ruta: ruta,
     p_filas: filas as unknown as Database['public']['Functions']['grabar_carga_factores']['Args']['p_filas'],
+  })
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: /^([A-Z_]+)/.exec(r.error.message ?? '')?.[1] ?? '' }
+  const d = r.data as unknown as { carga_id: number; insertadas: number; actualizadas: number }
+  return { ok: true, cargaId: d.carga_id, insertadas: d.insertadas, actualizadas: d.actualizadas }
+}
+
+/** HU-13 · D31 C-6: la base vuelve a validar y a calcular los factores; nunca recibe factores del cliente. */
+export async function grabarCargaMontos(cliente: Cliente, nombre: string, ruta: string, filas: ReadonlyArray<FilaMontos>): Promise<ResultadoGrabarCarga> {
+  const r = await cliente.rpc('grabar_carga_montos', {
+    p_nombre_archivo: nombre,
+    p_ruta: ruta,
+    p_filas: filas as unknown as Database['public']['Functions']['grabar_carga_montos']['Args']['p_filas'],
   })
   if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: /^([A-Z_]+)/.exec(r.error.message ?? '')?.[1] ?? '' }
   const d = r.data as unknown as { carga_id: number; insertadas: number; actualizadas: number }

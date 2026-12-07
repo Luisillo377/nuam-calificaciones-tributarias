@@ -55,7 +55,7 @@ export interface ColumnaFormato {
   ejemplo: string
   /** La regla en palabras, para el diálogo. */
   regla: string
-  /** Solo en los factores: el número de la columna del SII (8 a 37). */
+  /** Solo en las columnas de valor (factores o montos): el número de la columna del SII (8 a 37). */
   factor?: number
 }
 
@@ -209,4 +209,112 @@ export function textoEjemplo(): string {
 /** El ejemplo como archivo: el texto de textoEjemplo() en UTF-8 (el BOM queda como EF BB BF). */
 export function blobEjemplo(): Blob {
   return new Blob([textoEjemplo()], { type: 'text/csv;charset=utf-8' })
+}
+
+// =====================================================================
+// HU-13 · D31 C-2 y C-3: dos formatos con la misma cabecera.
+// Las 6 columnas de la llave (FORMATO_CABECERA) se definen una sola vez; cada
+// formato agrega sus 30 columnas de valor. Lo de arriba (FORMATO_CSV,
+// ENCABEZADO_EJEMPLO, PARRAFO_ARCHIVO…) sigue siendo el formato de factores,
+// sin cambios, para que «Carga x Factor» y las pruebas de la HU-12 sigan igual.
+// =====================================================================
+
+export type TipoCarga = 'factores' | 'montos'
+
+/** C-2: hasta 10 enteros y 8 decimales, como factores.monto numeric(18,8) y el ingreso de la HU-06. */
+export const ENTEROS_MONTO = 10
+export const DECIMALES_MONTO = 8
+
+/** Los montos del ejemplo del HDU (prueba P1 de la HU-06): F8 0,52277431 … F30 0,04294924 (RF-05). */
+const EJEMPLO_MONTO: Record<number, string> = { 8: '192770580', 9: '64161878', 11: '111812860', 25: '71298705', 30: '15837333' }
+
+const REGLA_MONTO = `De 0 en adelante, entero o con coma decimal: hasta ${ENTEROS_MONTO} enteros y ${DECIMALES_MONTO} decimales, sin puntos de miles. No se redondea. Vacío vale 0.`
+
+export const FORMATO_MONTOS: readonly ColumnaFormato[] = Array.from({ length: ULTIMO_FACTOR - PRIMER_FACTOR + 1 }, (_, i) => {
+  const columna = PRIMER_FACTOR + i
+  return {
+    orden: COLUMNAS_CABECERA.length + i + 1,
+    nombre: `M${columna}`,
+    tipo: 'Decimal' as const,
+    largo: ENTEROS_MONTO + 1 + DECIMALES_MONTO, // «9999999999,99999999»
+    decimales: DECIMALES_MONTO,
+    obligatoria: false,
+    ejemplo: EJEMPLO_MONTO[columna] ?? '0',
+    regla: REGLA_MONTO,
+    factor: columna,
+  }
+})
+
+export interface FormatoCarga {
+  tipo: TipoCarga
+  /** El nombre de la pantalla: «Carga x Factor» o «Carga x Monto». */
+  titulo: string
+  /** Las 36 columnas en el orden del ejemplo. */
+  columnas: readonly ColumnaFormato[]
+  /** Las 30 columnas de valor (F8…F37 o M8…M37). */
+  columnasValor: readonly string[]
+  columnasCsv: readonly string[]
+  encabezado: string
+  filaEjemplo: string
+  reglas: readonly string[]
+  parrafo: string
+  nombreEjemplo: string
+  /** El caption de la tabla del diálogo «Formato del archivo». */
+  leyendaTabla: string
+}
+
+function armarFormato(f: Omit<FormatoCarga, 'columnasValor' | 'columnasCsv' | 'encabezado' | 'filaEjemplo'>): FormatoCarga {
+  const columnasCsv = f.columnas.map((c) => c.nombre)
+  return {
+    ...f,
+    columnasValor: f.columnas.filter((c) => c.factor !== undefined).map((c) => c.nombre),
+    columnasCsv,
+    encabezado: columnasCsv.join(SEPARADOR),
+    filaEjemplo: f.columnas.map((c) => c.ejemplo).join(SEPARADOR),
+  }
+}
+
+/** El formato de la HU-11 y la HU-12, armado con las mismas constantes de arriba. */
+export const FORMATO_CARGA_FACTORES: FormatoCarga = armarFormato({
+  tipo: 'factores',
+  titulo: 'Carga x Factor',
+  columnas: FORMATO_CSV,
+  reglas: REGLAS_ARCHIVO,
+  parrafo: PARRAFO_ARCHIVO,
+  nombreEjemplo: NOMBRE_EJEMPLO,
+  leyendaTabla: 'Columnas del archivo de factores',
+})
+
+export const FORMATO_CARGA_MONTOS: FormatoCarga = armarFormato({
+  tipo: 'montos',
+  titulo: 'Carga x Monto',
+  columnas: [...FORMATO_CABECERA, ...FORMATO_MONTOS],
+  reglas: [
+    ...REGLAS_ARCHIVO.slice(0, 4),
+    'Los montos van en pesos, sin puntos de miles, enteros o con coma decimal. Un monto vacío vale 0 y ninguno se redondea.',
+    'En cada fila, los montos de M8 a M19 no pueden sumar cero, y ninguno puede superar esa suma. Los factores los calcula la base, con la misma regla del ingreso por montos.',
+    'El mercado tiene que tener cálculo automático (hoy, AC).',
+    ...REGLAS_ARCHIVO.slice(6),
+  ],
+  parrafo: `CSV separado por punto y coma (como lo guarda Excel en Chile), con este encabezado en la primera fila. Los montos van en pesos, sin puntos de miles, enteros o con coma decimal, hasta ${DECIMALES_MONTO} decimales; un monto vacío vale 0. Hasta ${TAMANO_MAXIMO_TEXTO} y ${FILAS_MAXIMAS_TEXTO} filas.`,
+  nombreEjemplo: 'ejemplo_carga_montos.csv',
+  leyendaTabla: 'Columnas del archivo de montos',
+})
+
+export const FORMATOS_CARGA: Record<TipoCarga, FormatoCarga> = { factores: FORMATO_CARGA_FACTORES, montos: FORMATO_CARGA_MONTOS }
+
+/** C-2: un archivo de la otra carga se rechaza con un mensaje que dice cuál usar. */
+export function mensajeOtraCarga(formato: FormatoCarga): string {
+  return formato.tipo === 'factores'
+    ? 'El archivo trae montos (columnas M8 a M37), no factores. Para calcular los factores desde montos, usa «Carga x Monto».'
+    : 'El archivo trae factores (columnas F8 a F37), no montos. Para cargar factores ya calculados, usa «Carga x Factor».'
+}
+
+/** El ejemplo de cada formato: UTF-8 con BOM, encabezado y una fila (F-4). */
+export function textoEjemploDe(formato: FormatoCarga): string {
+  return `﻿${formato.encabezado}\r\n${formato.filaEjemplo}\r\n`
+}
+
+export function blobEjemploDe(formato: FormatoCarga): Blob {
+  return new Blob([textoEjemploDe(formato)], { type: 'text/csv;charset=utf-8' })
 }

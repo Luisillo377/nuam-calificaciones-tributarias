@@ -1559,6 +1559,37 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    7. `git push` con el OK del usuario.
 4. **OK del usuario para el push (7-dic):** el usuario escribió «Sí, autorizo el push». Cubre solo el `db push --remote --yes` de estas cuatro migraciones, una vez; no cubre el `git push`.
 
+**Adenda 11 del 7-dic-2026: el push de la Z-7 a la Z-11 rompió los ingresos por la API (safeupdate); corrección Z-12.**
+
+**Lo que muestran los datos:**
+- **El push** (13:23 hora local, código 0) aplicó las 4 migraciones.
+  - Pasan `verificacion_post_push_hu13.sql`, los advisors (19, sin nuevos), los tipos sin cambios, `db:test` 196/196 y `npm test` 392/392.
+  - **`test:api` falla 20 de 57:** toda transacción por la API que inserta calificaciones o inserta o modifica factores falla en el COMMIT con el error 21000 «DELETE requires a WHERE clause».
+- **Causa, verificada por el Tech Lead en la nube:**
+  - el rol `authenticator` tiene `session_preload_libraries=supautils, safeupdate`, y safeupdate rechaza todo DELETE y UPDATE sin WHERE, incluidos los de las funciones;
+  - en `public` y `privado` hay **exactamente dos** DELETE sin WHERE, los dos de la Z-8: `DELETE FROM pg_temp.suma_factores_cola` en `tg_validar_suma_factores` y `DELETE FROM pg_temp.bitacora_insert_cola` en `tg_bitacora_insert`;
+  - no hay ningún UPDATE sin WHERE.
+- **Por qué no se detectó:** `db:test` y las equivalencias corren como `postgres`, que no carga safeupdate. El hueco era del plan de verificación, que yo aprobé; la medición por la API estaba justo después del push.
+- **No hubo daño en los datos:** las transacciones fallidas se revierten completas. Siguen 10 calificaciones y las mismas 14 cargas, y no hay restos de prueba.
+
+**Decisión:**
+1. **Se corrige hacia adelante con una migración Z-12 nueva.** No se revierte la Z-8 ni se edita su archivo.
+   - Z-12 redefine **solo** `tg_validar_suma_factores` y `tg_bitacora_insert`, con el cuerpo idéntico salvo esas dos líneas, que pasan a `DELETE FROM … WHERE true`. Se mantienen `SECURITY DEFINER`, `search_path = ''`, el dueño y los permisos.
+   - **No se usa TRUNCATE:** toma un bloqueo exclusivo y puede fallar si la tabla está en uso en la misma sesión.
+   - Antes del push se demuestra que `pg_get_functiondef` de ambas, antes y después, difiere solo en esas dos líneas.
+2. **Prueba que lo habría detectado:**
+   - **(a)** `db:test` y `pruebas_nube.sql` cargan safeupdate (`LOAD 'safeupdate'`) al comenzar, como la API. Se demuestra que con eso un `DELETE` sin WHERE falla, y que la prueba que inserta una calificación falla sin la Z-12 y pasa con ella.
+   - **(b)** Una prueba nueva en `db:test` recorre `pg_proc` de `public` y `privado` y falla si encuentra un DELETE o UPDATE sin WHERE. Es la red para el futuro.
+   - Si `LOAD 'safeupdate'` no está permitido para `postgres`, se reporta y queda solo (b) más `test:api`.
+3. **Condiciones de aprobación:**
+   - `equivalencia_z8` en 0 diferencias con la Z-12;
+   - `db:test` en 197 o más;
+   - lint, tipos y build en verde.
+   - Después, el dry-run debe mostrar **solo** `20261207…_safeupdate_colas.sql`.
+4. **El push de la Z-12 necesita un OK nuevo del usuario,** que puede darse condicionado a mi aprobación y a ese dry-run, para no demorar la reparación.
+5. **Después del push**, `test:api` debe dar 57 + 2 omitidas, y recién entonces sigue la medición por la API.
+6. **Regla nueva para todo cambio de base:** la verificación posterior al push incluye siempre `test:api` **antes** de dar el push por bueno, y toda función nueva se prueba con safeupdate cargado.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:

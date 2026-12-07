@@ -149,35 +149,39 @@ describe.skipIf(!activa)('HU-13 · medición por la API: 10.000 filas por montos
 
   afterAll(async () => {
     if (!maria) return
-    // Limpieza: María elimina sus filas de prueba con eliminar_calificacion (HU-08), 8 a la vez
-    const t0 = performance.now()
-    const filas: { id: number; creado_en: string; modificado_en: string | null }[] = []
-    for (let desde = 0; ; desde += 1000) {
-      const p = await maria
-        .from('calificaciones')
-        .select('id, creado_en, modificado_en')
-        .eq('descripcion', DESCRIPCION)
-        .order('id')
-        .range(desde, desde + 999)
-      if (p.error) throw p.error
-      filas.push(...(p.data ?? []))
-      if ((p.data ?? []).length < 1000) break
+    // La sesión de María se cierra aunque falle la consulta paginada o la limpieza
+    try {
+      // Limpieza: María elimina sus filas de prueba con eliminar_calificacion (HU-08), 8 a la vez
+      const t0 = performance.now()
+      const filas: { id: number; creado_en: string; modificado_en: string | null }[] = []
+      for (let desde = 0; ; desde += 1000) {
+        const p = await maria
+          .from('calificaciones')
+          .select('id, creado_en, modificado_en')
+          .eq('descripcion', DESCRIPCION)
+          .order('id')
+          .range(desde, desde + 999)
+        if (p.error) throw p.error
+        filas.push(...(p.data ?? []))
+        if ((p.data ?? []).length < 1000) break
+      }
+      let siguiente = 0
+      let fallas = 0
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          while (siguiente < filas.length) {
+            const f = filas[siguiente++]
+            const r = await eliminar(maria, f.id, versionDe(f.modificado_en, f.creado_en))
+            if (!r.ok) fallas++
+          }
+        }),
+      )
+      const quedan = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
+      resultados.push(`Limpieza: ${filas.length - fallas} de ${filas.length} filas eliminadas en ${Math.round(performance.now() - t0)} ms; quedan ${quedan.count ?? '?'}`)
+      console.info(['', '===== HU-13 · medición por la API =====', ...resultados, ''].join('\n'))
+    } finally {
+      await maria.auth.signOut({ scope: 'local' })
     }
-    let siguiente = 0
-    let fallas = 0
-    await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        while (siguiente < filas.length) {
-          const f = filas[siguiente++]
-          const r = await eliminar(maria, f.id, versionDe(f.modificado_en, f.creado_en))
-          if (!r.ok) fallas++
-        }
-      }),
-    )
-    const quedan = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
-    resultados.push(`Limpieza: ${filas.length - fallas} de ${filas.length} filas eliminadas en ${Math.round(performance.now() - t0)} ms; quedan ${quedan.count ?? '?'}`)
-    console.info(['', '===== HU-13 · medición por la API =====', ...resultados, ''].join('\n'))
-    await maria.auth.signOut({ scope: 'local' })
   }, 30 * MINUTO)
 
   it('subir, previsualizar y grabar 10.000 filas nuevas por montos: grabar en 45 s o menos', async () => {

@@ -1,4 +1,11 @@
 -- =====================================================================
+-- HISTÓRICO (Z-13, adenda 15 de D31): la migración
+-- 20261208120000_carga_montos_por_lotes.sql borra previsualizar_carga_montos,
+-- grabar_carga_montos y privado.revisar_carga_montos. Este script queda como
+-- evidencia de su adenda y ya NO corre contra la base después de ese push; no
+-- se actualiza. La vista previa y el grabado de montos se prueban ahora en
+-- pruebas_nube.sql (P13-C) y en rendimiento_hu13.apitest.ts.
+-- ---------------------------------------------------------------------
 -- HU-13 · Z-9 · Equivalencia de la cabecera de las cargas antes y después
 -- de la migración 20261206140000_vista_previa_montos.sql (adenda 7 de D31)
 --

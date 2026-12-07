@@ -1589,6 +1589,7 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 4. **El push de la Z-12 necesita un OK nuevo del usuario,** que puede darse condicionado a mi aprobación y a ese dry-run, para no demorar la reparación.
 5. **Después del push**, `test:api` debe dar 57 + 2 omitidas, y recién entonces sigue la medición por la API.
 6. **Regla nueva para todo cambio de base:** la verificación posterior al push incluye siempre `test:api` **antes** de dar el push por bueno, y toda función nueva se prueba con safeupdate cargado.
+7. **OK condicionado del usuario (7-dic):** el usuario escribió «Sí, OK condicionado». Cubre un solo `db push --remote --yes` de la Z-12, y solo si se cumplen dos condiciones: que el Tech Lead apruebe la migración y que el dry-run muestre únicamente esa migración. Si cualquiera de las dos falla, el OK no aplica. No cubre el `git push`.
 
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 

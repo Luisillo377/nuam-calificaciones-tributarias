@@ -1,6 +1,6 @@
 # HU-13 · Dry-run y plan posterior al push (NUAM-33)
 
-Adenda 9 de D31, puntos 2 a 4. **Nada de este plan se ejecuta todavía.** El `db push` real necesita la revisión del dry-run por el Tech Lead y el OK explícito del usuario.
+Adenda 9 de D31, puntos 2 a 4. **Este plan se escribió antes de ejecutarse.** Cada `db push` real esperó la revisión del dry-run por el Tech Lead y el OK explícito del usuario; los pushes quedaron documentados en las secciones 6 y 7.
 
 ## 1. Estado de la nube antes del dry-run (SQL de solo lectura, 7-dic-2026 02:07 UTC)
 
@@ -125,3 +125,106 @@ Si algo falla después del push, se corrige con una **migración nueva**; nunca 
    - **M3:** grabar, recargar (0 nuevas) y eliminar con Eliminar.
    - Al final, SQL de solo lectura: 10 calificaciones y 0 sesiones.
 6. **Previas en verde** (`npm test`, `db:test`, `test:api`, lint, tipos y build), y la auditoría `HU-13_carga_montos.md`.
+
+## 6. Push de la Z-7 a la Z-11 y corrección Z-12 (adendas 10 y 11 de D31)
+
+**Push (13:23 hora local, 7-dic-2026):** `npx supabase db push --remote --yes` aplicó las 4 migraciones, con código 0.
+- **Pasaron:** V1 a V4 y V6.
+- **V5 (`test:api`) falló:** 20 de 57.
+  - El rol `authenticator` carga `safeupdate`, que rechaza todo DELETE o UPDATE sin WHERE (error 21000).
+  - La Z-8 tenía dos DELETE sin WHERE, que vacían las colas en el COMMIT.
+  - No hubo daño en los datos.
+
+**Z-12, `20261207120000_safeupdate_colas.sql`:**
+- Redefine solo `tg_validar_suma_factores` y `tg_bitacora_insert`, con el cuerpo de `pg_get_functiondef` sacado de la nube.
+- Las dos líneas cambian a `DELETE FROM … WHERE true;`.
+- Sin TRUNCATE y sin editar la Z-8.
+
+**Diff de `pg_get_functiondef`** entre la nube de hoy y la Z-12 aplicada en una transacción revertida. Solo cambian esas dos líneas; el dueño (`postgres`) y los permisos (`{postgres=X/postgres,service_role=X/postgres}`) son iguales antes y después:
+
+```diff
+--- antes_tg_validar_suma_factores.sql	2026-12-07 13:51:42.501825500 -0300
++++ despues_tg_validar_suma_factores.sql	2026-12-07 13:52:08.277471000 -0300
+@@ -44,7 +44,7 @@
+    WHERE s.suma > 1
+    ORDER BY s.primera
+    LIMIT 1;
+-  DELETE FROM pg_temp.suma_factores_cola;
++  DELETE FROM pg_temp.suma_factores_cola WHERE true;
+   IF v_id IS NOT NULL THEN
+     RAISE EXCEPTION 'SUMA_FACTORES: la suma de los factores 8 al 16 es % y no puede superar 1',
+       replace(v_suma::numeric(18,8)::text, '.', ',') USING ERRCODE = '23514';
+--- antes_tg_bitacora_insert.sql	2026-12-07 13:51:42.500825800 -0300
++++ despues_tg_bitacora_insert.sql	2026-12-07 13:52:08.275961200 -0300
+@@ -14,7 +14,7 @@
+       FROM pg_temp.bitacora_insert_cola q
+      WHERE NOT EXISTS (SELECT 1 FROM public.bitacora b WHERE b.calificacion_id = q.calificacion_id AND b.accion = 'INSERT')
+      ORDER BY q.orden;
+-    DELETE FROM pg_temp.bitacora_insert_cola;
++    DELETE FROM pg_temp.bitacora_insert_cola WHERE true;
+   END IF;
+   IF NOT EXISTS (SELECT 1 FROM public.bitacora b WHERE b.calificacion_id = NEW.id AND b.accion = 'INSERT') THEN
+     INSERT INTO public.bitacora (usuario_id, corredor_id, accion, origen, calificacion_id, valor_anterior, valor_nuevo)
+```
+
+**Pruebas:**
+
+| Prueba | Resultado |
+|---|---|
+| (a) `LOAD 'safeupdate'` como `postgres` | No permitido: `42501 access to library "safeupdate" is not allowed`. Se sigue con (b) y con `test:api` después del push. |
+| (b) SU1 en `pruebas_nube.sql`: barrido de las funciones de `public` y `privado`, con un control malo y uno bueno | Sin la Z-12: **196/197**; SU1 marca exactamente los dos DELETE. Con la Z-12 armada: **197/197**. |
+| `equivalencia_z8` (la nube de hoy contra la nube con la Z-12) | 27 escenarios, **0 diferencias**. 23 y 22 llegan al COMMIT con las colas con filas, así que las líneas nuevas se ejecutan. |
+| `verificacion_post_push_hu13.sql` con la Z-12 (línea 7 nueva) | Armada: las líneas de la Z-12 en OK. Contra la nube de hoy: en FALLA, como se espera antes del push. |
+| Lint, tipos y build | Código 0 |
+
+**Límite del barrido SU1:**
+- Se basa en el texto. No ve un DELETE armado en un `EXECUTE` dinámico.
+- Da por bueno un DELETE cuyo WHERE está en una subconsulta de la misma sentencia.
+- Lo que el barrido no ve lo cubre `test:api` después de cada push (regla 6 de la adenda 11).
+
+**Dry-run, `npx supabase db push --remote --dry-run`:**
+
+```
+Target: project nuam-calificaciones-tributarias (cyyrrhjvzhzykuvetfqg) · production
+Initialising login role...
+DRY RUN: migrations will *not* be pushed to the database.
+Would push these migrations:
+ • 20261207120000_safeupdate_colas.sql
+{"upToDate":false,"dryRun":true,"migrations":["20261207120000_safeupdate_colas.sql"],"seeds":[],"roles":[],"message":"Finished supabase db push.","target":{"kind":"linked","project_ref":"cyyrrhjvzhzykuvetfqg","project_name":"nuam-calificaciones-tributarias","environment":"production"}}
+A new version of Supabase CLI is available: v3.5.0 (currently installed v3.1.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+```
+
+Solo la Z-12. El push esperó la aprobación del Tech Lead y el OK del usuario, y se hizo según la sección 7.
+
+## 7. Push de la Z-12 y medición por la API (adenda 12 de D31)
+
+**Push** (14:00:38–14:00:49 hora local): `npx supabase db push --remote --yes` aplicó solo `20261207120000_safeupdate_colas.sql`, con código 0.
+- `verificacion_post_push_hu13.sql`: todo en OK, con 5 versiones.
+- Advisors: 19, ninguno nuevo y ninguno resuelto.
+- **`test:api`: 57 pasan y 2 omitidas.** Los ingresos por la API vuelven a funcionar.
+
+**Medición** (`rendimiento_hu13.apitest.ts`, una corrida por invocación, regla de tamaño). Datos de cada corrida: 10.000 filas con 30 montos de 19 caracteres, un archivo de 6,27 MB y un envío de 9,23 MB (`content_length` de 9.673.460 bytes en el gateway).
+
+| Corrida | Hora local | Base antes | Subir | Vista previa | Grabar | Limpieza | Base después |
+|---|---|---|---|---|---|---|---|
+| 1 | 14:04–14:10 | 85 MB | 1,7 s | 27,3 s | **61,1 s** (insertadas 10.000) | 10.000 de 10.000 en 250,8 s; quedan 0 | 120 MB después del `VACUUM` |
+| 2 | 14:10–14:12 | 120 MB | — | — | **Error 520 de Cloudflare a los ~75 s** | Error 522; no hubo filas que limpiar | `VACUUM` rechazado con 57P03 |
+
+**Corrida 1, tiempos del servidor** (`x_envoy_upstream_service_time` en los logs del gateway):
+- grabar: **59,2 s**;
+- vista previa: **24,4 s**.
+
+El tiempo se va en el servidor, no en la red. En la base, con `postgres`, la Z-10b había dado 28,1 s y 4,2 s.
+
+**Corrida 2, el servidor se cayó:**
+- Postgres se reinició durante el grabado: `pg_postmaster_start_time` es 17:12:20 UTC, y el log dice «database system was not properly shut down; automatic recovery in progress» a las 17:12:21 UTC.
+- El grabado se revirtió completo: 0 filas `PRUEBAHU13_RENDIMIENTO` y la carga no quedó registrada.
+
+**La serie se detuvo** sin la corrida 3. El grabado por la API no cumple los 45 s (61,1 s en la única medición completa) y su carga tumbó el servidor del plan Free. Se reporta como Z, sin bajar el límite.
+
+**Estado después** (solo lectura, 17:12:55 UTC):
+- base de 120 MB, en lectura y escritura;
+- 10 calificaciones y 0 filas de prueba;
+- 16 cargas: las 14 de antes, más la 413 (Q6 de `test:api`, por diseño) y la 414 (la corrida 1, por diseño);
+- 1 sesión: la de María de la corrida 2. El `afterAll` no alcanzó a cerrarla por el error 522.

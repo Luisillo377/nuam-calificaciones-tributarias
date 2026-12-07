@@ -1,0 +1,209 @@
+/**
+ * HU-13 · Medición por la API de la carga de 10.000 filas por montos (D31 C-9,
+ * adendas 10 a 12). Patrón de rendimiento_hu11.apitest.ts.
+ *
+ * Se omite siempre, salvo con NUAM_RENDIMIENTO_HU13=1. Usa la sesión de María
+ * de app/.env.test.local (nadie copia credenciales). UNA corrida por
+ * invocación, para aplicar la regla de tamaño entre corridas (adenda 8):
+ *
+ *   $env:NUAM_RENDIMIENTO_HU13 = '1'
+ *   npx vitest run --config vitest.api.config.ts src/api/rendimiento_hu13.apitest.ts
+ *   Remove-Item Env:NUAM_RENDIMIENTO_HU13
+ *
+ * Cada corrida, desde el cliente:
+ *   1. sube el archivo CSV a la carpeta de su corredora;
+ *   2. previsualizar_carga_montos de las 10.000 filas (se informa el tiempo);
+ *   3. grabar_carga_montos de las 10.000 nuevas: 45 s o menos (75 % de 60 s).
+ * La recarga queda fuera (adenda 10).
+ *
+ * Datos ficticios, el peor caso de P13: 30 montos de 19 caracteres por fila
+ * (entre 1.000.000.000 y 9.999.999.999, así ningún crédito supera la suma de 8
+ * a 19), instrumentos existentes del mercado AC, ejercicio 2024, llaves propias
+ * por fecha y secuencia (950001 en adelante) y la descripción
+ * PRUEBAHU13_RENDIMIENTO. Los montos son texto: no pasan por Number.
+ *
+ * Limpieza en la misma corrida: María elimina sus filas con eliminar_calificacion
+ * (HU-08), 8 llamadas a la vez como máximo; sin SQL directo ni service_role.
+ * Quedan por diseño (D27 A-7): 1 registro en cargas_masivas, 1 objeto en
+ * Storage y la bitácora (INSERT y DELETE de cada fila).
+ */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { miCorredora, rutaUnica, subirArchivo } from '../calificaciones/carga.ts'
+import { eliminar, versionDe } from '../calificaciones/mantencion.ts'
+import type { Database, Json } from '../lib/database.types.ts'
+
+const url = process.env.VITE_SUPABASE_URL ?? ''
+const clave = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''
+const X = { email: process.env.PRUEBA_X_CORREO ?? '', password: process.env.PRUEBA_X_CLAVE ?? '' }
+const activa = process.env.NUAM_RENDIMIENTO_HU13 === '1' && Boolean(url && clave && X.email && X.password)
+
+type Cliente = SupabaseClient<Database>
+
+const DESCRIPCION = 'PRUEBAHU13_RENDIMIENTO'
+const FILAS = 10_000
+const COLUMNAS = Array.from({ length: 30 }, (_, i) => String(i + 8))
+const UMBRAL_MS = 45_000
+const MINUTO = 60_000
+
+interface FilaMontos {
+  fila: string
+  ejercicio: string
+  mercado: string
+  nemo: string
+  fec_pago: string
+  sec_eve: string
+  descripcion: string
+  montos: Record<string, string>
+}
+
+async function entrar(cred: { email: string; password: string }): Promise<Cliente> {
+  const cliente = createClient<Database>(url, clave, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { error } = await cliente.auth.signInWithPassword(cred)
+  if (error) throw new Error(`No se pudo iniciar sesión: ${error.message}`)
+  const { data, error: e } = await cliente.rpc('registrar_actividad', { p_navegador: 'Prueba API (rendimiento HU-13)', p_actividad: true })
+  if (e) throw e
+  if ((data as { estado?: string } | null)?.estado !== 'vigente') {
+    await cliente.auth.signOut({ scope: 'local' })
+    throw new Error('La sesión de María no quedó vigente. ¿Está abierta en un navegador? Ciérrala y repite.')
+  }
+  return cliente
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+/** DD-MM-2024 a partir del día del año (sin Date, solo texto). */
+function fecha2024(dia: number): string {
+  const meses = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  let d = dia
+  let m = 0
+  while (d >= meses[m]) d -= meses[m++]
+  return `${pad(d + 1)}-${pad(m + 1)}-2024`
+}
+
+/** Dígitos pseudoaleatorios con semilla fija (mulberry32): las corridas son iguales entre sí. */
+function generador(semilla: number): () => number {
+  let a = semilla >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) % 10
+  }
+}
+
+/** Un monto de 19 caracteres, como texto: 10 dígitos enteros (el primero de 1 a 9), punto y 8 decimales. */
+function monto(digito: () => number): string {
+  let s = String(1 + (digito() % 9))
+  for (let i = 0; i < 9; i++) s += digito()
+  s += '.'
+  for (let i = 0; i < 8; i++) s += digito()
+  return s
+}
+
+function filasFicticias(instrumentos: string[]): FilaMontos[] {
+  const digito = generador(13)
+  return Array.from({ length: FILAS }, (_, i) => ({
+    fila: String(i + 2),
+    ejercicio: '2024',
+    mercado: 'AC',
+    nemo: instrumentos[i % instrumentos.length],
+    fec_pago: fecha2024(i % 300),
+    sec_eve: String(950001 + i),
+    descripcion: DESCRIPCION,
+    montos: Object.fromEntries(COLUMNAS.map((c) => [c, monto(digito)])),
+  }))
+}
+
+/** El mismo archivo en CSV (separador «;», coma decimal), para subirlo a Storage. */
+function csv(filas: FilaMontos[]): Blob {
+  const lineas = [['EJERCICIO', 'MERCADO', 'NEMO', 'FEC_PAGO', 'SEC_EVE', 'DESCRIPCION', ...COLUMNAS.map((c) => `M${c}`)].join(';')]
+  for (const f of filas) {
+    lineas.push([f.ejercicio, f.mercado, f.nemo, f.fec_pago, f.sec_eve, f.descripcion, ...COLUMNAS.map((c) => f.montos[c].replace('.', ','))].join(';'))
+  }
+  return new Blob([lineas.join('\r\n')], { type: 'text/csv' })
+}
+
+async function medir<T>(fn: () => PromiseLike<T>): Promise<[T, number]> {
+  const t0 = performance.now()
+  const r = await fn()
+  return [r, Math.round(performance.now() - t0)]
+}
+
+describe.skipIf(!activa)('HU-13 · medición por la API: 10.000 filas por montos (adendas 10 a 12 de D31)', () => {
+  let maria: Cliente
+  let corredor: number
+  let instrumentos: string[] = []
+  const resultados: string[] = []
+
+  beforeAll(async () => {
+    maria = await entrar(X)
+    corredor = (await miCorredora(maria)) ?? NaN
+    // instrumentos existentes del mercado AC (la carga no crea instrumentos)
+    const i = await maria.from('instrumentos').select('nemo').eq('mercado', 'AC').order('nemo').limit(10)
+    instrumentos = (i.data ?? []).map((x) => x.nemo)
+    // una corrida anterior interrumpida no debe mezclarse con esta
+    const previa = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
+    if ((previa.count ?? 0) > 0) throw new Error(`Hay ${previa.count} filas ${DESCRIPCION} de una corrida anterior: la limpieza se hace al final de esta.`)
+  }, MINUTO)
+
+  afterAll(async () => {
+    if (!maria) return
+    // La sesión de María se cierra aunque falle la consulta paginada o la limpieza
+    try {
+      // Limpieza: María elimina sus filas de prueba con eliminar_calificacion (HU-08), 8 a la vez
+      const t0 = performance.now()
+      const filas: { id: number; creado_en: string; modificado_en: string | null }[] = []
+      for (let desde = 0; ; desde += 1000) {
+        const p = await maria
+          .from('calificaciones')
+          .select('id, creado_en, modificado_en')
+          .eq('descripcion', DESCRIPCION)
+          .order('id')
+          .range(desde, desde + 999)
+        if (p.error) throw p.error
+        filas.push(...(p.data ?? []))
+        if ((p.data ?? []).length < 1000) break
+      }
+      let siguiente = 0
+      let fallas = 0
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          while (siguiente < filas.length) {
+            const f = filas[siguiente++]
+            const r = await eliminar(maria, f.id, versionDe(f.modificado_en, f.creado_en))
+            if (!r.ok) fallas++
+          }
+        }),
+      )
+      const quedan = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
+      resultados.push(`Limpieza: ${filas.length - fallas} de ${filas.length} filas eliminadas en ${Math.round(performance.now() - t0)} ms; quedan ${quedan.count ?? '?'}`)
+      console.info(['', '===== HU-13 · medición por la API =====', ...resultados, ''].join('\n'))
+    } finally {
+      await maria.auth.signOut({ scope: 'local' })
+    }
+  }, 30 * MINUTO)
+
+  it('subir, previsualizar y grabar 10.000 filas nuevas por montos: grabar en 45 s o menos', async () => {
+    expect(instrumentos.length).toBeGreaterThan(0)
+    const filas = filasFicticias(instrumentos)
+    const envio = new TextEncoder().encode(JSON.stringify({ p_filas: filas })).length
+    const archivo = csv(filas)
+    const nombre = 'pruebahu13_rendimiento.csv'
+    const ruta = rutaUnica(corredor, nombre)
+    const [s, subir] = await medir(() => subirArchivo(maria, ruta, archivo))
+    if (!s.ok) throw new Error(s.mensaje)
+    const [v, previsualizar] = await medir(() => maria.rpc('previsualizar_carga_montos', { p_filas: filas as unknown as Json }))
+    if (v.error) throw new Error(`vista previa: ${v.error.code} ${v.error.message}`)
+    const errores = (v.data as { errores?: unknown[] } | null)?.errores ?? []
+    expect(errores).toEqual([])
+    const [g, grabar] = await medir(() => maria.rpc('grabar_carga_montos', { p_nombre_archivo: nombre, p_ruta: ruta, p_filas: filas as unknown as Json }))
+    if (g.error) throw new Error(`grabar: ${g.error.code} ${g.error.message}`)
+    const d = g.data as { carga_id: number; insertadas: number; actualizadas: number }
+    resultados.push(
+      `${FILAS} nuevas · archivo ${(archivo.size / 1024 / 1024).toFixed(2)} MB · envío ${(envio / 1024 / 1024).toFixed(2)} MB · subir ${subir} ms · vista previa ${previsualizar} ms · grabar ${grabar} ms · ${JSON.stringify(d)}`,
+    )
+    expect(d.insertadas).toBe(FILAS)
+    expect(grabar).toBeLessThanOrEqual(UMBRAL_MS)
+  }, 10 * MINUTO)
+})

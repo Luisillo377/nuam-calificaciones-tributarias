@@ -1559,6 +1559,90 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    7. `git push` con el OK del usuario.
 4. **OK del usuario para el push (7-dic):** el usuario escribió «Sí, autorizo el push». Cubre solo el `db push --remote --yes` de estas cuatro migraciones, una vez; no cubre el `git push`.
 
+**Adenda 11 del 7-dic-2026: el push de la Z-7 a la Z-11 rompió los ingresos por la API (safeupdate); corrección Z-12.**
+
+**Lo que muestran los datos:**
+- **El push** (13:23 hora local, código 0) aplicó las 4 migraciones.
+  - Pasan `verificacion_post_push_hu13.sql`, los advisors (19, sin nuevos), los tipos sin cambios, `db:test` 196/196 y `npm test` 392/392.
+  - **`test:api` falla 20 de 57:** toda transacción por la API que inserta calificaciones o inserta o modifica factores falla en el COMMIT con el error 21000 «DELETE requires a WHERE clause».
+- **Causa, verificada por el Tech Lead en la nube:**
+  - el rol `authenticator` tiene `session_preload_libraries=supautils, safeupdate`, y safeupdate rechaza todo DELETE y UPDATE sin WHERE, incluidos los de las funciones;
+  - en `public` y `privado` hay **exactamente dos** DELETE sin WHERE, los dos de la Z-8: `DELETE FROM pg_temp.suma_factores_cola` en `tg_validar_suma_factores` y `DELETE FROM pg_temp.bitacora_insert_cola` en `tg_bitacora_insert`;
+  - no hay ningún UPDATE sin WHERE.
+- **Por qué no se detectó:** `db:test` y las equivalencias corren como `postgres`, que no carga safeupdate. El hueco era del plan de verificación, que yo aprobé; la medición por la API estaba justo después del push.
+- **No hubo daño en los datos:** las transacciones fallidas se revierten completas. Siguen 10 calificaciones y las mismas 14 cargas, y no hay restos de prueba.
+
+**Decisión:**
+1. **Se corrige hacia adelante con una migración Z-12 nueva.** No se revierte la Z-8 ni se edita su archivo.
+   - Z-12 redefine **solo** `tg_validar_suma_factores` y `tg_bitacora_insert`, con el cuerpo idéntico salvo esas dos líneas, que pasan a `DELETE FROM … WHERE true`. Se mantienen `SECURITY DEFINER`, `search_path = ''`, el dueño y los permisos.
+   - **No se usa TRUNCATE:** toma un bloqueo exclusivo y puede fallar si la tabla está en uso en la misma sesión.
+   - Antes del push se demuestra que `pg_get_functiondef` de ambas, antes y después, difiere solo en esas dos líneas.
+2. **Prueba que lo habría detectado:**
+   - **(a)** `db:test` y `pruebas_nube.sql` cargan safeupdate (`LOAD 'safeupdate'`) al comenzar, como la API. Se demuestra que con eso un `DELETE` sin WHERE falla, y que la prueba que inserta una calificación falla sin la Z-12 y pasa con ella.
+   - **(b)** Una prueba nueva en `db:test` recorre `pg_proc` de `public` y `privado` y falla si encuentra un DELETE o UPDATE sin WHERE. Es la red para el futuro.
+   - Si `LOAD 'safeupdate'` no está permitido para `postgres`, se reporta y queda solo (b) más `test:api`.
+3. **Condiciones de aprobación:**
+   - `equivalencia_z8` en 0 diferencias con la Z-12;
+   - `db:test` en 197 o más;
+   - lint, tipos y build en verde.
+   - Después, el dry-run debe mostrar **solo** `20261207…_safeupdate_colas.sql`.
+4. **El push de la Z-12 necesita un OK nuevo del usuario,** que puede darse condicionado a mi aprobación y a ese dry-run, para no demorar la reparación.
+5. **Después del push**, `test:api` debe dar 57 + 2 omitidas, y recién entonces sigue la medición por la API.
+6. **Regla nueva para todo cambio de base:** la verificación posterior al push incluye siempre `test:api` **antes** de dar el push por bueno, y toda función nueva se prueba con safeupdate cargado.
+7. **OK condicionado del usuario (7-dic):** el usuario escribió «Sí, OK condicionado». Cubre un solo `db push --remote --yes` de la Z-12, y solo si se cumplen dos condiciones: que el Tech Lead apruebe la migración y que el dry-run muestre únicamente esa migración. Si cualquiera de las dos falla, el OK no aplica. No cubre el `git push`.
+
+**Adenda 12 del 7-dic-2026: Z-12 aprobada (commit `e9099ea`); se cumple el OK condicionado.**
+- La migración `20261207120000_safeupdate_colas.sql` redefine solo las dos funciones de trigger.
+  - El diff de `pg_get_functiondef` en la nube, antes y después, difiere solo en las dos líneas `… WHERE true;`.
+  - Siguen `SECURITY DEFINER`, `search_path ''`, el dueño `postgres` y los permisos. No hay TRUNCATE y la Z-8 no se tocó.
+- `LOAD 'safeupdate'` no está permitido para `postgres` (42501); el Tech Lead lo comprobó por su lado. Queda la prueba **SU1**, que pasa con controles bueno y malo: sin la Z-12 da 196/197 y con ella 197/197. `equivalencia_z8` da 0 diferencias.
+- **Límite de SU1:** lee el texto de las funciones, así que no ve un DELETE armado con `EXECUTE` dinámico. Eso lo cubre `test:api` después de cada push (punto 6 de la adenda 11).
+- El dry-run muestra **solo** la Z-12.
+- **Decisión:** la Z-12 queda aprobada. Se cumplen las dos condiciones del OK del usuario, así que el programador ejecuta **un** `npx supabase db push --remote --yes`.
+  - Después corre `verificacion_post_push_hu13.sql` (5 versiones) y los advisors.
+  - **`test:api` debe dar 57 + 2 omitidas.**
+- El commit `ede1716` es del Tech Lead: el plan de cierre de la EVA 3 y la EVA 4.
+
+**Adenda 13 del 7-dic-2026: la medición por la API no cumple y la corrida 2 reinició Postgres.**
+
+**Lo que muestran los datos:**
+- **Z-12 aplicada:** la verificación da OK con 5 versiones, hay 19 advisors y `test:api` da 57 + 2. Los ingresos funcionan.
+- **Corrida 1, con la sesión de María:**
+  - vista previa 27,3 s (24,4 s en el servidor);
+  - grabado 61,1 s (59,2 s en el servidor), a menos de 1 s del `statement_timeout` de 60 s;
+  - la limpieza de 10.000 calificaciones tardó 250,8 s.
+  - En la base, como `postgres`, la Z-10b había dado 4,2 s y 28,1 s: **por la API es entre 2 y 6 veces más lento.**
+- **Corrida 2:** error 520 a los ~75 s y Postgres se reinició (*not properly shut down; automatic recovery*). El Tech Lead lo confirmó: `pg_postmaster_start_time` = 17:12:20 UTC. El grabado se revirtió completo.
+- **Leído por el Tech Lead (17:15 UTC):**
+  - 120 MB, en lectura y escritura;
+  - 10 calificaciones, 16 cargas (413 y 414 quedan por diseño) y 80.865 entradas de bitácora;
+  - **1 sesión abierta, la de María**;
+  - última migración `20261207120000`.
+- **Hipótesis principal:** la Z-10b corrió como `postgres`, que es dueño de las tablas y se salta la RLS. Por la API, cada fila pasa por las políticas (`calif_insert`, `fact_insert` con un EXISTS sobre `calificaciones`, que a su vez tiene RLS) y por las lecturas con RLS de la vista previa.
+- **El reinicio es más grave que el tiempo:** una carga legítima de 10.000 filas puede botar la base del plan Free. La EVA 3 (ítem 4.1) y la EVA 4 (ítem 16) piden un sistema «sin caídas».
+
+**Decisión:**
+1. **Z de rendimiento abierta. No se bajan las metas ni el límite de 10.000 filas por ahora.** No se corren más cargas de 10.000 filas por la API hasta tener un diagnóstico.
+2. **Se autoriza cerrar la sesión de María** por la misma ruta de las pruebas: entrar como María con las credenciales del dueño en `app/.env.test.local` y cerrar sus sesiones. Sin SQL ni `service_role`.
+3. **Diagnóstico liviano (Z-13), sin cargas grandes:**
+   - **(a)** Perfilar en SQL la vista previa de 10.000 filas como `authenticated`, con los claims de María (`SET LOCAL ROLE authenticated` y `request.jwt.claims`), dentro de una transacción revertida. Comparar paso a paso con la misma corrida como `postgres`. La vista previa no escribe, así que no hay riesgo.
+   - **(b)** Medir el grabado con **1.000 filas** como `authenticated` y como `postgres`, también en una transacción revertida, para obtener el factor de la RLS por paso. Aplicar la regla de tamaño.
+   - **(c)** En los logs de Postgres, buscar la causa del reinicio (OOM, señal 9, memoria) alrededor de las 17:12 UTC.
+   - **(d)** Proponer opciones con su ahorro estimado, **sin elegir**. Por ejemplo: políticas más baratas que mantengan la misma semántica, o mover la verificación de pertenencia a una sola comprobación por lote sin `SECURITY DEFINER` nuevo.
+4. **Mientras tanto, se construye la pantalla de la HU-13.** No depende de los tiempos: las firmas de las funciones no cambian.
+5. **Si con el diagnóstico la meta no es alcanzable en el plan Free sin romper reglas**, reabro C-9 con esa evidencia y se lo planteo al usuario. Las alternativas serían un límite menor de filas por archivo, documentado como restricción del plan, o pasar al plan Pro.
+
+**Adenda 14 del 7-dic-2026: revisión de Matías Soto al PR #10.** Soto revisó el PR (cuenta `MatiasSsSsSsSsSsS`, veredicto «Comment»), con lint, typecheck, `npm test` 392/392 y build en verde. Decido así sus observaciones:
+- **Se corrigen antes del merge, a cargo del programador:**
+  - el regex de SU1 en `pruebas_nube.sql` no acepta dígitos y el total cuenta las funciones de control;
+  - el `afterAll` de `rendimiento_hu13.apitest.ts` no cierra la sesión si falla la limpieza; es la causa probable de la sesión de María que quedó abierta y se corrige con `try/finally`;
+  - el comentario «cuatro versiones» de `verificacion_post_push_hu13.sql`;
+  - los avisos en tiempo futuro de `HU-13_plan_post_push.md`.
+- **Conteo de `test:api`:** desde `9ef5315` hay una prueba más que se omite por defecto (la medición de la HU-13), así que lo esperado es **57 + 3 omitidas**. Las menciones a «57 + 2» de las adendas 10 a 13 eran ciertas cuando se escribieron; el programador confirma el conteo nuevo.
+- **D32:** el punto 1 se alinea con el punto 5 (la aprobación no bloquea). Pendientes actualizado.
+- **Estimaciones de tamaño (dato real, no defecto):** la corrida 1 dejó 35 MB después del VACUUM, contra los ~15 MB estimados, y el CSV pesó 6,27 MB, contra los 9,7 MB estimados. La regla de tamaño se mantiene.
+- **Captura del script de la EVA 4 (ítem 12):** Soto la toma en **su propio proyecto Supabase gratis**, corriendo el script completo. Así también se demuestra que el script regenera la base desde cero, sin darle acceso a la nube del equipo.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:
@@ -1573,7 +1657,7 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 **Decisión:**
 1. **No se reescribe el historial ni se inventa autoría.** La colaboración se demuestra con trabajo real desde ahora:
    - cada integrante trabaja en su rama, con commits hechos con el correo de su cuenta de GitHub;
-   - cada PR lo revisa y aprueba otro integrante;
+   - cada PR lo revisa otro integrante; la aprobación no bloquea el merge (punto 5);
    - `Co-authored-by` solo para quien de verdad participó en ese commit.
 2. **Reparto según el tiempo de cada uno** (Matías Cerda tiene menos tiempo):
    - **Matías Cerda:**
@@ -1600,7 +1684,14 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    - Si no tiene acceso a la organización Supabase, trabaja solo con las migraciones del repositorio, y la versión final del script la genera quien tenga acceso. Su acceso a la nube es solo de lectura.
    - La HU-15 se programa cuando la HU-13 cierre.
 4. **Para que Soto vea las migraciones Z-7 a Z-11 hace falta el `git push`,** que necesita el OK del usuario.
-5. **Orden hasta el 18-dic:**
+5. **Regla de PR (decidida por el usuario el 7-dic, «Sí, así»):**
+   - todo entra a `main` por un PR, uno por historia o por bloque grande;
+   - la aprobación **no bloquea**: si nadie revisa en unas horas, Luis hace el merge de su PR;
+   - Soto y Cerda revisan cuando pueden, también después del merge;
+   - los PR de ellos los revisa Luis.
+   - El OK del usuario para subir a GitHub ahora se refiere a subir la rama y abrir el PR.
+   - El detalle está en `docs/03_construccion/tablero/plan_cierre_eva3_eva4.md`.
+6. **Orden hasta el 18-dic:**
    1. HU-13;
    2. despliegue (en paralelo, Cerda);
    3. HU-15;
@@ -1613,4 +1704,6 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.
 
 ## Pendientes
-_(ninguno fuera de las preguntas del Anexo A del informe)_
+- Z de rendimiento de la HU-13: diagnóstico Z-13 en curso (adenda 13 de D31).
+- Confirmar con el docente el código del curso para la portada: TIHI43 o TIHV43 (D32).
+- Preguntas del Anexo A del informe.

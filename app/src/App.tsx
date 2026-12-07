@@ -13,7 +13,7 @@ import BitacoraPage from './paginas/BitacoraPage'
 import IngresoCalificacionPage from './paginas/IngresoCalificacionPage'
 import ModificarCalificacionPage from './paginas/ModificarCalificacionPage'
 import CopiarCalificacionPage from './paginas/CopiarCalificacionPage'
-import CargaFactoresPage from './paginas/CargaFactoresPage'
+import CargaArchivoPage from './paginas/CargaArchivoPage'
 import { Cargando } from './componentes/Cargando'
 
 // Solo en desarrollo (break-ui): no entra al build de producción.
@@ -63,7 +63,16 @@ function RutasConSesion() {
             path="/calificaciones/carga"
             element={
               <SoloRoles roles={['analista']}>
-                <CargaFactoresPage />
+                <CargaArchivoPage tipo="factores" />
+              </SoloRoles>
+            }
+          />
+          {/* HU-13 · D31 C-1 y C-8: «Carga x Monto», solo el analista (la base lo exige otra vez) */}
+          <Route
+            path="/calificaciones/carga-montos"
+            element={
+              <SoloRoles roles={['analista']}>
+                <CargaArchivoPage key="montos" tipo="montos" />
               </SoloRoles>
             }
           />

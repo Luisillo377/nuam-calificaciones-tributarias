@@ -10,6 +10,9 @@
  *   npx vitest run --config vitest.api.config.ts src/api/rendimiento_hu13.apitest.ts
  *   Remove-Item Env:NUAM_RENDIMIENTO_HU13
  *
+ * Con $env:NUAM_RENDIMIENTO_FILAS = '1000' mide 1.000 filas (adenda 15 de D31);
+ * sin la variable, 10.000.
+ *
  * Cada corrida, desde el cliente:
  *   1. sube el archivo CSV a la carpeta de su corredora;
  *   2. previsualizar_carga_montos de las 10.000 filas (se informa el tiempo);
@@ -41,7 +44,10 @@ const activa = process.env.NUAM_RENDIMIENTO_HU13 === '1' && Boolean(url && clave
 type Cliente = SupabaseClient<Database>
 
 const DESCRIPCION = 'PRUEBAHU13_RENDIMIENTO'
-const FILAS = 10_000
+/** Filas por corrida: 10.000 por defecto; NUAM_RENDIMIENTO_FILAS permite una medición liviana (adenda 15: 1.000). */
+const FILAS = Number(process.env.NUAM_RENDIMIENTO_FILAS ?? '10000')
+if (!Number.isInteger(FILAS) || FILAS < 1 || FILAS > 10_000) throw new Error('NUAM_RENDIMIENTO_FILAS debe ser un entero de 1 a 10.000')
+const FILAS_TXT = FILAS.toLocaleString('es-CL')
 const COLUMNAS = Array.from({ length: 30 }, (_, i) => String(i + 8))
 const UMBRAL_MS = 45_000
 const MINUTO = 60_000
@@ -130,7 +136,7 @@ async function medir<T>(fn: () => PromiseLike<T>): Promise<[T, number]> {
   return [r, Math.round(performance.now() - t0)]
 }
 
-describe.skipIf(!activa)('HU-13 · medición por la API: 10.000 filas por montos (adendas 10 a 12 de D31)', () => {
+describe.skipIf(!activa)(`HU-13 · medición por la API: ${FILAS_TXT} filas por montos (adendas 10 a 12 y 15 de D31)`, () => {
   let maria: Cliente
   let corredor: number
   let instrumentos: string[] = []
@@ -184,7 +190,7 @@ describe.skipIf(!activa)('HU-13 · medición por la API: 10.000 filas por montos
     }
   }, 30 * MINUTO)
 
-  it('subir, previsualizar y grabar 10.000 filas nuevas por montos: grabar en 45 s o menos', async () => {
+  it(`subir, previsualizar y grabar ${FILAS_TXT} filas nuevas por montos: grabar en 45 s o menos`, async () => {
     expect(instrumentos.length).toBeGreaterThan(0)
     const filas = filasFicticias(instrumentos)
     const envio = new TextEncoder().encode(JSON.stringify({ p_filas: filas })).length

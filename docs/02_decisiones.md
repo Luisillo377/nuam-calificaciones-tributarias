@@ -1603,6 +1603,35 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
   - **`test:api` debe dar 57 + 2 omitidas.**
 - El commit `ede1716` es del Tech Lead: el plan de cierre de la EVA 3 y la EVA 4.
 
+**Adenda 13 del 7-dic-2026: la medición por la API no cumple y la corrida 2 reinició Postgres.**
+
+**Lo que muestran los datos:**
+- **Z-12 aplicada:** la verificación da OK con 5 versiones, hay 19 advisors y `test:api` da 57 + 2. Los ingresos funcionan.
+- **Corrida 1, con la sesión de María:**
+  - vista previa 27,3 s (24,4 s en el servidor);
+  - grabado 61,1 s (59,2 s en el servidor), a menos de 1 s del `statement_timeout` de 60 s;
+  - la limpieza de 10.000 calificaciones tardó 250,8 s.
+  - En la base, como `postgres`, la Z-10b había dado 4,2 s y 28,1 s: **por la API es entre 2 y 6 veces más lento.**
+- **Corrida 2:** error 520 a los ~75 s y Postgres se reinició (*not properly shut down; automatic recovery*). El Tech Lead lo confirmó: `pg_postmaster_start_time` = 17:12:20 UTC. El grabado se revirtió completo.
+- **Leído por el Tech Lead (17:15 UTC):**
+  - 120 MB, en lectura y escritura;
+  - 10 calificaciones, 16 cargas (413 y 414 quedan por diseño) y 80.865 entradas de bitácora;
+  - **1 sesión abierta, la de María**;
+  - última migración `20261207120000`.
+- **Hipótesis principal:** la Z-10b corrió como `postgres`, que es dueño de las tablas y se salta la RLS. Por la API, cada fila pasa por las políticas (`calif_insert`, `fact_insert` con un EXISTS sobre `calificaciones`, que a su vez tiene RLS) y por las lecturas con RLS de la vista previa.
+- **El reinicio es más grave que el tiempo:** una carga legítima de 10.000 filas puede botar la base del plan Free. La EVA 3 (ítem 4.1) y la EVA 4 (ítem 16) piden un sistema «sin caídas».
+
+**Decisión:**
+1. **Z de rendimiento abierta. No se bajan las metas ni el límite de 10.000 filas por ahora.** No se corren más cargas de 10.000 filas por la API hasta tener un diagnóstico.
+2. **Se autoriza cerrar la sesión de María** por la misma ruta de las pruebas: entrar como María con las credenciales del dueño en `app/.env.test.local` y cerrar sus sesiones. Sin SQL ni `service_role`.
+3. **Diagnóstico liviano (Z-13), sin cargas grandes:**
+   - **(a)** Perfilar en SQL la vista previa de 10.000 filas como `authenticated`, con los claims de María (`SET LOCAL ROLE authenticated` y `request.jwt.claims`), dentro de una transacción revertida. Comparar paso a paso con la misma corrida como `postgres`. La vista previa no escribe, así que no hay riesgo.
+   - **(b)** Medir el grabado con **1.000 filas** como `authenticated` y como `postgres`, también en una transacción revertida, para obtener el factor de la RLS por paso. Aplicar la regla de tamaño.
+   - **(c)** En los logs de Postgres, buscar la causa del reinicio (OOM, señal 9, memoria) alrededor de las 17:12 UTC.
+   - **(d)** Proponer opciones con su ahorro estimado, **sin elegir**. Por ejemplo: políticas más baratas que mantengan la misma semántica, o mover la verificación de pertenencia a una sola comprobación por lote sin `SECURITY DEFINER` nuevo.
+4. **Mientras tanto, se construye la pantalla de la HU-13.** No depende de los tiempos: las firmas de las funciones no cambian.
+5. **Si con el diagnóstico la meta no es alcanzable en el plan Free sin romper reglas**, reabro C-9 con esa evidencia y se lo planteo al usuario. Las alternativas serían un límite menor de filas por archivo, documentado como restricción del plan, o pasar al plan Pro.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:

@@ -2568,9 +2568,12 @@ BEGIN
   -- que se revisa el texto de las funciones: se quitan comentarios y literales, se
   -- corta por ';' y se buscan las sentencias DELETE FROM o UPDATE … SET sin WHERE
   -- (ON CONFLICT DO UPDATE no cuenta). Dos funciones de control, una mala y una
-  -- buena, prueban que el barrido detecta las dos formas y no acusa las correctas.
+  -- buena, prueban que el barrido detecta las dos formas y no acusa las correctas;
+  -- la mala incluye tablas y alias con dígitos (t_su_y2, f1, f2). El total n del
+  -- mensaje cuenta solo las funciones reales, sin las dos de control.
   EXECUTE $q$CREATE FUNCTION public.t_su_control_mal() RETURNS void LANGUAGE plpgsql AS $f$
-    BEGIN DELETE FROM pg_temp.t_su_x; UPDATE public.t_su_y SET a = 1; END $f$$q$;
+    BEGIN DELETE FROM pg_temp.t_su_x; UPDATE public.t_su_y SET a = 1;
+          UPDATE public.t_su_y f1 SET a = 1; UPDATE public.t_su_y2 AS f2 SET a = 1; END $f$$q$;
   EXECUTE $q$CREATE FUNCTION public.t_su_control_bien() RETURNS void LANGUAGE plpgsql AS $f$
     BEGIN DELETE FROM pg_temp.t_su_x WHERE true; UPDATE public.t_su_y SET a = 1 WHERE a <> 1;
           INSERT INTO public.t_su_y (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 2;
@@ -2589,17 +2592,17 @@ BEGIN
   ), malas AS (
     SELECT s.fn, s.stmt FROM s
      WHERE (s.stmt ~* '\mDELETE\s+FROM\M'
-            OR regexp_replace(s.stmt, '\mDO\s+UPDATE\M', '', 'gi') ~* '\mUPDATE\s+(ONLY\s+)?[a-z_."]+(\s+(AS\s+)?[a-z_]+)?\s+SET\M')
+            OR regexp_replace(s.stmt, '\mDO\s+UPDATE\M', '', 'gi') ~* '\mUPDATE\s+(ONLY\s+)?[a-z0-9_."]+(\s+(AS\s+)?[a-z0-9_]+)?\s+SET\M')
        AND s.stmt !~* '\mWHERE\M'
   )
-  SELECT (SELECT count(*) FROM f),
+  SELECT (SELECT count(*) FROM f WHERE f.fn NOT LIKE 'public.t_su_control_%'),
          (SELECT string_agg(m.fn || ': ' || left(m.stmt, 80), ' · ' ORDER BY m.fn, m.stmt) FROM malas m WHERE m.fn NOT LIKE 'public.t_su_control_%'),
          (SELECT count(*) FROM malas m WHERE m.fn = 'public.t_su_control_mal'),
          (SELECT count(*) FROM malas m WHERE m.fn = 'public.t_su_control_bien')
     INTO n, v_txt, v_n2, f8_b;
-  r := r || CASE WHEN v_txt IS NULL AND v_n2 = 2 AND f8_b = 0
-                 THEN format('OK    SU1 ninguna de las %s funciones de public y privado tiene un DELETE o UPDATE sin WHERE (safeupdate de la API); el control malo da sus 2 y el bueno ninguna', n)
-                 ELSE format('FALLA SU1 sin WHERE: %s · control malo %s (esperado 2) · control bueno %s (esperado 0)', coalesce(v_txt, 'ninguna'), v_n2, f8_b) END;
+  r := r || CASE WHEN v_txt IS NULL AND v_n2 = 4 AND f8_b = 0
+                 THEN format('OK    SU1 ninguna de las %s funciones de public y privado tiene un DELETE o UPDATE sin WHERE (safeupdate de la API); el control malo da sus 4 (dos con dígitos en tabla y alias) y el bueno ninguna', n)
+                 ELSE format('FALLA SU1 sin WHERE: %s · control malo %s (esperado 4) · control bueno %s (esperado 0)', coalesce(v_txt, 'ninguna'), v_n2, f8_b) END;
 
   SELECT count(*) INTO fallas FROM unnest(r) AS x WHERE x LIKE 'FALLA%';
   -- El mensaje lleva el resumen y las fallas; DETAIL lleva una línea por prueba.

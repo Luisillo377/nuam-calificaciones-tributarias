@@ -6,6 +6,7 @@ import {
   type ClienteSecreto,
   type ErrorSupabase,
 } from '../../../supabase/functions/admin-crear-usuario/manejador.ts'
+import { ORIGENES_APP } from '../../../supabase/functions/admin-crear-usuario/origenes.ts'
 
 /**
  * Lógica de la Edge Function admin-crear-usuario con dobles de Supabase (sin red).
@@ -21,7 +22,7 @@ interface Escenario {
   insertar?: { error: ErrorSupabase | null }
 }
 
-function armar(e: Escenario = {}) {
+function armar(e: Escenario = {}, origenes: readonly string[] = [APP]) {
   const delAdmin: ClienteDelAdmin = {
     esAdmin: vi.fn(async () => e.esAdmin ?? { data: true, error: null }),
     insertarUsuario: vi.fn(async () => e.insertar ?? { error: null }),
@@ -31,7 +32,7 @@ function armar(e: Escenario = {}) {
     borrarUsuario: vi.fn(async () => ({ error: null })),
   }
   const manejador = crearManejador({
-    origenes: [APP],
+    origenes,
     clienteDelAdmin: vi.fn(() => delAdmin),
     clienteSecreto: secreto,
     registrar: vi.fn(),
@@ -126,5 +127,51 @@ describe('admin-crear-usuario (manejador)', () => {
     expect(armarEnlace('https://nuam.example', 'a+b/c=')).toBe('https://nuam.example/activar-cuenta?token_hash=a%2Bb%2Fc%3D&type=invite')
     // Nunca el action_link de Auth, que se consume al abrirse
     expect(armarEnlace('http://localhost:5173', 'x')).not.toMatch(/auth\/v1\/verify/)
+  })
+})
+
+describe('admin-crear-usuario · origen de producción (la lista real de origenes.ts)', () => {
+  const PRODUCCION = 'https://nuam-calificaciones-tributarias.vercel.app'
+  const enlaceDe = async (r: Response) => ((await r.json()) as { enlace: string }).enlace
+
+  it('la lista es exactamente localhost y el dominio de producción, sin comodines', () => {
+    expect(ORIGENES_APP).toEqual([APP, PRODUCCION])
+    expect(ORIGENES_APP.join(' ')).not.toMatch(/\*/)
+  })
+
+  it('el origen de producción se acepta: preflight 204 y creación 201 con su permiso CORS', async () => {
+    const { manejador } = armar({}, ORIGENES_APP)
+    const pre = await manejador(solicitud(null, { Origin: PRODUCCION }, 'OPTIONS'))
+    expect(pre.status).toBe(204)
+    expect(pre.headers.get('Access-Control-Allow-Origin')).toBe(PRODUCCION)
+    const r = await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin', Origin: PRODUCCION }))
+    expect(r.status).toBe(201)
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe(PRODUCCION)
+  })
+
+  it('el enlace de activación sale del origen de la petición: producción en producción, localhost en desarrollo', async () => {
+    const { manejador } = armar({}, ORIGENES_APP)
+    expect(await enlaceDe(await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin', Origin: PRODUCCION })))).toBe(
+      `${PRODUCCION}/activar-cuenta?token_hash=a1b2c3d4e5f6a7b8c9d0&type=invite`,
+    )
+    expect(await enlaceDe(await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin', Origin: APP })))).toBe(
+      `${APP}/activar-cuenta?token_hash=a1b2c3d4e5f6a7b8c9d0&type=invite`,
+    )
+  })
+
+  it.each([
+    'https://evil.example',
+    'https://nuam-calificaciones-tributarias-git-main-luis.vercel.app', // vista previa de Vercel
+    'https://otra-app.vercel.app',
+    'http://nuam-calificaciones-tributarias.vercel.app', // sin https
+    'https://nuam-calificaciones-tributarias.vercel.app.evil.example',
+    'null',
+  ])('un origen ajeno se rechaza (403, sin CORS y sin crear nada): %s', async (ajeno) => {
+    const { manejador, secreto, delAdmin } = armar({}, ORIGENES_APP)
+    const r = await manejador(solicitud(CAMILA, { Authorization: 'Bearer token-admin', Origin: ajeno }))
+    expect(r.status).toBe(403)
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    expect(secreto.invitar).not.toHaveBeenCalled()
+    expect(delAdmin.insertarUsuario).not.toHaveBeenCalled()
   })
 })

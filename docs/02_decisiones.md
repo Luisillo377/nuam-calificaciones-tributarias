@@ -1530,6 +1530,34 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 4. **Dry-run autorizado** de las Z-7, Z-8, Z-9 y Z-11 juntas. El `db push` real necesita el OK explícito del usuario, y yo reviso el dry-run antes de pedirlo.
 5. **La regla de tamaño de la adenda 8 queda permanente** para toda prueba pesada en la nube, también la medición por la API.
 
+**Adenda 10 del 7-dic-2026: revisión del dry-run (commit `1bcce51`) y del plan posterior al push.**
+
+**Lo que muestran los datos:**
+- **El dry-run** (`npx supabase db push --remote --dry-run`) muestra exactamente las cuatro migraciones, en orden: `20261206120000`, `20261206130000`, `20261206140000` y `20261206150000`. No trae seeds ni roles.
+  - El comando de la adenda 9 no llevaba `--remote`, y la CLI v3.1.0 apunta a la base local. Falló sin conectarse. El programador lo repitió con `--remote`, como manda la regla de la nube. **El error de la orden fue mío.**
+- **Leído en la nube por el Tech Lead (16:17 UTC):**
+  - 84 MB, lectura y escritura;
+  - 10 calificaciones y 0 sesiones;
+  - última migración `20261205120000`;
+  - 17 `SECURITY DEFINER` en `public` y `privado`, que coincide con `verificacion_post_push_hu13.sql`.
+- **Bitácora:** tiene 60.802 entradas, de las cuales 60.000 son del 1-dic, con origen ARCHIVO; las dejó la medición por la API de la HU-11 (3 corridas de unas 20.000 entradas). La estimación de 5.306 de la adenda 8 venía de una estadística desactualizada.
+
+**Decisión:**
+1. **Dry-run aprobado.** El push real es `npx supabase db push --remote --yes`, lo ejecuta el programador y **necesita el OK explícito del usuario**. No se actualiza la CLI (v3.1.0 → v3.5.0) en medio de la HU.
+2. **Medición por la API aprobada como viene:** 3 corridas de 10.000 filas del peor caso, con la sesión de María iniciada por el usuario, un umbral de 45 s para el grabado y la regla de tamaño de la adenda 8.
+   - Se acepta la bitácora permanente: unas 60.000 entradas y unos 50 MB. Sigue el precedente de la HU-11 del 1-dic, y la bitácora es inmutable por diseño. La base quedaría en unos 135 MB, de 500 MB.
+   - Se aceptan los 3 archivos de ~9,7 MB en Storage (D27 A-7).
+   - **No se mide la recarga.**
+   - Si la base pasa de 400 MB, o el envío de 9,7 MB es rechazado, se detiene y se reporta como Z.
+3. **Orden de lo que sigue:**
+   1. push;
+   2. `verificacion_post_push_hu13.sql`, advisors (19, sin nuevos), tipos, `db:test`, `test:api` y pruebas locales;
+   3. medición por la API;
+   4. **construir la parte de la app**: lector de montos, vista previa con factores y «Carga x Monto», con las skills de diseño de la regla del usuario;
+   5. T1/T2 (P13-U a–g y P13-API), break-ui y M1–M3 con mi OK previo;
+   6. auditoría de la HU-13;
+   7. `git push` con el OK del usuario.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

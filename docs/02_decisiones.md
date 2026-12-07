@@ -1591,6 +1591,18 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 6. **Regla nueva para todo cambio de base:** la verificación posterior al push incluye siempre `test:api` **antes** de dar el push por bueno, y toda función nueva se prueba con safeupdate cargado.
 7. **OK condicionado del usuario (7-dic):** el usuario escribió «Sí, OK condicionado». Cubre un solo `db push --remote --yes` de la Z-12, y solo si se cumplen dos condiciones: que el Tech Lead apruebe la migración y que el dry-run muestre únicamente esa migración. Si cualquiera de las dos falla, el OK no aplica. No cubre el `git push`.
 
+**Adenda 12 del 7-dic-2026: Z-12 aprobada (commit `e9099ea`); se cumple el OK condicionado.**
+- La migración `20261207120000_safeupdate_colas.sql` redefine solo las dos funciones de trigger.
+  - El diff de `pg_get_functiondef` en la nube, antes y después, difiere solo en las dos líneas `… WHERE true;`.
+  - Siguen `SECURITY DEFINER`, `search_path ''`, el dueño `postgres` y los permisos. No hay TRUNCATE y la Z-8 no se tocó.
+- `LOAD 'safeupdate'` no está permitido para `postgres` (42501); el Tech Lead lo comprobó por su lado. Queda la prueba **SU1**, que pasa con controles bueno y malo: sin la Z-12 da 196/197 y con ella 197/197. `equivalencia_z8` da 0 diferencias.
+- **Límite de SU1:** lee el texto de las funciones, así que no ve un DELETE armado con `EXECUTE` dinámico. Eso lo cubre `test:api` después de cada push (punto 6 de la adenda 11).
+- El dry-run muestra **solo** la Z-12.
+- **Decisión:** la Z-12 queda aprobada. Se cumplen las dos condiciones del OK del usuario, así que el programador ejecuta **un** `npx supabase db push --remote --yes`.
+  - Después corre `verificacion_post_push_hu13.sql` (5 versiones) y los advisors.
+  - **`test:api` debe dar 57 + 2 omitidas.**
+- El commit `ede1716` es del Tech Lead: el plan de cierre de la EVA 3 y la EVA 4.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:

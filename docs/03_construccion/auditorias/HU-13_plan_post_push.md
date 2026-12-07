@@ -1,6 +1,6 @@
 # HU-13 · Dry-run y plan posterior al push (NUAM-33)
 
-Adenda 9 de D31, puntos 2 a 4. **Nada de este plan se ejecuta todavía.** El `db push` real necesita la revisión del dry-run por el Tech Lead y el OK explícito del usuario.
+Adenda 9 de D31, puntos 2 a 4. **Este plan se escribió antes de ejecutarse.** Cada `db push` real esperó la revisión del dry-run por el Tech Lead y el OK explícito del usuario; los pushes quedaron documentados en las secciones 6 y 7.
 
 ## 1. Estado de la nube antes del dry-run (SQL de solo lectura, 7-dic-2026 02:07 UTC)
 
@@ -195,7 +195,7 @@ A new version of Supabase CLI is available: v3.5.0 (currently installed v3.1.0)
 We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 ```
 
-Solo la Z-12. El push espera la aprobación del Tech Lead y el OK del usuario.
+Solo la Z-12. El push esperó la aprobación del Tech Lead y el OK del usuario, y se hizo según la sección 7.
 
 ## 7. Push de la Z-12 y medición por la API (adenda 12 de D31)
 

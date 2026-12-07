@@ -125,3 +125,74 @@ Si algo falla después del push, se corrige con una **migración nueva**; nunca 
    - **M3:** grabar, recargar (0 nuevas) y eliminar con Eliminar.
    - Al final, SQL de solo lectura: 10 calificaciones y 0 sesiones.
 6. **Previas en verde** (`npm test`, `db:test`, `test:api`, lint, tipos y build), y la auditoría `HU-13_carga_montos.md`.
+
+## 6. Push de la Z-7 a la Z-11 y corrección Z-12 (adendas 10 y 11 de D31)
+
+**Push (13:23 hora local, 7-dic-2026):** `npx supabase db push --remote --yes` aplicó las 4 migraciones, con código 0.
+- **Pasaron:** V1 a V4 y V6.
+- **V5 (`test:api`) falló:** 20 de 57.
+  - El rol `authenticator` carga `safeupdate`, que rechaza todo DELETE o UPDATE sin WHERE (error 21000).
+  - La Z-8 tenía dos DELETE sin WHERE, que vacían las colas en el COMMIT.
+  - No hubo daño en los datos.
+
+**Z-12, `20261207120000_safeupdate_colas.sql`:**
+- Redefine solo `tg_validar_suma_factores` y `tg_bitacora_insert`, con el cuerpo de `pg_get_functiondef` sacado de la nube.
+- Las dos líneas cambian a `DELETE FROM … WHERE true;`.
+- Sin TRUNCATE y sin editar la Z-8.
+
+**Diff de `pg_get_functiondef`** entre la nube de hoy y la Z-12 aplicada en una transacción revertida. Solo cambian esas dos líneas; el dueño (`postgres`) y los permisos (`{postgres=X/postgres,service_role=X/postgres}`) son iguales antes y después:
+
+```diff
+--- antes_tg_validar_suma_factores.sql	2026-12-07 13:51:42.501825500 -0300
++++ despues_tg_validar_suma_factores.sql	2026-12-07 13:52:08.277471000 -0300
+@@ -44,7 +44,7 @@
+    WHERE s.suma > 1
+    ORDER BY s.primera
+    LIMIT 1;
+-  DELETE FROM pg_temp.suma_factores_cola;
++  DELETE FROM pg_temp.suma_factores_cola WHERE true;
+   IF v_id IS NOT NULL THEN
+     RAISE EXCEPTION 'SUMA_FACTORES: la suma de los factores 8 al 16 es % y no puede superar 1',
+       replace(v_suma::numeric(18,8)::text, '.', ',') USING ERRCODE = '23514';
+--- antes_tg_bitacora_insert.sql	2026-12-07 13:51:42.500825800 -0300
++++ despues_tg_bitacora_insert.sql	2026-12-07 13:52:08.275961200 -0300
+@@ -14,7 +14,7 @@
+       FROM pg_temp.bitacora_insert_cola q
+      WHERE NOT EXISTS (SELECT 1 FROM public.bitacora b WHERE b.calificacion_id = q.calificacion_id AND b.accion = 'INSERT')
+      ORDER BY q.orden;
+-    DELETE FROM pg_temp.bitacora_insert_cola;
++    DELETE FROM pg_temp.bitacora_insert_cola WHERE true;
+   END IF;
+   IF NOT EXISTS (SELECT 1 FROM public.bitacora b WHERE b.calificacion_id = NEW.id AND b.accion = 'INSERT') THEN
+     INSERT INTO public.bitacora (usuario_id, corredor_id, accion, origen, calificacion_id, valor_anterior, valor_nuevo)
+```
+
+**Pruebas:**
+
+| Prueba | Resultado |
+|---|---|
+| (a) `LOAD 'safeupdate'` como `postgres` | No permitido: `42501 access to library "safeupdate" is not allowed`. Se sigue con (b) y con `test:api` después del push. |
+| (b) SU1 en `pruebas_nube.sql`: barrido de las funciones de `public` y `privado`, con un control malo y uno bueno | Sin la Z-12: **196/197**; SU1 marca exactamente los dos DELETE. Con la Z-12 armada: **197/197**. |
+| `equivalencia_z8` (la nube de hoy contra la nube con la Z-12) | 27 escenarios, **0 diferencias**. 23 y 22 llegan al COMMIT con las colas con filas, así que las líneas nuevas se ejecutan. |
+| `verificacion_post_push_hu13.sql` con la Z-12 (línea 7 nueva) | Armada: las líneas de la Z-12 en OK. Contra la nube de hoy: en FALLA, como se espera antes del push. |
+| Lint, tipos y build | Código 0 |
+
+**Límite del barrido SU1:**
+- Se basa en el texto. No ve un DELETE armado en un `EXECUTE` dinámico.
+- Da por bueno un DELETE cuyo WHERE está en una subconsulta de la misma sentencia.
+- Lo que el barrido no ve lo cubre `test:api` después de cada push (regla 6 de la adenda 11).
+
+**Dry-run, `npx supabase db push --remote --dry-run`:**
+
+```
+Target: project nuam-calificaciones-tributarias (cyyrrhjvzhzykuvetfqg) · production
+Initialising login role...
+DRY RUN: migrations will *not* be pushed to the database.
+Would push these migrations:
+ • 20261207120000_safeupdate_colas.sql
+{"upToDate":false,"dryRun":true,"migrations":["20261207120000_safeupdate_colas.sql"],"seeds":[],"roles":[],"message":"Finished supabase db push.","target":{"kind":"linked","project_ref":"cyyrrhjvzhzykuvetfqg","project_name":"nuam-calificaciones-tributarias","environment":"production"}}
+A new version of Supabase CLI is available: v3.5.0 (currently installed v3.1.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+```
+
+Solo la Z-12. El push espera la aprobación del Tech Lead y el OK del usuario.

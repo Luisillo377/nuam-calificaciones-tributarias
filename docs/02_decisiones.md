@@ -1559,6 +1559,55 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    7. `git push` con el OK del usuario.
 4. **OK del usuario para el push (7-dic):** el usuario escribió «Sí, autorizo el push». Cubre solo el `db push --remote --yes` de estas cuatro migraciones, una vez; no cubre el `git push`.
 
+### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
+
+**Contexto.** El docente subió dos pautas:
+- **EVA 3** (30 %, 16-dic): el producto mínimo 100 % terminado y en producción, sin desarrollos parciales.
+- **EVA 4** (35 %, 18-dic): un único ZIP con `01_Sistema` (`enlace_github.txt`, proyecto comprimido, modelo de datos, script `.sql` con DDL y DML) y `02_Informe_Final` (portada con RUT, índice, introducción, desarrollo 4.1 a 4.5, conclusión, bibliografía APA), más la demostración y la defensa.
+
+**Lo que muestran los datos (7-dic):**
+- **Colaboración.** GitHub tiene 218 commits de `Luisillo377` y 10 de dependabot. `Matii2105` (Matías Cerda) y `MatiasSsSsSsSsSsS` (Matías Soto) tienen permiso de escritura, pero 0 commits y 0 PR; los 9 PR son de dependabot. Las pautas evalúan esto: EVA 3 ítem 4.2 «commits colaborativos» (7 pts) y EVA 4 ítem 2 «evidencia de trabajo colaborativo» (5 pts). Ambas exigen además que **todos** dominen el código en la defensa (EVA 3 5.2 y EVA 4 17).
+- No hay despliegue en producción. Faltan la pantalla de la HU-13 y la HU-15. Hay 36 commits locales sin `git push`.
+- La EVA 4 dice «TIHI43, D-IEI-N4-P2-C1» y la EVA 3 «TIHV43, V-IEC-N4-P2-C1». Hay que confirmarlo con el docente antes de la portada.
+
+**Decisión:**
+1. **No se reescribe el historial ni se inventa autoría.** La colaboración se demuestra con trabajo real desde ahora:
+   - cada integrante trabaja en su rama, con commits hechos con el correo de su cuenta de GitHub;
+   - cada PR lo revisa y aprueba otro integrante;
+   - `Co-authored-by` solo para quien de verdad participó en ese commit.
+2. **Reparto según el tiempo de cada uno** (Matías Cerda tiene menos tiempo):
+   - **Matías Cerda:**
+     - despliegue en Vercel en un PR suyo: variables de entorno, `vercel.json` con la regla de rutas de la SPA y la CSP de T20, y la URL en el README;
+     - revisar un PR de Soto y uno de Luis;
+     - introducción y bibliografía del informe;
+     - `enlace_github.txt` y el ZIP;
+     - capturas del manual para el perfil auditor.
+   - **Matías Soto:**
+     - modelo de datos actualizado (4.1);
+     - script SQL único (4.2);
+     - la HU-15;
+     - capturas del manual para su perfil.
+   - **Luis:**
+     - cerrar la HU-13;
+     - revisar los PR;
+     - pruebas documentadas (mínimo 4, 4.4) y códigos importantes (4.3);
+     - conclusión, integración del informe y `git push`.
+   - **Los tres:** RUT para la portada y ensayo de la defensa. El Tech Lead prepara una guía de estudio de una página.
+3. **Soto empieza ya con trabajo que no es una HU,** para no romper la regla de una HU a la vez:
+   - **(a)** el modelo de datos actualizado desde las migraciones;
+   - **(b)** el procedimiento del script SQL único, cuya versión final se genera después del `db push` de la HU-13 y se regenera al cerrar la HU-15;
+   - **(c)** la preparación de la HU-15 sin código: criterios de aceptación, casos de prueba y bosquejo de la pantalla.
+   - Si no tiene acceso a la organización Supabase, trabaja solo con las migraciones del repositorio, y la versión final del script la genera quien tenga acceso. Su acceso a la nube es solo de lectura.
+   - La HU-15 se programa cuando la HU-13 cierre.
+4. **Para que Soto vea las migraciones Z-7 a Z-11 hace falta el `git push`,** que necesita el OK del usuario.
+5. **Orden hasta el 18-dic:**
+   1. HU-13;
+   2. despliegue (en paralelo, Cerda);
+   3. HU-15;
+   4. `git push`, README con la URL y acceso del docente: EVA 3 lista el 15-dic;
+   5. entregables de la EVA 4;
+   6. ensayo de la defensa.
+
 ## Historial
 
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.

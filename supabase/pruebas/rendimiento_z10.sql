@@ -37,8 +37,15 @@
 --              bloqueo exclusivo de factores o calificaciones hasta el fin de
 --              la subtransacción y se revierte con ella.
 --
+-- Z-10b (adenda 8): se usa solo el modo 'factores', con la 20261206150000
+-- (Z-11) también en la marca, después de la 20261206140000. Los modos
+-- 'perfil' y 'partes' reproducen el grabado de montos de antes de la Z-11
+-- (pasos 2 y 3 con carga_revision); no sirven para medirla.
+--
 -- Va entre BEGIN y ROLLBACK, con las migraciones donde está el marcador. NO
--- DEJA DATOS. Solo datos ficticios.
+-- DEJA DATOS. Solo datos ficticios. Cada corrida revierte más de 10.000
+-- filas: antes, la base bajo 400 MB; después, VACUUM de factores,
+-- calificaciones y bitacora (regla 4 de la adenda 8).
 --   npx supabase db query --remote --yes -f <archivo armado>
 -- =====================================================================
 BEGIN;

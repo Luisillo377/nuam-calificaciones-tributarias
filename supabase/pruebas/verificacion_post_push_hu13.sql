@@ -5,6 +5,8 @@
 --   20261206130000_suma_bitacora_por_conjunto.sql
 --   20261206140000_vista_previa_montos.sql
 --   20261206150000_carga_filas_una_lectura.sql
+-- y de la Z-12 (adenda 11 de D31):
+--   20261207120000_safeupdate_colas.sql
 --
 -- No escribe nada. Una línea por comprobación, OK o FALLA:
 --   · las cuatro versiones están en supabase_migrations.schema_migrations;
@@ -18,7 +20,10 @@
 --     public y privado leídas antes del push (7-dic-2026, 02:10 UTC);
 --   · los 4 triggers por sentencia de la Z-8, habilitados y en su tabla, y
 --     los 11 triggers de antes sin cambios en cantidad (15 en total);
---   · grabar_carga_montos ya no usa carga_revision (Z-11).
+--   · grabar_carga_montos ya no usa carga_revision (Z-11);
+--   · Z-12: tg_validar_suma_factores y tg_bitacora_insert vacían sus colas con
+--     DELETE … WHERE true, siguen DEFINER con search_path '' y dueño postgres,
+--     y EXECUTE solo para postgres y service_role.
 -- Ejecutar:  npx supabase db query --remote --yes -f supabase/pruebas/verificacion_post_push_hu13.sql
 -- =====================================================================
 WITH esperadas(firma, volatil, definer, authenticated) AS (VALUES
@@ -46,9 +51,9 @@ funciones AS (
 ),
 lineas AS (
   SELECT 1 AS orden,
-         CASE WHEN count(*) = 4 THEN 'OK    ' ELSE 'FALLA ' END || 'migraciones aplicadas: ' || coalesce(string_agg(version, ', ' ORDER BY version), 'ninguna') AS linea
+         CASE WHEN count(*) = 5 THEN 'OK    ' ELSE 'FALLA ' END || 'migraciones aplicadas: ' || coalesce(string_agg(version, ', ' ORDER BY version), 'ninguna') AS linea
     FROM supabase_migrations.schema_migrations
-   WHERE version IN ('20261206120000', '20261206130000', '20261206140000', '20261206150000')
+   WHERE version IN ('20261206120000', '20261206130000', '20261206140000', '20261206150000', '20261207120000')
   UNION ALL
   SELECT 2, CASE WHEN f.oid IS NOT NULL
                   AND (f.volatil IS NULL OR p.provolatile::text = f.volatil)
@@ -89,5 +94,17 @@ lineas AS (
   SELECT 6, CASE WHEN p.prosrc NOT LIKE '%carga_revision%' AND p.prosrc LIKE '%cargadas AS (%' THEN 'OK    ' ELSE 'FALLA ' END
             || 'grabar_carga_montos es la de la Z-11 (llena carga_filas con la misma lectura, sin carga_revision)'
     FROM pg_proc p WHERE p.oid = to_regprocedure('public.grabar_carga_montos(text,text,jsonb)')
+  UNION ALL
+  SELECT 7, CASE WHEN p.prosrc LIKE '%' || x.cola || ' WHERE true;%'
+                  AND p.prosrc NOT LIKE '%' || x.cola || ';%'
+                  AND p.prosecdef AND p.proconfig = ARRAY['search_path=""']
+                  AND pg_get_userbyid(p.proowner) = 'postgres'
+                  AND p.proacl::text = '{postgres=X/postgres,service_role=X/postgres}'
+                 THEN 'OK    ' ELSE 'FALLA ' END
+            || 'Z-12 ' || x.firma || ' vacía ' || x.cola || ' con WHERE true · definer ' || p.prosecdef
+            || ' · ' || array_to_string(p.proconfig, ' ') || ' · dueño ' || pg_get_userbyid(p.proowner) || ' · ' || p.proacl::text
+    FROM (VALUES ('public.tg_validar_suma_factores()', 'DELETE FROM pg_temp.suma_factores_cola'),
+                 ('public.tg_bitacora_insert()', 'DELETE FROM pg_temp.bitacora_insert_cola')) x(firma, cola)
+    JOIN pg_proc p ON p.oid = to_regprocedure(x.firma)
 )
 SELECT linea FROM lineas ORDER BY orden, linea;

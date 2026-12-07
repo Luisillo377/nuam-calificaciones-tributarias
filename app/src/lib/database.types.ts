@@ -192,7 +192,7 @@ export type Database = {
           fec_pago: string | null
           fila: number
           mercado: string | null
-          montos: Json
+          montos: NonNullable<Json>
           nemo: string | null
           posicion: number
           sec_eve: string | null
@@ -209,7 +209,7 @@ export type Database = {
           fec_pago?: string | null
           fila: number
           mercado?: string | null
-          montos: Json
+          montos: NonNullable<Json>
           nemo?: string | null
           posicion: number
           sec_eve?: string | null
@@ -225,7 +225,7 @@ export type Database = {
           fec_pago?: string | null
           fila?: number
           mercado?: string | null
-          montos?: Json
+          montos?: NonNullable<Json>
           nemo?: string | null
           posicion?: number
           sec_eve?: string | null

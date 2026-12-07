@@ -88,8 +88,8 @@ export function crearManejador(d: Dependencias): (req: Request) => Promise<Respo
       })
     const fallo = (codigo: CodigoError, campos?: ErroresCuenta) => responder(ESTADO_HTTP[codigo], cuerpoError(codigo, campos))
 
-    // CORS: solo la app. Un navegador desde otro origen no recibe permiso.
-    if (origen && !d.origenes.includes(origen)) return fallo('no_autorizado')
+    // CORS: el origen es obligatorio y debe estar exactamente en la lista (OPTIONS y POST).
+    if (!origen || !d.origenes.includes(origen)) return fallo('no_autorizado')
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cabecerasCors(d.origenes, origen) })
     if (req.method !== 'POST') return fallo('datos_invalidos')
 
@@ -137,7 +137,7 @@ export function crearManejador(d: Dependencias): (req: Request) => Promise<Respo
       return fallo('error_interno')
     }
 
-    const creado: CuerpoCreado = { id: invitacion.id, enlace: armarEnlace(origen ?? d.origenes[0], invitacion.tokenHash) }
+    const creado: CuerpoCreado = { id: invitacion.id, enlace: armarEnlace(origen, invitacion.tokenHash) }
     return responder(201, creado)
   }
 }

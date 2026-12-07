@@ -9,9 +9,7 @@
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0'
 import { crearManejador } from './manejador.ts'
-
-/** Orígenes de la app. Al publicar la app en un hosting se agrega su origen. */
-const ORIGENES_APP = ['http://localhost:5173']
+import { ORIGENES_APP } from './origenes.ts'
 
 const URL_PROYECTO = Deno.env.get('SUPABASE_URL') ?? ''
 const CLAVE_PUBLICABLE: string = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? '{}').default ?? ''

@@ -272,6 +272,25 @@ npx supabase functions deploy admin-crear-usuario
 
 ---
 
+## Despliegue
+
+El frontend se publica en **Vercel**; el backend sigue siendo el proyecto Supabase en la nube.
+
+- **Root Directory:** `app` (Vercel detecta Vite: `npm run build`, salida en `dist/`).
+- **Variables de entorno** (en Vercel → *Settings → Environment Variables*, para *Production* y *Preview*). Los valores son los mismos de `app/.env.example`; aquí solo van los nombres:
+  - `VITE_SUPABASE_URL`
+  - `VITE_SUPABASE_PUBLISHABLE_KEY`
+
+  Nunca se configura la secret key / `service_role`: todo lo que empieza con `VITE_` queda dentro del JavaScript que descarga el navegador.
+- **`app/vercel.json`** hace dos cosas:
+  1. **Rutas de la SPA:** toda ruta que no sea un archivo real se sirve con `/index.html`, para que recargar `/calificaciones` (o abrir un enlace directo) no dé 404; react-router resuelve la ruta en el navegador.
+  2. **Encabezados de seguridad** en todas las respuestas: `Content-Security-Policy` (solo scripts, estilos, fuentes e imágenes del propio sitio, y conexiones solo a nuestro Supabase), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `Permissions-Policy` (sin cámara, micrófono ni ubicación). Si la app empieza a cargar algo de otro dominio, hay que agregarlo a la CSP o el navegador lo bloqueará.
+- **Después del primer despliegue** (dueño del proyecto): agregar la URL de producción a *Site URL* / *Redirect URLs* de Supabase Auth (`…/activar-cuenta`) y a `ORIGENES_APP` de la Edge Function `admin-crear-usuario` (ver la sección anterior); si no, el enlace de activación y el registro de usuarios no funcionan desde el sitio publicado.
+
+URL de producción: (pendiente)
+
+---
+
 ## Calidad continua
 
 GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: auditoría de dependencias, lint (con `react/no-danger`), typecheck, pruebas y build, y un job `secretos` que busca claves en **todo el historial** con gitleaks (versión fija y suma verificada). Dependabot (`.github/dependabot.yml`) propone cada lunes actualizaciones de npm (raíz y `app/`) y de las acciones. Un PR con el CI en rojo no se integra.

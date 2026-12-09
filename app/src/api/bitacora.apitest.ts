@@ -49,6 +49,10 @@ describe.skipIf(!hayCredenciales)('B4 · HU-03 bitácora por la API real', () =>
       .eq('instrumento', 'ADP')
       .eq('accion', 'INSERT')
       .not('corredor_id', 'is', null)
+      // El primero por id es el ajuste de HU-02 (14-nov). Sin orden explícito, filas[0] dependía del
+      // plan: hay miles de INSERT de ADP por las cargas de la Z-13 y otro plan devuelve otro primero.
+      .order('id', { ascending: true })
+      .limit(1)
     expect(error).toBeNull()
     const filas = data ?? []
     expect(filas.length).toBeGreaterThan(0)

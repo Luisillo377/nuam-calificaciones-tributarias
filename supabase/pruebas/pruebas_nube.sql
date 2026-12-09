@@ -59,6 +59,17 @@ BEGIN
   EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_sql INTO v;
   RETURN v -> 0;
 END $$;
+-- Escritura sobre v_bitacora (HU-03, B8): «vista» solo si la rechaza el permiso de
+-- la propia vista (42501 «permission denied for view v_bitacora»); si no, qué pasó.
+CREATE FUNCTION public.t_escribe_vista(p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN 'aceptada';
+EXCEPTION WHEN OTHERS THEN
+  IF SQLSTATE = '42501' AND SQLERRM = 'permission denied for view v_bitacora' THEN RETURN 'vista'; END IF;
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
 -- HU-13 · adenda 15 de D31: la vista previa y el grabado de montos pasan por la
 -- tabla de preparación, en lotes de hasta 1.000 filas, como la app. Devuelven lo
 -- mismo que las funciones de un solo JSON que reemplazan.
@@ -2273,6 +2284,42 @@ BEGIN
                    ELSE format('FALLA B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 5.000; mínimo 50.000 registros)', v_txt2, v_n2, n) END;
   END LOOP;
   RESET ROLE;
+
+  -- B8 · Sin JOIN, v_bitacora es una vista simple y Postgres la marca como
+  -- actualizable (db:types le genera Insert/Update). Lo que la protege es el
+  -- permiso: authenticated solo tiene SELECT. INSERT, UPDATE y DELETE sobre la
+  -- vista deben chocar con «permission denied for view v_bitacora» (42501) para
+  -- los tres roles. El control da GRANT de escritura (revertido) y comprueba que
+  -- la prueba lo detecta: con el GRANT, ninguna sentencia se rechaza en la vista.
+  SELECT max(id) INTO v_id FROM bitacora;
+  FOR i IN 1..3 LOOP
+    IF i = 1 THEN PERFORM t_como(JORGE); v_txt2 := 'el auditor';
+    ELSIF i = 2 THEN PERFORM t_como(PAULA, 'aal2'); v_txt2 := 'la administradora (aal2)';
+    ELSE PERFORM t_como(MARIA); v_txt2 := 'la analista'; END IF;
+    SET LOCAL ROLE authenticated;
+    SELECT string_agg(x.op || ': ' || x.res, ' · ') FILTER (WHERE x.res <> 'vista'), count(*) FILTER (WHERE x.res = 'vista')
+      INTO v_txt, n
+      FROM (VALUES
+        ('INSERT', t_escribe_vista($q$INSERT INTO public.v_bitacora (accion, origen) VALUES ('INSERT', 'MANUAL')$q$)),
+        ('UPDATE', t_escribe_vista(format($q$UPDATE public.v_bitacora SET accion = 'DELETE' WHERE id = %s$q$, v_id))),
+        ('DELETE', t_escribe_vista(format($q$DELETE FROM public.v_bitacora WHERE id = %s$q$, v_id)))) AS x(op, res);
+    RESET ROLE;
+    r := r || CASE WHEN n = 3 THEN format('OK    B8 %s no puede insertar, modificar ni eliminar por v_bitacora (42501 en la vista)', v_txt2)
+                   ELSE format('FALLA B8 %s escribe o choca en otro lado por v_bitacora: %s', v_txt2, v_txt) END;
+  END LOOP;
+  -- Control: con GRANT de escritura a la vista, B8 tiene que dejar de ver el rechazo.
+  GRANT INSERT, UPDATE, DELETE ON public.v_bitacora TO authenticated;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) FILTER (WHERE x.res = 'vista') INTO n
+    FROM (VALUES
+      (t_escribe_vista($q$INSERT INTO public.v_bitacora (accion, origen) VALUES ('INSERT', 'MANUAL')$q$)),
+      (t_escribe_vista(format($q$UPDATE public.v_bitacora SET accion = 'DELETE' WHERE id = %s$q$, v_id))),
+      (t_escribe_vista(format($q$DELETE FROM public.v_bitacora WHERE id = %s$q$, v_id)))) AS x(res);
+  RESET ROLE;
+  REVOKE INSERT, UPDATE, DELETE ON public.v_bitacora FROM authenticated;
+  r := r || CASE WHEN n = 0 THEN 'OK    B8 control: con GRANT de escritura a la vista, B8 lo detecta (0 de 3 rechazos en la vista)'
+                 ELSE format('FALLA B8 control: con GRANT de escritura, %s de 3 siguen rechazadas en la vista; la prueba no lo detectaría', n) END;
 
   -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----
   PERFORM t_como(MARIA);

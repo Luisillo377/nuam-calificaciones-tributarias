@@ -1643,6 +1643,25 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 - **Estimaciones de tamaño (dato real, no defecto):** la corrida 1 dejó 35 MB después del VACUUM, contra los ~15 MB estimados, y el CSV pesó 6,27 MB, contra los 9,7 MB estimados. La regla de tamaño se mantiene.
 - **Captura del script de la EVA 4 (ítem 12):** Soto la toma en **su propio proyecto Supabase gratis**, corriendo el script completo. Así también se demuestra que el script regenera la base desde cero, sin darle acceso a la nube del equipo.
 
+**Adenda 15 del 7-dic-2026: diagnóstico Z-13 y diseño de la carga por lotes.**
+
+**Lo que muestran los datos** (`docs/03_construccion/auditorias/HU-13_Z13_diagnostico.md`, todo en transacciones revertidas):
+- **La RLS no explica la diferencia.** Factor 1,00 en la vista previa de 10.000 filas (3.181 frente a 3.194 ms) y 1,19 en el grabado de 1.000 filas. La hipótesis de la adenda 13 queda descartada: la Z-10b no corrió sin RLS.
+- **La diferencia está en el camino de la API sobre la instancia Nano** (CPU por ráfagas y 0,5 GB compartidos con PostgREST, Auth y el resto). La misma sentencia que arma PostgREST tarda 8,4 s y luego 22,1 s; convertir el JSON, 0,7 s y luego 7,2 s.
+- **El reinicio de las 17:12 UTC fue de la máquina completa**, no solo de Postgres: Postgres, PostgREST, pgbouncer y Auth arrancan juntos, y no hay líneas de *signal 9* ni de falta de memoria. Lo más probable es que el segundo envío seguido de ~10 MB dejara la máquina sin memoria. Para confirmarlo harían falta las métricas del panel.
+- **Medición liviana autorizada**: 1.000 filas por la API, 3 corridas, envío de 0,92 MB. Mediana en el servidor: vista previa 680 ms, grabado 3.455 ms. Sin reinicios y sin pasar a solo lectura; la base terminó en 134 MB.
+
+**Decisión:**
+1. **Opción 1 + opción 2.** El navegador envía lotes de hasta 1.000 filas a una tabla de preparación con RLS y el grabado se hace en una sola llamada, sin el JSON grande. La vista previa se pagina. Se mantienen 10.000 filas por archivo y las metas de C-9. Se descartan la opción 3 (la absorbe la 1), la 4 y la 7. La 5 (límite menor) y la 6 (plan pago) quedan como plan B, que decide el usuario si la 1+2 no está programada y medida el **jueves 10-dic**. En la adenda 13 y en el prompt anterior la fecha decía «miércoles 10-dic», un error del Tech Lead: el miércoles es 9.
+2. **Diseño aprobado con cambios:**
+   - **(a)** RLS de `carga_preparacion` con el patrón de `calif_insert`: `(SELECT es_analista())`, `usuario_id = (SELECT auth.uid())` y `corredor_id = (SELECT mi_corredor())`, en las cuatro operaciones.
+   - **(b)** `grabar_carga_preparada` recibe el total de filas esperado y rechaza con `CARGA_INCOMPLETA` si lo preparado no coincide (filas 1..n sin huecos). Así un lote perdido no se graba como un archivo parcial.
+   - **(c)** Si otra pestaña reemplazó la carga, el grabado responde `CARGA_NO_ENCONTRADA` con un mensaje claro.
+   - **(d)** `previsualizar_carga_montos` y `grabar_carga_montos` **se eliminan** en la misma migración y sus pruebas pasan a las funciones nuevas. Dejarlas sería código muerto y, además, una vía abierta para mandar 10 MB y botar la instancia.
+   - **(e)** **No se activa pg_cron.** Las cargas abandonadas se borran cuando el mismo analista prepara una carga nueva, y además se borran las de más de 2 horas de ese analista. Una extensión y un trabajo en segundo plano más no se justifican para un máximo de ~10 MB por analista.
+3. **Carga por factores (HU-11):** envía todo el archivo en un solo JSON, igual que los montos. El programador calcula sin la nube el peso de un envío de 10.000 filas y revisa qué mediciones por la API existen. Si es del mismo orden (~10 MB), se le aplica el mismo patrón después de la HU-13, antes de la demostración.
+4. Sin `db push` hasta que el Tech Lead revise la migración y el usuario dé su OK.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:

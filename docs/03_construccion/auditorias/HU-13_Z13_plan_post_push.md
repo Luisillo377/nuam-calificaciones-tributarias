@@ -101,3 +101,63 @@ Las migraciones antiguas no se tocan.
 - la línea de la Z-11 sobre `grabar_carga_montos` pasa a comprobar que las tres funciones borradas ya no existen;
 - se suman las 7 funciones nuevas;
 - se suman las líneas 8 a 10, con la RLS y las 4 políticas, los DELETE con WHERE y que pg_cron no esté instalado.
+
+## 6. Resultado del push y del plan post-push (7-dic-2026)
+
+**Push y merge**
+
+| Paso | Resultado |
+|---|---|
+| PR #15 antes del push | 4 checks en verde, SHA-256 `26d65f16…f96508` (el aprobado) |
+| Antes del push | dry-run con solo `20261208120000`; base de 134 MB, sin solo lectura |
+| `db push --remote` | aplicó solo `20261208120000_carga_montos_por_lotes.sql`, sin errores |
+| Verificación de solo lectura, enseguida | **43 de 43 OK** (las 6 migraciones registradas) |
+| Merge del PR #15 | 23:03:46 UTC (`dfa6faf`), hecho por Luis después del 43/43 |
+
+**Post-push**
+
+| Paso | Resultado |
+|---|---|
+| `npm run db:types` | **Una diferencia de tipo.** `carga_preparacion.montos` sale como `NonNullable<Json>` en Row, Insert y Update; a mano estaba como `Json`. Es más estricto y correcto, porque la columna es NOT NULL. Se acepta el generado; typecheck en verde. |
+| `npm run db:test` | **205 de 205** OK (revertido) |
+| `npm run test:api` | **57 pasan y 3 se omiten** (12 archivos) |
+
+**Prueba manual en producción** (https://nuam-calificaciones-tributarias.vercel.app, como María, Corredora X, datos ficticios `PRUEBAHU13_MANUAL`)
+
+El sitio ya servía la versión nueva: el código de la app llama a `preparar_lote_montos` y ya no usa `previsualizar_carga_montos`.
+
+| Caso | Resultado | Evidencia |
+|---|---|---|
+| Carga normal, 150 filas | Resumen «150 filas · 0 con errores». La página 2 se lee al desplazar, con F8 = 0,52277431. Grabar dio «Carga grabada · 150 nuevas · 0 actualizadas». | `evidencias/HU-13_Z13_1_carga_normal_vista_previa.jpg`, `HU-13_Z13_2_carga_normal_grabada.jpg` |
+| Con errores (NEMO inexistente en las filas 50 y 130) | Resumen «150 filas · 2 con errores». «Ir al primer error» lleva a la fila 50. El error de la fila 130 entra a la lista al leerse su página. Grabar queda deshabilitado. | `HU-13_Z13_3_errores_pagina_1.jpg`, `HU-13_Z13_4_errores_pagina_2.jpg` |
+| CARGA_NO_ENCONTRADA con dos pestañas | A revisó 250 filas sin errores. B eligió otro archivo, y eso borró la carga de A. Al bajar en A apareció «La revisión de este archivo ya no está disponible… Vuelve a elegir el archivo.» y Grabar quedó deshabilitado. | `HU-13_Z13_5_carga_no_encontrada.jpg` |
+
+**Después de la prueba:**
+
+- Las 150 filas grabadas se eliminaron con `eliminar_calificacion`: 150 de 150, quedan 0.
+- La carga que dejó la pestaña B (20 filas en `carga_preparacion`) se borró sola al empezar la medición, con la limpieza (e).
+
+**Hallazgo aparte, no es de esta HU:** abrir directo `/login` (o cualquier ruta que no sea `/`) en Vercel responde 404. Faltan las reescrituras de la app de una sola página. Queda para que decida el Tech Lead.
+
+**Medición de 10.000 filas** (`rendimiento_hu13.apitest.ts`, flujo de la pantalla)
+
+| Corrida | Tamaño antes | Vista previa (cliente) | Grabar (cliente) | Grabar (servidor) | Revisar (servidor) | Lotes (servidor, prom.) | Resultado | Tamaño después del VACUUM |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 135 MB | **14,7 s** (preparar y revisar 14,3 s + página 0,4 s) | **42,2 s** | 42,0 s | 4,3 s | 0,7 s | ✓ (≤ 45 s) | 173 MB |
+| 2 | 173 MB | **28,9 s** (28,2 s + 0,7 s) | **69,7 s** | 69,5 s | 5,4 s | 1,5 s | ✗ (> 45 s) | 207 MB |
+| 3 | — | — | — | — | — | — | **no se corrió**: el Tech Lead decide | — |
+
+En las dos corridas:
+
+- se grabaron 10.000 filas nuevas;
+- la limpieza dejó 0 filas `PRUEBAHU13_RENDIMIENTO` y 0 en `carga_preparacion`;
+- la base nunca pasó a solo lectura;
+- el envío más grande fue de 0,92 MB (un lote), contra ~10 MB antes de la Z-13.
+
+**Lectura de los números**
+
+- **El tiempo se va en la base, no en la red.** Los tiempos del servidor (`x_envoy_upstream_service_time`) son casi iguales a los del cliente al grabar.
+- **La segunda corrida, seguida de la primera, fue ~1,65 veces más lenta en todo** (lotes, revisión y grabado). Es la degradación de la instancia Nano que ya describió el diagnóstico Z-13.
+- **El grabado pasó de 60 s y aun así terminó.** El `statement_timeout` de 60 s corta la sentencia, pero los triggers diferidos del COMMIT (bitácora y suma F8–F16) quedan fuera de ese límite.
+- **La meta de 5 s de la vista previa no se cumple en ninguna corrida:** 14,7 s y 28,9 s. Desde el cliente, cerca de la mitad es la subida de los 10 lotes.
+- **Crecimiento permanente:** 72 MB en dos corridas, de 135 a 207 MB. Es más que lo estimado (~15 MB por corrida). La base sigue bajo 400 MB.

@@ -27,8 +27,14 @@
  * por fecha y secuencia (950001 en adelante) y la descripción
  * PRUEBAHU13_RENDIMIENTO. Los montos son texto: no pasan por Number.
  *
- * Limpieza en la misma corrida: María elimina sus filas con eliminar_calificacion
- * (HU-08), 8 llamadas a la vez como máximo; sin SQL directo ni service_role.
+ * Limpieza en la misma corrida (adenda 16 de D31): María borra sus filas de
+ * prueba con un solo DELETE por la API, filtrado por la descripción y su
+ * corredora (la RLS de calif_delete manda). Es una sentencia: la bitácora
+ * registra igual cada eliminación (tr_bitacora_delete, una entrada DELETE por
+ * fila) y Realtime avisa una vez, no 10.000. Si ese DELETE choca con el
+ * statement_timeout de 8 s del rol authenticated (57014), se revierte entero y
+ * la limpieza se repite en bloques de 2.000 filas por rango de id; el resultado
+ * dice qué camino se usó. Sin SQL directo ni service_role.
  * Quedan por diseño (D27 A-7): 1 registro en cargas_masivas, 1 objeto en
  * Storage y la bitácora (INSERT y DELETE de cada fila).
  */
@@ -44,7 +50,6 @@ import {
   rutaUnica,
   subirArchivo,
 } from '../calificaciones/carga.ts'
-import { eliminar, versionDe } from '../calificaciones/mantencion.ts'
 import type { Database } from '../lib/database.types.ts'
 
 const url = process.env.VITE_SUPABASE_URL ?? ''
@@ -168,33 +173,29 @@ describe.skipIf(!activa)(`HU-13 · medición por la API: ${FILAS_TXT} filas por 
     if (!maria) return
     // La sesión de María se cierra aunque falle la consulta paginada o la limpieza
     try {
-      // Limpieza: María elimina sus filas de prueba con eliminar_calificacion (HU-08), 8 a la vez
+      // Limpieza (adenda 16): un solo DELETE de las filas de prueba de María
       const t0 = performance.now()
-      const filas: { id: number; creado_en: string; modificado_en: string | null }[] = []
-      for (let desde = 0; ; desde += 1000) {
-        const p = await maria
-          .from('calificaciones')
-          .select('id, creado_en, modificado_en')
-          .eq('descripcion', DESCRIPCION)
-          .order('id')
-          .range(desde, desde + 999)
-        if (p.error) throw p.error
-        filas.push(...(p.data ?? []))
-        if ((p.data ?? []).length < 1000) break
+      const antes = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
+      const total = antes.count ?? 0
+      let camino = 'una sentencia'
+      const una = await maria.from('calificaciones').delete().eq('descripcion', DESCRIPCION).eq('corredor_id', corredor)
+      if (una.error?.code === '57014') {
+        // statement_timeout: el DELETE se revirtió entero; se repite por rangos de id
+        camino = 'bloques de 2.000 (la sentencia única chocó con el statement_timeout)'
+        for (;;) {
+          const p = await maria.from('calificaciones').select('id').eq('descripcion', DESCRIPCION).order('id').range(1999, 1999)
+          if (p.error) throw p.error
+          const hasta = p.data?.[0]?.id
+          const q = maria.from('calificaciones').delete().eq('descripcion', DESCRIPCION).eq('corredor_id', corredor)
+          const r = await (hasta === undefined ? q : q.lte('id', hasta))
+          if (r.error) throw r.error
+          if (hasta === undefined) break
+        }
+      } else if (una.error) {
+        throw una.error
       }
-      let siguiente = 0
-      let fallas = 0
-      await Promise.all(
-        Array.from({ length: 8 }, async () => {
-          while (siguiente < filas.length) {
-            const f = filas[siguiente++]
-            const r = await eliminar(maria, f.id, versionDe(f.modificado_en, f.creado_en))
-            if (!r.ok) fallas++
-          }
-        }),
-      )
       const quedan = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
-      resultados.push(`Limpieza: ${filas.length - fallas} de ${filas.length} filas eliminadas en ${Math.round(performance.now() - t0)} ms; quedan ${quedan.count ?? '?'}`)
+      resultados.push(`Limpieza en ${camino}: ${total - (quedan.count ?? 0)} de ${total} filas eliminadas en ${Math.round(performance.now() - t0)} ms; quedan ${quedan.count ?? '?'}`)
       console.info(['', '===== HU-13 · medición por la API =====', ...resultados, ''].join('\n'))
     } finally {
       await maria.auth.signOut({ scope: 'local' })

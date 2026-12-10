@@ -198,6 +198,16 @@ DECLARE
   m_cp2  uuid;
   m_cp3  uuid;
   m_cp4  uuid;
+  b9_tipo  text;     -- HU-13 · adenda 16
+  b9_filas jsonb;
+  b9_sec   integer;
+  b9_dif   bigint;
+  b9_ctl   bigint;
+  b9_n     bigint;
+  b9_dist  bigint;
+  b9_aj    bigint;
+  b9_f8    bigint;
+  b9_upd   bigint;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -2757,6 +2767,93 @@ BEGIN
                               || ' | INSERT t t MANUAL t t t'
                  THEN 'OK    B1-0 ingresada y eliminada en la misma transacción: la bitácora deja la entrada DELETE con su foto y después la INSERT con la foto nula, del mismo usuario, corredora, origen y hora'
                  ELSE format('FALLA B1-0 bitácora: %s', v_txt) END;
+
+  -- ---------- B9 · Bitácora de una carga en bloque (adenda 16 de D31) ----
+  -- Desde la migración 20261210120000, el primer disparo diferido de
+  -- ct_bitacora_insert toma las fotos de toda la cola por conjunto, en una
+  -- sentencia. Camino viejo: la misma sentencia con fn_foto_calificacion por
+  -- cada calificación. Justo antes del COMMIT simulado se guardan las de la cola
+  -- que aún no tienen entrada INSERT (lo que el camino viejo habría escrito) y,
+  -- después, se compara lo escrito con EXCEPT ALL en los dos sentidos, sin id ni
+  -- fecha_hora. Montos y factores (HU-11) comparten grabar_filas_carga: cada
+  -- carga lleva 3 filas nuevas, 1 oficial que se ajusta y 1 propia que se
+  -- actualiza, con los triggers diferidos como en la API.
+  PERFORM t_como(PAULA, 'aal2');
+  INSERT INTO instrumentos (nemo, mercado, nombre) VALUES ('TB9N', 'AC', 'PRUEBA B9 PROPIAS'), ('TB9O', 'AC', 'PRUEBA B9 OFICIALES');
+  INSERT INTO calificaciones (ejercicio, mercado, instrumento, fecha_pago, secuencia_evento, corredor_id, descripcion, origen, creado_por)
+  VALUES (2025, 'AC', 'TB9O', '2025-06-30', 990001, NULL, 'OFICIAL B9 MONTO', 'SISTEMA', PAULA::uuid),
+         (2025, 'AC', 'TB9O', '2025-06-30', 990002, NULL, 'OFICIAL B9 FACTOR', 'SISTEMA', PAULA::uuid),
+         (2025, 'AC', 'TB9N', '2025-06-30', 990003, cx, 'PROPIA B9 MONTO', 'MANUAL', MARIA::uuid),
+         (2025, 'AC', 'TB9N', '2025-06-30', 990004, cx, 'PROPIA B9 FACTOR', 'MANUAL', MARIA::uuid);
+  INSERT INTO factores (calificacion_id, columna, factor)
+  SELECT c.id, s.numero, CASE s.numero WHEN 8 THEN 0.4 WHEN 11 THEN 0.6 ELSE 0 END
+    FROM calificaciones c CROSS JOIN columnas_sii s WHERE c.instrumento IN ('TB9N', 'TB9O');
+  INSERT INTO storage.objects (bucket_id, name, owner_id)
+  VALUES ('cargas-csv', cx || '/b9_monto.csv', MARIA), ('cargas-csv', cx || '/b9_factor.csv', MARIA);
+  FOREACH b9_tipo IN ARRAY ARRAY['MONTO', 'FACTOR'] LOOP
+    b9_sec := CASE b9_tipo WHEN 'MONTO' THEN 990010 ELSE 990020 END;
+    SELECT jsonb_agg(jsonb_build_object('fila', (x.o + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', x.nemo,
+                                        'fec_pago', '30-06-2025', 'sec_eve', x.sec::text, 'descripcion', x.descripcion)
+                     || CASE b9_tipo WHEN 'MONTO' THEN jsonb_build_object('montos', '{"8":"300","11":"100","25":"40"}'::jsonb)
+                                     ELSE jsonb_build_object('factores', '{"8":"0.75","11":"0.25","25":"0.1"}'::jsonb) END
+                     ORDER BY x.o)
+      INTO b9_filas
+      FROM (VALUES (1, 'TB9N', b9_sec, 'NUEVA B9 1'), (2, 'TB9N', b9_sec + 1, 'NUEVA B9 2'), (3, 'TB9N', b9_sec + 2, 'NUEVA B9 3'),
+                   (4, 'TB9O', CASE b9_tipo WHEN 'MONTO' THEN 990001 ELSE 990002 END, 'AJUSTE B9'),
+                   (5, 'TB9N', CASE b9_tipo WHEN 'MONTO' THEN 990003 ELSE 990004 END, 'PROPIA B9 POR ARCHIVO')) AS x(o, nemo, sec, descripcion);
+    SET CONSTRAINTS ALL DEFERRED;
+    PERFORM t_como(MARIA);
+    SET LOCAL ROLE authenticated;
+    IF b9_tipo = 'MONTO' THEN
+      v_q := t_grabar_montos('b9_monto.csv', cx || '/b9_monto.csv', b9_filas);
+    ELSE
+      v_q := grabar_carga_factores('b9_factor.csv', cx || '/b9_factor.csv', b9_filas);
+    END IF;
+    RESET ROLE;
+    DROP TABLE IF EXISTS pg_temp.t_b9_cola;
+    CREATE TEMP TABLE t_b9_cola ON COMMIT DROP AS
+      SELECT q.orden, q.calificacion_id, q.corredor_id, q.origen
+        FROM pg_temp.bitacora_insert_cola q
+       WHERE NOT EXISTS (SELECT 1 FROM bitacora b WHERE b.calificacion_id = q.calificacion_id AND b.accion = 'INSERT');
+    SET CONSTRAINTS ALL IMMEDIATE;   -- el COMMIT: corre la rama en bloque
+    -- Lo escrito contra el camino viejo; el control quita la descripción de la
+    -- foto vieja y tiene que encontrar las dos mitades distintas
+    FOR i IN 1..2 LOOP
+      SELECT count(*) INTO n FROM (
+        (SELECT b.usuario_id, b.corredor_id, b.accion::text, b.origen, b.calificacion_id, b.valor_anterior, b.valor_nuevo
+           FROM bitacora b WHERE b.accion = 'INSERT' AND b.calificacion_id IN (SELECT q.calificacion_id FROM t_b9_cola q)
+         EXCEPT ALL
+         SELECT MARIA::uuid, q.corredor_id, 'INSERT', q.origen, q.calificacion_id, NULL::jsonb,
+                fn_foto_calificacion(q.calificacion_id) - CASE i WHEN 2 THEN 'descripcion' ELSE '' END
+           FROM t_b9_cola q)
+        UNION ALL
+        (SELECT MARIA::uuid, q.corredor_id, 'INSERT', q.origen, q.calificacion_id, NULL::jsonb,
+                fn_foto_calificacion(q.calificacion_id) - CASE i WHEN 2 THEN 'descripcion' ELSE '' END
+           FROM t_b9_cola q
+         EXCEPT ALL
+         SELECT b.usuario_id, b.corredor_id, b.accion::text, b.origen, b.calificacion_id, b.valor_anterior, b.valor_nuevo
+           FROM bitacora b WHERE b.accion = 'INSERT' AND b.calificacion_id IN (SELECT q.calificacion_id FROM t_b9_cola q))) d;
+      IF i = 1 THEN b9_dif := n; ELSE b9_ctl := n; END IF;
+    END LOOP;
+    SELECT count(*), count(DISTINCT b.calificacion_id), count(*) FILTER (WHERE c.calificacion_oficial_id IS NOT NULL),
+           count(*) FILTER (WHERE (b.valor_nuevo -> 'factores' ->> '8')::numeric = 0.75)
+      INTO b9_n, b9_dist, b9_aj, b9_f8
+      FROM bitacora b JOIN calificaciones c ON c.id = b.calificacion_id
+     WHERE b.accion = 'INSERT' AND b.calificacion_id IN (SELECT q.calificacion_id FROM t_b9_cola q);
+    SELECT count(*) INTO b9_upd
+      FROM bitacora b JOIN calificaciones c ON c.id = b.calificacion_id
+     WHERE b.accion = 'UPDATE' AND c.instrumento = 'TB9N'
+       AND c.secuencia_evento = CASE b9_tipo WHEN 'MONTO' THEN 990003 ELSE 990004 END;
+    r := r || CASE WHEN b9_dif = 0 AND b9_n = 4 AND b9_dist = 4 AND b9_aj = 1 AND b9_f8 = 4 AND b9_upd >= 3
+                        AND (v_q ->> 'insertadas')::int = 4 AND (v_q ->> 'actualizadas')::int = 1
+                   THEN format('OK    B9 carga por %s: las 4 entradas INSERT (3 nuevas y 1 ajuste, una por calificación) son idénticas al camino viejo, 0 diferencias con EXCEPT ALL en los dos sentidos; las fotos son las del COMMIT (F8 = 0,75) y la propia actualizada deja sus %s UPDATE',
+                               lower(b9_tipo), b9_upd)
+                   ELSE format('FALLA B9 carga por %s: diferencias %s, entradas %s (distintas %s), ajustes %s, F8 = 0,75 en %s, UPDATE %s, resultado %s',
+                               lower(b9_tipo), b9_dif, b9_n, b9_dist, b9_aj, b9_f8, b9_upd, v_q) END;
+    r := r || CASE WHEN b9_ctl = 2 * b9_n AND b9_n > 0
+                   THEN format('OK    B9 control por %s: con una foto vieja distinta (sin descripción), la comparación encuentra las %s diferencias', lower(b9_tipo), b9_ctl)
+                   ELSE format('FALLA B9 control por %s: %s diferencias con una foto distinta; la comparación no lo detectaría', lower(b9_tipo), b9_ctl) END;
+  END LOOP;
 
   -- ---------- A3 · Solo el administrador con aal2 -------------------
   FOREACH v_rol IN ARRAY ARRAY['analista', 'auditor', 'administrador sin aal2'] LOOP

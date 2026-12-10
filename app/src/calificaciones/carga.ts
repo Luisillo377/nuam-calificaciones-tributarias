@@ -200,7 +200,12 @@ export async function validarEnBase(cliente: Cliente, filas: ReadonlyArray<FilaC
   return { ok: true, errores: erroresDeLaBase((r.data ?? []) as unknown as ErrorBase[]) }
 }
 
-/** HU-13 · Z-13: filas por lote, lotes enviados a la vez y filas por página de la vista previa (adenda 15 de D31). */
+/**
+ * HU-13 · Z-13: filas por lote, lotes enviados a la vez y filas por página de la vista previa (adenda 15 de D31).
+ * LOTES_A_LA_VEZ = 2 se midió por la API el 10-dic (adenda 16, 10.000 filas, lotes de 0,92 MB, instancia Nano):
+ * 1 a la vez 13,9 s · 2 → 8,4 s · 3 → 14,5 s · 4 → 9,5 s con revisar 5,4 s · 6 → 20,5 s. Desde 3 la base se
+ * satura (lotes de 10 s y revisar más lento), así que 2 es el máximo que conviene.
+ */
 export const FILAS_POR_LOTE = 1000
 export const LOTES_A_LA_VEZ = 2
 export const FILAS_POR_PAGINA = 100

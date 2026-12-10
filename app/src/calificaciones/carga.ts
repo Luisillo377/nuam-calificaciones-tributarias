@@ -161,6 +161,24 @@ export function puedeGrabarCarga(filas: number, errores: ReadonlyArray<ErrorCeld
   return filas > 0 && errores.length === 0 && validadaEnBase
 }
 
+/**
+ * Estado de una fila en la vista previa. La revisión va en dos etapas: con un
+ * error de formato en el navegador, el archivo no se manda a la base, así que
+ * las demás filas quedan «Por revisar» (ni «Lista» ni «Calculada»: sus reglas de
+ * base, como MERCADO_SIN_CALCULO, aún no se miraron). Defecto de la prueba
+ * manual de la HU-13, 10-dic.
+ */
+export type EstadoFilaCarga = 'con-error' | 'por-revisar' | 'revisada'
+
+export function estadoFilaCarga(conError: boolean, revisadaEnBase: boolean): EstadoFilaCarga {
+  if (conError) return 'con-error'
+  return revisadaEnBase ? 'revisada' : 'por-revisar'
+}
+
+export const TEXTO_POR_REVISAR = 'Por revisar'
+/** Bajo el resumen, cuando hay errores de formato y la base todavía no revisó el archivo. */
+export const AVISO_POR_REVISAR = 'La base revisa las demás filas cuando corrijas estas.'
+
 // ---------- Llamadas a la base y a Storage ----------------------------------
 
 export type ResultadoValidar = { ok: true; errores: ErrorCelda[] } | { ok: false; mensaje: string }

@@ -1,8 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
+  AVISO_POR_REVISAR,
+  estadoFilaCarga,
   FILAS_POR_PAGINA,
   puedeGrabarCarga,
+  TEXTO_POR_REVISAR,
   rutaUnica,
   unirErrores,
   type ErrorCelda,
@@ -359,13 +362,14 @@ export default function CargaArchivoPage({ tipo = 'factores', fuente = FUENTE_CA
       {lectura && lectura.erroresArchivo.length === 0 && (
         <VistaPrevia
           formato={formato}
-          textos={textos}
           lectura={lectura}
           errores={errores}
           porCelda={porCelda}
           porFila={porFila}
           filasConError={filasConError}
           totalErrores={totalErrores}
+          revisadaEnBase={validadaEnBase}
+          erroresDeFormato={lectura.errores.length > 0}
           filasError={filasError}
           bloques={revision ? bloques : null}
           alVer={verFilas}
@@ -416,15 +420,17 @@ function columnasDeLaTabla(formato: FormatoCarga): Columna[] {
   return lista
 }
 
-function VistaPrevia({
+/** La tabla de la vista previa; exportada para probar el estado de cada fila (P13-U g). */
+export function VistaPrevia({
   formato,
-  textos,
   lectura,
   errores,
   porCelda,
   porFila,
   filasConError,
   totalErrores,
+  revisadaEnBase,
+  erroresDeFormato,
   filasError,
   bloques,
   alVer,
@@ -434,13 +440,16 @@ function VistaPrevia({
   onIr,
 }: {
   formato: FormatoCarga
-  textos: (typeof TEXTOS)[TipoCarga]
   lectura: Lectura
   errores: ErrorCelda[]
   porCelda: Map<string, string>
   porFila: Map<number, ErrorCelda[]>
   filasConError: number
   totalErrores: number
+  /** La base ya revisó el archivo: solo entonces una fila sin errores dice «Lista» o «Calculada». */
+  revisadaEnBase: boolean
+  /** Hay errores de formato del navegador: el archivo no se mandó a la base. */
+  erroresDeFormato: boolean
   /** Montos: las líneas con error según el resumen de la base (también las de páginas aún no leídas). */
   filasError: ReadonlySet<number> | null
   /** Montos: los bloques de FILAS_POR_PAGINA filas ya leídos; null si no hay carga preparada. */
@@ -459,6 +468,7 @@ function VistaPrevia({
   const columnasFila = useMemo(() => new Set<string>(formato.columnasCsv), [formato])
   const columnas = useMemo(() => columnasDeLaTabla(formato), [formato])
   const conCalculo = formato.tipo === 'montos'
+  const textos = TEXTOS[formato.tipo]
 
   useEffect(() => {
     const c = caja.current
@@ -523,6 +533,9 @@ function VistaPrevia({
           </button>
         )}
       </div>
+
+      {/* Solo si quedan filas «Por revisar»: con todas las filas con error no hay «demás filas» */}
+      {erroresDeFormato && filasConError < filas.length && <p className="carga-aviso-revision">{AVISO_POR_REVISAR}</p>}
 
       {totalErrores > 0 && (
         <details className="carga-errores" open={totalErrores <= 20}>
@@ -591,6 +604,7 @@ function VistaPrevia({
               const deFila = porFila.get(f.fila) ?? []
               const deLaFila = deFila.filter((e) => !columnasFila.has(e.columna))
               const conError = deFila.length > 0 || !!filasError?.has(f.fila)
+              const estado = estadoFilaCarga(conError, revisadaEnBase)
               const calculados = factores.get(f.fila)
               // Montos: hasta que llega su página, la celda calculada muestra «…»
               const leida = !bloques || bloques.has(Math.floor((desde + i) / FILAS_POR_PAGINA))
@@ -600,10 +614,12 @@ function VistaPrevia({
                     {f.fila}
                   </th>
                   <td id={`${id}-${f.fila}-ESTADO`} tabIndex={-1} className="carga-col-estado">
-                    {conError ? (
+                    {estado === 'con-error' ? (
                       <span className="carga-estado-error" title={deLaFila.map((e) => e.mensaje).join(' ') || undefined}>
                         Con error{deLaFila.length ? `: ${deLaFila.map((e) => e.mensaje).join(' ')}` : ''}
                       </span>
+                    ) : estado === 'por-revisar' ? (
+                      <span className="etiqueta etiqueta-por-revisar">{TEXTO_POR_REVISAR}</span>
                     ) : (
                       <span className="etiqueta origen-sistema">{textos.lista}</span>
                     )}

@@ -216,6 +216,7 @@ Después de cada corrida se hizo `VACUUM (ANALYZE)` de `carga_preparacion`. Siem
 |---|---|---|
 | DT-1 | **P13-API no existía.** El encargo pedía una carga chica de punta a punta como María: vista previa, subida, grabado, recarga sin duplicados y limpieza con Eliminar. Solo existía la medición `rendimiento_hu13`, que se omite por defecto | ✅ **Corregido.** `app/src/api/cargaMontos.apitest.ts` tiene 3 pruebas que pasan contra la API real. La limpieza se hace con `eliminar_calificacion`; `carga_preparacion` queda en 0 y la nube vuelve a 10 calificaciones. Cada ejecución deja por diseño 2 objetos en Storage, 2 `cargas_masivas` (tipo MONTO) y la bitácora de María |
 | DT-2 | Leyenda pegada al borde de la tarjeta (break-ui) | ✅ Corregido (§3) |
+| DT-3 | **Etiqueta de fila engañosa** (prueba manual del usuario en producción, 10-dic): una fila que la base todavía no revisó decía «Calculada» o «Lista» | ✅ **Corregido** en la rama `luis/hu13-etiqueta` (§9) |
 
 **Abiertos, para que decida el Tech Lead** (no son código de la HU, pero impiden decir «100 %» sin su visto bueno):
 
@@ -231,3 +232,34 @@ Después de cada corrida se hizo `VACUUM (ANALYZE)` de `carga_preparacion`. Siem
 - `app/src/api/cargaMontos.apitest.ts`: P13-API (DT-1).
 - `docs/03_construccion/auditorias/HU-13_cierre.md`: esta auditoría.
 - `docs/03_construccion/auditorias/evidencias/HU-13_cierre_*.jpg`: 12 capturas. Van en la carpeta de evidencias que ya usan las auditorías, no en `docs/03_construccion/evidencias/`, que no existe.
+
+## 9. Defecto encontrado en la prueba manual y corregido (DT-3)
+
+**Qué pasó.** En la prueba manual en producción (10-dic), `PRUEBAHU13_M_errores.csv` mostró la fila 3 (mercado RF) como «Calculada», con los factores en «—». Las filas 2 y 4 tenían errores de formato, así que la pantalla no mandó el archivo a la base (`CargaArchivoPage.tsx`, en `elegir`) y nadie revisó `MERCADO_SIN_CALCULO`. Revisar en dos etapas es correcto; lo que estaba mal era la etiqueta. El break-ui mostró además que la etiqueta salía mientras la base calculaba: durante «Calculando los factores en la base…» la fila ya decía «Calculada».
+
+**Corrección** (rama `luis/hu13-etiqueta`, desde `main`):
+
+| Pieza | Cambio |
+|---|---|
+| `app/src/calificaciones/carga.ts` | `estadoFilaCarga(conError, revisadaEnBase)`: `con-error`, `por-revisar` o `revisada`. Textos `TEXTO_POR_REVISAR` («Por revisar») y `AVISO_POR_REVISAR` |
+| `app/src/paginas/CargaArchivoPage.tsx` | Una fila sin errores dice «Por revisar» hasta que la base revisó el archivo; solo entonces dice «Calculada» (montos) o «Lista» (factores). Bajo el resumen, con errores de formato: «La base revisa las demás filas cuando corrijas estas.». `VistaPrevia` toma sus textos de su formato y se exporta para la prueba |
+| `app/src/index.css` | `.etiqueta-por-revisar` (contorno, sin relleno: no se confunde con «Lista»/«Calculada») y `.carga-aviso-revision` (mismo margen que la leyenda) |
+| `app/src/calificaciones/estadoFila.test.tsx` | **P13-U (g)**, 7 pruebas: la regla; montos con errores de formato (la fila RF dice «Por revisar», no «Calculada», con aviso); montos con todas las filas con error (sin aviso); montos revisados («Calculada»); montos mientras la base revisa («Por revisar», sin aviso); factores con un error de formato («Por revisar», no «Lista», con aviso); factores revisados («Lista») |
+| `app/src/dev/csv/` | `PRUEBAHU13_M_errores.csv` queda solo con las dos filas con error de formato (montos en cero y puntos de miles; ahora son las líneas 2 y 3 del archivo). `PRUEBAHU13_M_mercado.csv` (nuevo) trae solo la fila RF, para que la base marque `MERCADO_SIN_CALCULO` |
+
+**Decisión propia en el break-ui (para tu visto bueno).** Con `PRUEBAHU13_M_errores.csv` ya separado, todas las filas tienen error y el aviso «La base revisa las demás filas…» no tenía «demás filas». El aviso sale solo si hay errores de formato **y** quedan filas «Por revisar».
+
+**break-ui** (local, `/_dev/peores-casos`, sin iniciar sesión en producción):
+
+| Caso | Resultado | Captura |
+|---|---|---|
+| Montos: 2 filas con error de formato y la fila RF (1280 px) | Fila 3 «Por revisar» con contorno; aviso bajo el resumen; Grabar deshabilitado | `HU-13_etiqueta_1_por_revisar_escritorio.jpg` |
+| El mismo archivo a 375 px | Sin desborde (ancho del documento = 375); aviso a 17 px de cada borde, como la leyenda | `HU-13_etiqueta_2_por_revisar_375.jpg` |
+| `PRUEBAHU13_M_errores.csv` (todas con error) | Dos «Con error», sin aviso | `HU-13_etiqueta_3_todas_con_error_sin_aviso.jpg` |
+| `PRUEBAHU13_M_valido.csv` | «Por revisar» mientras la base calcula; «Calculada» al terminar; «Listo para grabar» | `HU-13_etiqueta_4_valida_calculada.jpg` |
+| Factores, peor caso: fecha inválida, descripción de 164 caracteres con emoji, archivo de 80 caracteres | «Con error» y dos «Por revisar», con aviso; sin desborde | `HU-13_etiqueta_5_factores_por_revisar.jpg` |
+| Factores válido, demo | «Lista» y «Listo para grabar» | `HU-13_etiqueta_6_factores_lista.jpg` |
+| Factores con error a 320 px | Sin desborde; aviso dentro de la tarjeta | — |
+
+Consola sin errores. Suites: vitest **479 de 479** (30 archivos), `tsc -b` y oxlint sin errores. `MERCADO_SIN_CALCULO` con `PRUEBAHU13_M_mercado.csv` lo marca la base; eso queda para la prueba manual del usuario (no se escribió en la nube).
+

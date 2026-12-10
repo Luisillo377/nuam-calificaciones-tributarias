@@ -106,6 +106,16 @@ export function sinBom(texto: string): string {
   return texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto
 }
 
+const PELIGROSOS = ['=', '+', '-', '@', '\t', '\r']
+
+/** HU-15 · OWASP A03-c (Código 6 EV2): evita que Excel ejecute una celda como fórmula (CSV injection). */
+export function neutralizarFormula(valor: string): string {
+  if (valor.length > 0 && PELIGROSOS.includes(valor[0])) {
+    return `'${valor}`
+  }
+  return valor
+}
+
 /** Lo que cada formato hace con sus 30 columnas de valor en una fila. */
 interface ReglasValor<V> {
   formato: FormatoCarga

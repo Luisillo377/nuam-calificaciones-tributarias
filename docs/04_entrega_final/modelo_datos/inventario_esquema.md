@@ -2,9 +2,9 @@
 
 - **Proyecto:** Mantenedor de Calificaciones Tributarias nuam (INACAP TIHV43)
 - **Jira:** NUAM-69 (EVA 4, ítem 4 y sección 4.1 del informe final)
-- **Fecha:** 7 de diciembre de 2026
-- **Fuente de verdad:** las 27 migraciones de `supabase/migrations/`, desde `20261113202944_modelo.sql` hasta `20261207120000_safeupdate_colas.sql` (ver nota sobre la migración #27 al final).
-- **Motor:** PostgreSQL (Supabase), con Row Level Security (RLS) habilitada en las 10 tablas permanentes del esquema `public`.
+- **Fecha:** 9 de diciembre de 2026 (actualizado con migraciones #28 y #29)
+- **Fuente de verdad:** las 29 migraciones de `supabase/migrations/`, desde `20261113202944_modelo.sql` hasta `20261209120000_bitacora_conteo_sin_fila.sql`.
+- **Motor:** PostgreSQL (Supabase), con Row Level Security (RLS) habilitada en las 11 tablas permanentes del esquema `public`.
 
 ---
 
@@ -12,9 +12,11 @@
 
 | Elemento | Cantidad | Detalle |
 |---|---|---|
-| Tablas permanentes en `public` | **10** | `corredores`, `mercados`, `instrumentos`, `columnas_sii`, `usuarios`, `sesiones_actividad`, `cargas_masivas`, `calificaciones`, `factores`, `bitacora` |
+| Tablas permanentes en `public` | **11** | `corredores`, `mercados`, `instrumentos`, `columnas_sii`, `usuarios`, `sesiones_actividad`, `cargas_masivas`, `carga_preparacion`, `calificaciones`, `factores`, `bitacora` |
 | Tablas externas referenciadas (`auth`) | **2** | `auth.users`, `auth.sessions` (gestionadas por Supabase Auth) |
-| Claves foráneas (FK) en `public` | **19** | 16 entre tablas de `public` (incluidas 3 autorreferencias) y 3 hacia el esquema `auth` |
+| Claves foráneas (FK) en `public` | **21** | 18 entre tablas de `public` (incluidas 3 autorreferencias) y 3 hacia el esquema `auth` |
+| Tablas con RLS activa en `public` | **11** | 100 % de las tablas permanentes de `public` |
+| Políticas RLS | **30 + 3** | **30** en `public` (incluidas 4 en `carga_preparacion`) + **3** adicionales en `storage.objects` (2) y `realtime.messages` (1) |
 | Vistas en `public` | **3** | `v_grilla_calificaciones`, `v_calificaciones_vigentes`, `v_bitacora` (todas `security_invoker = true`) |
 | Tipos ENUM en `public` | **2** | `rol_usuario`, `origen_calif` |
 | Secuencias explícitas en `public` | **1** | `seq_evento_no_inscrito` (`START 100000809`) |
@@ -197,11 +199,43 @@ Registro de cada carga masiva de archivo CSV (por factores o por montos), vincul
   - `estado IN ('VALIDADA', 'GRABADA', 'RECHAZADA')`
 - **Índices:** `ix_cargas_corredor (corredor_id)`, `ix_cargas_usuario (usuario_id)`
 
+#### 4.8 `public.carga_preparacion`
+Tabla de preparación por lotes para la carga masiva de montos (HU-13 · Z-13, creada en `20261208120000_carga_montos_por_lotes.sql`). Almacena temporalmente las filas enviadas en lotes de hasta 1.000 para revisar y paginar sin transferir un único JSON de ~10 MB; se limpia al grabar, al iniciar una carga nueva del mismo analista, tras 2 horas o al descartar. RLS activa con 4 políticas (`prep_select`, `prep_insert`, `prep_update`, `prep_delete`: solo el analista dueño en su corredora).
+
+| Columna | Tipo | NOT NULL | DEFAULT | Notas |
+|---|---|---|---|---|
+| `carga_id` | `uuid` | Sí | — | Identificador de la carga en preparación (parte de PK) |
+| `posicion` | `integer` | Sí | — | Posición secuencial en el archivo `1..10000` (parte de PK) |
+| `fila` | `integer` | Sí | — | Número de línea en el CSV (`1..999999`) |
+| `usuario_id` | `uuid` | Sí | `auth.uid()` | Analista propietario de la carga en preparación |
+| `corredor_id` | `integer` | Sí | `public.mi_corredor()` | Corredora del analista |
+| `ejercicio` | `text` | No | — | Texto crudo del archivo (máx. 1.000 caracteres) |
+| `mercado` | `text` | No | — | Texto crudo del archivo (máx. 1.000 caracteres) |
+| `nemo` | `text` | No | — | Texto crudo del archivo (máx. 1.000 caracteres) |
+| `fec_pago` | `text` | No | — | Texto crudo del archivo (máx. 1.000 caracteres) |
+| `sec_eve` | `text` | No | — | Texto crudo del archivo (máx. 1.000 caracteres) |
+| `descripcion` | `text` | No | — | Texto crudo del archivo (máx. 1.000 caracteres) |
+| `montos` | `jsonb` | Sí | — | Objeto JSONB con montos crudos (`<= 8.192` bytes) |
+| `errores` | `jsonb` | No | — | Errores detectados por `revisar_carga_preparada` (`NULL` = sin errores) |
+| `creado_en` | `timestamptz` | Sí | `now()` | Fecha/hora de preparación del lote |
+
+- **PK:** `(carga_id, posicion)`
+- **FK:**
+  - `usuario_id` → `public.usuarios (id)` `ON DELETE CASCADE`
+  - `corredor_id` → `public.corredores (id)` `ON DELETE CASCADE`
+- **UNIQUE:** `(carga_id, fila)`
+- **CHECK:**
+  - `posicion BETWEEN 1 AND 10000`
+  - `fila BETWEEN 1 AND 999999`
+  - `length(ejercicio) <= 1000`, `length(mercado) <= 1000`, `length(nemo) <= 1000`, `length(fec_pago) <= 1000`, `length(sec_eve) <= 1000`, `length(descripcion) <= 1000`
+  - `pg_column_size(montos) <= 8192`
+- **Índices:** `carga_preparacion_usuario (usuario_id, creado_en)`, `carga_preparacion_corredor (corredor_id)`
+
 ---
 
 ### Grupo D · Calificaciones y factores
 
-#### 4.8 `public.calificaciones`
+#### 4.9 `public.calificaciones`
 Entidad central del sistema: cabecera de cada calificación tributaria (tanto versiones oficiales de la Bolsa con `corredor_id IS NULL` como registros propios o ajustes locales de cada corredora). RLS activa.
 
 | Columna | Tipo | NOT NULL | DEFAULT | Notas |
@@ -245,7 +279,7 @@ Entidad central del sistema: cabecera de cada calificación tributaria (tanto ve
   - `ix_calif_creado_por (creado_por)`
   - `ix_calif_carga (carga_id) WHERE carga_id IS NOT NULL`
 
-#### 4.9 `public.factores`
+#### 4.10 `public.factores`
 Detalle en composición 1:N de los montos (opcionales, solo en ingreso/carga por montos) y factores tributarios (columnas 8 a 37) pertenecientes a cada calificación. RLS activa.
 
 | Columna | Tipo | NOT NULL | DEFAULT | Notas |
@@ -269,7 +303,7 @@ Detalle en composición 1:N de los montos (opcionales, solo en ingreso/carga por
 
 ### Grupo E · Bitácora
 
-#### 4.10 `public.bitacora`
+#### 4.11 `public.bitacora`
 Registro inalterable de solo inserción (`append-only`, RNF-05) que audita todo `INSERT`, `UPDATE` y `DELETE` sobre `calificaciones` y `UPDATE` sobre `factores`. Solo se escribe mediante triggers `SECURITY DEFINER`; `UPDATE`, `DELETE` y `TRUNCATE` están bloqueados por privilegios (`REVOKE`) y por triggers (`tr_bitacora_inalterable` y `tr_bitacora_sin_truncate`). RLS activa (lectura solo para administrador y auditor).
 
 | Columna | Tipo | NOT NULL | DEFAULT | Notas |
@@ -293,7 +327,7 @@ Registro inalterable de solo inserción (`append-only`, RNF-05) que audita todo 
   - `accion IN ('INSERT', 'UPDATE', 'DELETE')`
 - **Índices:**
   - `ix_bitacora_calif_id (calificacion_id, id)` (reemplazó a `ix_bitacora_calif` en `20261114024232_bitacora_consulta.sql`)
-  - `ix_bitacora_fecha (fecha_hora DESC)`
+  - `ix_bitacora_fecha_id (fecha_hora DESC, id DESC) INCLUDE (accion, corredor_id, usuario_id, calificacion_id)` (índice cubriente que reemplazó a `ix_bitacora_fecha` en `20261209120000_bitacora_conteo_sin_fila.sql`)
   - `ix_bitacora_jsonb USING gin (valor_nuevo jsonb_path_ops)`
   - `ix_bitacora_usuario (usuario_id)`
   - `ix_bitacora_corredor (corredor_id)`
@@ -308,11 +342,11 @@ Todas las vistas usan `WITH (security_invoker = true)`, por lo que respetan las 
 |---|---|---|---|
 | `public.v_grilla_calificaciones` | Pivota los 30 factores de `factores` (columnas 8 a 37) en una sola fila por calificación usando `LEFT JOIN LATERAL` para optimizar paginación y filtros. | `id`, `ejercicio`, `mercado`, `instrumento`, `fecha_pago` (texto `DD-MM-YYYY`), `descripcion`, `secuencia_evento`, `origen`, `isfut`, `factor_actualizacion`, `corredor_id`, `f08` … `f37` | Creada en `20261113202950`, optimizada con `LATERAL` en `20261122230000` |
 | `public.v_calificaciones_vigentes` | Extiende `v_grilla_calificaciones` ocultando la calificación oficial (`corredor_id IS NULL`) cuando la corredora del analista ya tiene un ajuste local sobre ella (RF-08). Agrega la fecha real para ordenamiento. | Todas las de `v_grilla_calificaciones`, más `calificacion_oficial_id`, `es_ajuste_local` (`boolean`) y `fecha_pago_orden` (`date`) | Creada en `20261114020624`, columna `fecha_pago_orden` en `20261122150000`, solo `SELECT` en `20261123120000` |
-| `public.v_bitacora` | Consulta enriquecida y autosuficiente de `bitacora` con `LEFT JOIN` a `usuarios` y `corredores` (sin unirse a `calificaciones`), reconstruyendo la llave vigente mediante `bitacora_llave_vigente()` y formateando los números del JSONB como texto exacto con `json_numeros_exactos()`. | `id`, `fecha_hora`, `accion`, `origen`, `calificacion_id`, `usuario_id`, `usuario_nombre`, `corredor_id`, `corredor_nombre`, `instrumento`, `mercado`, `ejercicio`, `secuencia_evento`, `valor_anterior`, `valor_nuevo` | Creada en `20261114024232`, solo `SELECT` en `20261123120000` |
+| `public.v_bitacora` | Consulta enriquecida y autosuficiente de `bitacora` con subconsultas escalares a `usuarios` y `corredores` (reemplazaron a los `LEFT JOIN` en `20261209120000` para resolver conteos con *Index Only Scan*), reconstruyendo la llave vigente mediante `bitacora_llave_vigente()` y formateando los números del JSONB como texto exacto con `json_numeros_exactos()`. | `id`, `fecha_hora`, `accion`, `origen`, `calificacion_id`, `usuario_id`, `usuario_nombre`, `corredor_id`, `corredor_nombre`, `instrumento`, `mercado`, `ejercicio`, `secuencia_evento`, `valor_anterior`, `valor_nuevo` | Creada en `20261114024232`, solo `SELECT` en `20261123120000`, optimizada con subconsultas escalares en `20261209120000` |
 
 ---
 
-## 6. Evolución por migración (las 27 migraciones en orden)
+## 6. Evolución por migración (las 29 migraciones en orden)
 
 | # | Archivo de migración | Cambios en el esquema (tablas, columnas, restricciones, vistas, índices y lógica relevante) |
 |---|---|---|
@@ -342,6 +376,6 @@ Todas las vistas usan `WITH (security_invoker = true)`, por lo que respetan las 
 | 24 | `20261206130000_suma_bitacora_por_conjunto.sql` | Optimización Z-8: redefine `tg_validar_suma_factores()` y `tg_bitacora_insert()` con colas temporales en `pg_temp`, y agrega 4 triggers `FOR EACH STATEMENT` (`tr_factores_suma_inicio`, `tr_factores_suma_cola_insert`, `tr_factores_suma_cola_update`, `tr_calificaciones_bitacora_cola`). Sin cambios en tablas permanentes ni vistas. |
 | 25 | `20261206140000_vista_previa_montos.sql` | Optimización Z-9: mejora `privado.calculo_montos_lote()`, `privado.revisar_carga_montos()`, `privado.errores_cabecera_lote()` y `previsualizar_carga_montos()`. Sin cambios en tablas ni vistas. |
 | 26 | `20261206150000_carga_filas_una_lectura.sql` | Optimización Z-11: redefine `grabar_carga_montos()` para llenar `pg_temp.carga_filas` en una sola lectura sin `carga_revision`. Sin cambios en tablas permanentes ni vistas. |
-| 27 | `20261207120000_safeupdate_colas.sql` | Corrección Z-12 (en PR #10): redefine `tg_validar_suma_factores()` y `tg_bitacora_insert()` agregando `WHERE true` a los dos `DELETE` sobre colas temporales (`pg_temp`) por compatibilidad con `safeupdate`. Sin cambios en tablas, columnas, restricciones ni vistas. |
-
-> **Nota de verificación sobre la migración #27:** al crear la rama `soto/modelo-datos` desde `main`, el repositorio tenía 26 migraciones en `main` (hasta `20261206150000_carga_filas_una_lectura.sql`) y la migración #27 (`20261207120000_safeupdate_colas.sql`) se encontraba abierta en el PR #10 (`luis/hu13-z12`), ya aplicada en la nube. Fue revisada íntegramente y confirmada sin cambios de estructura de tablas ni vistas.
+| 27 | `20261207120000_safeupdate_colas.sql` | Corrección Z-12: redefine `tg_validar_suma_factores()` y `tg_bitacora_insert()` agregando `WHERE true` a los dos `DELETE` sobre colas temporales (`pg_temp`) por compatibilidad con `safeupdate`. Sin cambios en tablas, columnas, restricciones ni vistas. |
+| 28 | `20261208120000_carga_montos_por_lotes.sql` | **Crea la 11.ª tabla:** `public.carga_preparacion` (PK `(carga_id, posicion)`, UNIQUE `(carga_id, fila)`, 2 FK `ON DELETE CASCADE`, 8 CHECK, 2 índices, RLS activa y 4 políticas `prep_select`/`prep_insert`/`prep_update`/`prep_delete`); elimina `previsualizar_carga_montos`, `grabar_carga_montos` y `privado.revisar_carga_montos`, y crea el flujo por lotes (`preparar_lote_montos`, `revisar_carga_preparada`, `pagina_carga_montos`, `grabar_carga_preparada`, `descartar_carga_preparada`). |
+| 29 | `20261209120000_bitacora_conteo_sin_fila.sql` | Redefine `public.v_bitacora` cambiando `LEFT JOIN` por subconsultas escalares (mismas columnas y `security_invoker = true`); crea el índice cubriente `ix_bitacora_fecha_id (fecha_hora DESC, id DESC) INCLUDE (accion, corredor_id, usuario_id, calificacion_id)` y elimina `ix_bitacora_fecha`. |

@@ -1689,6 +1689,49 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
    - Es una desviación del modelo del EV2 (`01_modelo.sql`), que se anota en el inventario y en la sección 4.2 del informe final.
    - No se hace REINDEX: al eliminar el índice se recupera su espacio.
 
+**Adenda 17 del 10-dic-2026: la carga por montos admite hasta 3.000 filas (punto 3 de la adenda 16).**
+
+**Medición oficial con 10.000 filas por la API, con la migración `20261210120000` aplicada.** Después de cada corrida se hizo VACUUM.
+
+| Corrida | Vista previa | Grabado | Base después |
+|---|---|---|---|
+| 1 | 14,9 s | 28,4 s | 318 MB |
+| 2 | 9,8 s | 26,7 s | 334 MB |
+| 3 | 10,0 s | 26,4 s | 364 MB |
+| **Mediana** | **10,0 s ✗** | **26,7 s ✓** | |
+
+El grabado cumple (meta 45 s), pero la vista previa no (meta 5 s). La base quedó en 364 MB porque cada corrida con grabado deja ~3 MB permanentes de bitácora por cada 1.000 filas (D27). Confirmar 4.000 filas con grabado la habría llevado a ~400 MB, sobre el tope de 380 MB.
+
+**Decisión del Tech Lead:**
+1. **La confirmación se hace solo con la vista previa.** Así no se sube el tope de tamaño ni se acepta una corrida única.
+   - El grabado ya cumple con 10.000 y con 1.000 filas, así que con menos filas no puede empeorar.
+   - La vista previa escribe solo en `carga_preparacion`, que no tiene triggers de bitácora y queda vacía al descartar.
+2. **Corridas:** subir, preparar en lotes de 1.000 de a 2, revisar, pedir la primera página y descartar. VACUUM de `carga_preparacion` después de cada una.
+
+   | Filas | Corrida 1 | Corrida 2 | Corrida 3 | Mediana | ¿≤ 5 s? |
+   |---|---|---|---|---|---|
+   | 4.000 | 7,2 s | 4,1 s | 5,8 s | 5,8 s | no |
+   | 3.500 | 6,8 s | 4,9 s | 17,9 s | 6,8 s | no |
+   | 3.000 | 4,3 s | 3,4 s | 2,9 s | **3,4 s** | **sí** |
+
+   - Antes y después de las 9 corridas, la base quedó en 364 MB, con 227.682 registros de bitácora y 10 calificaciones. Verificado por el Tech Lead.
+   - Los 9 archivos subidos quedan en `cargas-csv`, igual que en las mediciones de la HU-11.
+3. **Límite: 3.000 filas para la carga por montos**, el mayor valor cuya mediana cumple.
+   - Es una **restricción del plan Free de Supabase (instancia Nano)** y se explica así en la sección técnica del informe y en la defensa.
+   - La Nano varía mucho entre corridas iguales: a 3.500 filas hubo una de 17,9 s, toda en el servidor. A 3.000 la peor fue de 4,3 s.
+4. **La carga por factores (HU-11) sigue en 10.000.** Se midió a 10.000 (adenda 2 de D27: validar 3,7 s, grabar 34 s) y su vista previa no calcula factores. `privado.verificar_filas_carga` no cambia.
+5. **Migración `20261210140000_limite_carga_montos.sql`, revisada y aprobada.**
+   - Solo cambia el tope y el mensaje de `preparar_lote_montos` («la carga admite hasta 3.000 filas»), el tope de `p_total` en `grabar_carga_preparada` y el CHECK de `carga_preparacion.posicion` (1 a 3.000). Los cuerpos son los de `20261210120000`.
+   - En la app, cada formato tiene su propio máximo (`FILAS_MAXIMAS_MONTOS = 3000`). Los mensajes y «Ver formato» de montos dicen 3.000, y los de factores siguen en 10.000.
+   - Pruebas de borde: montos 3.000 / 3.001 y factores 10.000 / 10.001.
+6. **Aplicada el 10-dic, con el OK del usuario** (commit `806d4d3`, PR #22).
+   - El ensayo en seco listó solo `20261210140000`.
+   - Verificación del Tech Lead con SQL de solo lectura: el CHECK quedó en 1–3.000, las dos funciones tienen el tope de 3.000 y ya no el de 10.000, `verificar_filas_carga` sigue en 10.000, y la base sigue en 364 MB.
+   - db:test 218/218 y db:types sin cambios.
+7. **Pendiente:**
+   - El script SQL de la entrega (PR #19 de Soto) se regenera cuando las migraciones 30 y 31 estén en `main`.
+   - La medición del patrón por lotes de la HU-11 se diseña sin grabados de 10.000 filas, que se comerían el margen de tamaño de la base.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:
@@ -1750,6 +1793,6 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.
 
 ## Pendientes
-- Z de rendimiento de la HU-13: optimizar y medir según la adenda 16 de D31 (bitácora en bloque, vista previa en paralelo, 3 corridas con mediana; si no cumple, se baja el límite).
+- Z de rendimiento de la HU-13: **resuelta en la nube** (adendas 16 y 17 de D31). La carga por montos admite 3.000 filas, con una vista previa de 3,4 s y un grabado de 26,7 s con 10.000 filas. Falta el merge del PR #22 y el cierre de la HU-13 (break-ui, auditoría y Jira).
 - Confirmar con el docente el código del curso para la portada: TIHI43 o TIHV43 (D32).
 - Preguntas del Anexo A del informe.

@@ -1728,7 +1728,8 @@ El grabado cumple (meta 45 s), pero la vista previa no (meta 5 s). La base qued�
    - El ensayo en seco listó solo `20261210140000`.
    - Verificación del Tech Lead con SQL de solo lectura: el CHECK quedó en 1–3.000, las dos funciones tienen el tope de 3.000 y ya no el de 10.000, `verificar_filas_carga` sigue en 10.000, y la base sigue en 364 MB.
    - db:test 218/218 y db:types sin cambios.
-7. **Pendiente:**
+7. **Ajuste a C-2 de D31 («Formato del archivo»):** desde esta adenda, la carga por montos admite hasta **3.000** filas de datos, no 10.000. El resto del formato no cambia. Se deja el texto original de C-2 para la trazabilidad.
+8. **Pendiente:**
    - El script SQL de la entrega (PR #19 de Soto) se regenera cuando las migraciones 30 y 31 estén en `main`.
    - La medición del patrón por lotes de la HU-11 se diseña sin grabados de 10.000 filas, que se comerían el margen de tamaño de la base.
 

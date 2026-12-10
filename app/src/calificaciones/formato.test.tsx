@@ -197,6 +197,9 @@ describe('P12-U · la página toma sus textos del contrato (F-2)', () => {
     expect(t).toContain(FORMATO_CARGA_MONTOS.encabezado)
     expect(t).not.toContain(ENCABEZADO_EJEMPLO)
     expect(t).not.toContain('Carga x Factor')
+    // adenda 17: el límite de montos es 3.000 y ningún 10.000 queda a la vista
+    expect(t).toContain('Hasta 10 MB y 3.000 filas.')
+    expect(t).not.toMatch(/10\.000/)
   })
 })
 

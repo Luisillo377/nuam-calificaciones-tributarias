@@ -1875,7 +1875,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   m_cp := gen_random_uuid();
   v_txt := t_codigo(format('SELECT preparar_lote_montos(%L, 1, %L::jsonb)', m_cp, m_filas))
-           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 10000, %L::jsonb)', m_cp, '[{"fila":"2"},{"fila":"3"}]'))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 3000, %L::jsonb)', m_cp, '[{"fila":"2"},{"fila":"3"}]'))
            || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 0, %L::jsonb)', m_cp, '[{"fila":"2"}]'))
            || ' ' || t_codigo(format('SELECT preparar_lote_montos(NULL, 1, %L::jsonb)', '[{"fila":"2"}]'));
   PERFORM preparar_lote_montos(m_cp, 1, '[{"fila":"2"}]');
@@ -1884,8 +1884,49 @@ BEGIN
            || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 2, %L::jsonb)', m_cp, jsonb_build_array(jsonb_build_object('fila', '3', 'descripcion', repeat('x', 1001)))));
   RESET ROLE;
   r := r || CASE WHEN v_txt = '22023|CARGA_INVALIDA:lote 22023|CARGA_DEMASIADO_GRANDE 22023|CARGA_DEMASIADO_GRANDE 22023|CARGA_INVALIDA:carga 22023|CARGA_INVALIDA:fila 22023|CARGA_INVALIDA:fila 22023|CARGA_INVALIDA:filas'
-                 THEN 'OK    P13-C (7) límites: un lote de 1.001 filas, pasar de la posición 10.000 o empezar en 0, la carga sin id, una línea o una posición repetida entre lotes y un campo de más de 1.000 caracteres se rechazan con su código'
+                 THEN 'OK    P13-C (7) límites: un lote de 1.001 filas, pasar de la posición 3.000 o empezar en 0, la carga sin id, una línea o una posición repetida entre lotes y un campo de más de 1.000 caracteres se rechazan con su código'
                  ELSE format('FALLA P13-C (7) %s', v_txt) END;
+
+  -- ---------- P13-C (7b) · Adenda 17: la carga de montos admite 3.000 filas ---
+  -- Borde: la posición 3.000 entra y la 3.001 no, en preparar, en grabar (total) y
+  -- en el CHECK de carga_preparacion; el mensaje dice el nuevo máximo.
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp := gen_random_uuid();
+  m_q := preparar_lote_montos(m_cp, 2001, (SELECT jsonb_agg(jsonb_build_object('fila', (2001 + g)::text)) FROM generate_series(1, 1000) g));
+  m_cp2 := gen_random_uuid();
+  v_txt := t_codigo(format('SELECT preparar_lote_montos(%L, 3001, %L::jsonb)', m_cp2, '[{"fila":"2"}]'))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 2002, %L::jsonb)', m_cp2,
+                                     (SELECT jsonb_agg(jsonb_build_object('fila', (2002 + g)::text)) FROM generate_series(1, 1000) g)))
+           || ' ' || t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 3001)', 'b7.csv', m_ruta, m_cp))
+           || ' ' || t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 3000)', 'b7.csv', m_ruta, m_cp))
+           || ' ' || t_codigo(format('INSERT INTO carga_preparacion (carga_id, posicion, fila, montos) VALUES (%L, 3001, 9999, %L)', m_cp, '{}'));
+  BEGIN
+    PERFORM preparar_lote_montos(m_cp2, 3001, '[{"fila":"2"}]');
+    v_txt2 := 'sin_error';
+  EXCEPTION WHEN OTHERS THEN
+    v_txt2 := SQLERRM;
+  END;
+  SELECT count(*) INTO n FROM carga_preparacion WHERE carga_id = m_cp;
+  PERFORM descartar_carga_preparada(m_cp);
+  RESET ROLE;
+  r := r || CASE WHEN m_q ->> 'total' = '1000' AND n = 1000
+                      AND v_txt = '22023|CARGA_DEMASIADO_GRANDE 22023|CARGA_DEMASIADO_GRANDE 22023|CARGA_INVALIDA:total 22023|CARGA_INCOMPLETA:2000 23514|new row for relation "carga_preparacion" violates check constraint "carga_preparacion_posicion_check"'
+                      AND v_txt2 = 'CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas'
+                 THEN 'OK    P13-C (7b) montos hasta 3.000 filas (adenda 17): las posiciones 2.001 a 3.000 entran; la 3.001 (sola o al final de un lote) da CARGA_DEMASIADO_GRANDE «hasta 3.000 filas»; grabar acepta total 3.000 (llega a CARGA_INCOMPLETA) y rechaza 3.001; el CHECK de posicion rechaza 3.001'
+                 ELSE format('FALLA P13-C (7b) preparar %s (filas %s) · códigos %s · mensaje %s', m_q, n, v_txt, v_txt2) END;
+
+  -- ---------- P11 · Adenda 17: la carga de FACTORES sigue en 10.000 filas ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  v_txt := t_codigo(format('SELECT validar_carga_factores(%L::jsonb)',
+                           (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 10000) g)))
+           || ' ' || t_codigo(format('SELECT validar_carga_factores(%L::jsonb)',
+                                     (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 10001) g)));
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'sin_error 22023|CARGA_DEMASIADO_GRANDE'
+                 THEN 'OK    P11 factores (adenda 17): validar_carga_factores sigue aceptando 10.000 filas y rechaza 10.001 con CARGA_DEMASIADO_GRANDE'
+                 ELSE format('FALLA P11 factores 10.000 / 10.001: %s', v_txt) END;
 
   -- ---------- P13-C (8) · Grabar borra la carga preparada; descartar también ---
   m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',

@@ -1,6 +1,7 @@
 /**
- * HU-13 · Medición por la API de la carga de 10.000 filas por montos (D31 C-9,
- * adendas 10 a 12). Patrón de rendimiento_hu11.apitest.ts.
+ * HU-13 · Medición por la API de la carga por montos (D31 C-9, adendas 10 a 12;
+ * con 10.000 filas hasta la adenda 16, con el máximo de 3.000 desde la 17).
+ * Patrón de rendimiento_hu11.apitest.ts.
  *
  * Se omite siempre, salvo con NUAM_RENDIMIENTO_HU13=1. Usa la sesión de María
  * de app/.env.test.local (nadie copia credenciales). UNA corrida por
@@ -11,15 +12,22 @@
  *   Remove-Item Env:NUAM_RENDIMIENTO_HU13
  *
  * Con $env:NUAM_RENDIMIENTO_FILAS = '1000' mide 1.000 filas (adenda 15 de D31);
- * sin la variable, 10.000.
+ * sin la variable, FILAS_MAXIMAS_MONTOS (3.000, adenda 17).
  *
  * Cada corrida, desde el cliente:
  *   1. sube el archivo CSV a la carpeta de su corredora;
  *   2. vista previa como la pantalla (Z-13, adenda 15 de D31): preparar_lote_montos
  *      en lotes de 1.000 (de a 2), revisar_carga_preparada y la primera página de
  *      pagina_carga_montos (se informa el tiempo de cada parte);
- *   3. grabar_carga_preparada de las 10.000 nuevas: 45 s o menos (75 % de 60 s).
+ *   3. grabar_carga_preparada de las filas nuevas: 45 s o menos (75 % de 60 s).
  * La recarga queda fuera (adenda 10).
+ *
+ * Con $env:NUAM_RENDIMIENTO_SOLO_VISTA = '1' (adenda 17 de D31) la corrida no
+ * graba: sube, hace la vista previa por el mismo camino de la pantalla (pasos 1
+ * y 2), la descarta con descartarCargaPreparada y afirma que carga_preparacion
+ * quedó sin filas de esa carga. No escribe calificaciones ni bitácora, así que
+ * no hay limpieza; queda solo el objeto en Storage. Los tiempos van en el
+ * resultado (correr con --silent=false).
  *
  * Datos ficticios, el peor caso de P13: 30 montos de 19 caracteres por fila
  * (entre 1.000.000.000 y 9.999.999.999, así ningún crédito supera la suma de 8
@@ -31,7 +39,7 @@
  * prueba con un solo DELETE por la API, filtrado por la descripción y su
  * corredora (la RLS de calif_delete manda). Es una sentencia: la bitácora
  * registra igual cada eliminación (tr_bitacora_delete, una entrada DELETE por
- * fila) y Realtime avisa una vez, no 10.000. Si ese DELETE choca con el
+ * fila) y Realtime avisa una vez, no una por fila. Si ese DELETE choca con el
  * statement_timeout de 8 s del rol authenticated (57014), se revierte entero y
  * la limpieza se repite en bloques de 2.000 filas por rango de id; el resultado
  * dice qué camino se usó. Sin SQL directo ni service_role.
@@ -41,6 +49,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  descartarCargaPreparada,
+  FILAS_MAXIMAS_MONTOS,
   FILAS_POR_LOTE,
   FILAS_POR_PAGINA,
   grabarCargaPreparada,
@@ -60,10 +70,14 @@ const activa = process.env.NUAM_RENDIMIENTO_HU13 === '1' && Boolean(url && clave
 type Cliente = SupabaseClient<Database>
 
 const DESCRIPCION = 'PRUEBAHU13_RENDIMIENTO'
-/** Filas por corrida: 10.000 por defecto; NUAM_RENDIMIENTO_FILAS permite una medición liviana (adenda 15: 1.000). */
-const FILAS = Number(process.env.NUAM_RENDIMIENTO_FILAS ?? '10000')
-if (!Number.isInteger(FILAS) || FILAS < 1 || FILAS > 10_000) throw new Error('NUAM_RENDIMIENTO_FILAS debe ser un entero de 1 a 10.000')
+/** Filas por corrida: el máximo de la carga de montos por defecto (adenda 17: 3.000); NUAM_RENDIMIENTO_FILAS permite una medición más liviana. */
+const FILAS = Number(process.env.NUAM_RENDIMIENTO_FILAS ?? String(FILAS_MAXIMAS_MONTOS))
+if (!Number.isInteger(FILAS) || FILAS < 1 || FILAS > FILAS_MAXIMAS_MONTOS) {
+  throw new Error(`NUAM_RENDIMIENTO_FILAS debe ser un entero de 1 a ${FILAS_MAXIMAS_MONTOS.toLocaleString('es-CL')}`)
+}
 const FILAS_TXT = FILAS.toLocaleString('es-CL')
+/** Solo vista previa, sin grabar (adenda 17). */
+const SOLO_VISTA = process.env.NUAM_RENDIMIENTO_SOLO_VISTA === '1'
 const COLUMNAS = Array.from({ length: 30 }, (_, i) => String(i + 8))
 const UMBRAL_MS = 45_000
 const MINUTO = 60_000
@@ -173,6 +187,10 @@ describe.skipIf(!activa)(`HU-13 · medición por la API: ${FILAS_TXT} filas por 
     if (!maria) return
     // La sesión de María se cierra aunque falle la consulta paginada o la limpieza
     try {
+      if (SOLO_VISTA) {
+        console.info(['', '===== HU-13 · medición por la API (solo vista previa) =====', ...resultados, ''].join('\n'))
+        return
+      }
       // Limpieza (adenda 16): un solo DELETE de las filas de prueba de María
       const t0 = performance.now()
       const antes = await maria.from('calificaciones').select('id', { count: 'exact', head: true }).eq('descripcion', DESCRIPCION)
@@ -202,7 +220,7 @@ describe.skipIf(!activa)(`HU-13 · medición por la API: ${FILAS_TXT} filas por 
     }
   }, 30 * MINUTO)
 
-  it(`subir, previsualizar y grabar ${FILAS_TXT} filas nuevas por montos: grabar en 45 s o menos`, async () => {
+  it(SOLO_VISTA ? `subir, previsualizar y descartar ${FILAS_TXT} filas por montos (sin grabar)` : `subir, previsualizar y grabar ${FILAS_TXT} filas nuevas por montos: grabar en 45 s o menos`, async () => {
     expect(instrumentos.length).toBeGreaterThan(0)
     const filas = filasFicticias(instrumentos)
     // El envío más grande ahora es un lote de FILAS_POR_LOTE filas, no el archivo entero
@@ -220,6 +238,19 @@ describe.skipIf(!activa)(`HU-13 · medición por la API: ${FILAS_TXT} filas por 
     if (!pg.ok) throw new Error(`página: ${pg.codigo} ${pg.mensaje}`)
     expect(pg.errores).toEqual([])
     expect(pg.factores.size).toBe(Math.min(FILAS, FILAS_POR_PAGINA))
+    if (SOLO_VISTA) {
+      const linea =
+        `${FILAS} filas, solo vista previa · archivo ${(archivo.size / 1024 / 1024).toFixed(2)} MB · lote más grande ${(envio / 1024 / 1024).toFixed(2)} MB · ` +
+        `subir ${subir} ms · preparar y revisar ${preparar} ms · primera página ${pagina} ms · vista previa ${preparar + pagina} ms`
+      resultados.push(linea)
+      // La pantalla descarta igual; después la carga no deja filas en la preparación
+      const [, descartar] = await medir(() => descartarCargaPreparada(maria, carga))
+      const quedan = await maria.from('carga_preparacion').select('posicion', { count: 'exact', head: true }).eq('carga_id', carga)
+      if (quedan.error) throw quedan.error
+      resultados.push(`descartar ${descartar} ms · filas de la carga en carga_preparacion: ${quedan.count}`)
+      expect(quedan.count).toBe(0)
+      return
+    }
     const [g, grabar] = await medir(() => grabarCargaPreparada(maria, nombre, ruta, carga, FILAS))
     if (!g.ok) throw new Error(`grabar: ${g.codigo} ${g.mensaje}`)
     resultados.push(

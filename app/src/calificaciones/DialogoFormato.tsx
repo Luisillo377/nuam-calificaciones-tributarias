@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
-import { AVISO_SIN_NOMBRES, FORMATO_CSV, REGLAS_ARCHIVO, textoObligatoria, TITULO_FORMATO } from '../lib/formatoCsv'
+import { AVISO_SIN_NOMBRES, FORMATO_CARGA_FACTORES, textoObligatoria, TITULO_FORMATO, type FormatoCarga } from '../lib/formatoCsv'
+import { abrirModal, alCancelar, type EstadoNombres } from './cargaPantalla'
 
 /**
  * HU-12 · «Formato del archivo» (D30 F-3 y F-6, adenda 1). <dialog> nativo con
@@ -18,8 +19,10 @@ import { AVISO_SIN_NOMBRES, FORMATO_CSV, REGLAS_ARCHIVO, textoObligatoria, TITUL
  * tabla se apila en tarjetas con CSS: en el marco solo cabía columna y media y
  * la regla quedaba fuera de la vista (break-ui). Los roles ARIA explícitos
  * mantienen la semántica de tabla cuando el CSS cambia el display.
+ * HU-13 · D31 C-3: el mismo diálogo para los dos formatos; las filas, las
+ * reglas y los textos salen del formato que recibe (por omisión, factores).
  */
-export type EstadoNombres = 'cargando' | 'listo' | 'error'
+export type { EstadoNombres } from './cargaPantalla'
 
 const ENCABEZADOS = ['Orden en el ejemplo', 'Campo', 'Tipo', 'Largo', 'Decimales', 'Obligatorio', 'Ejemplo', 'Regla'] as const
 
@@ -27,11 +30,13 @@ export function DialogoFormato({
   nombres,
   estadoNombres,
   alCerrar,
+  formato = FORMATO_CARGA_FACTORES,
 }: {
   /** numero → nombre oficial (D6); {} mientras carga o si falló. */
   nombres: Record<number, string>
   estadoNombres: EstadoNombres
   alCerrar: () => void
+  formato?: FormatoCarga
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const cerrar = useRef<HTMLButtonElement>(null)
@@ -40,8 +45,7 @@ export function DialogoFormato({
 
   useEffect(() => {
     const d = ref.current
-    if (d && !d.open) d.showModal()
-    cerrar.current?.focus()
+    abrirModal(d, cerrar.current)
     return () => d?.close()
   }, [])
 
@@ -50,10 +54,7 @@ export function DialogoFormato({
       ref={ref}
       className="dialogo dialogo-ancho tarjeta"
       aria-labelledby={titulo}
-      onCancel={(e) => {
-        e.preventDefault()
-        alCerrar()
-      }}
+      onCancel={alCancelar(alCerrar)}
     >
       <div className="dialogo-cabecera">
         <h2 id={titulo} className="dialogo-titulo">
@@ -64,7 +65,7 @@ export function DialogoFormato({
         </button>
       </div>
       <p className="dialogo-texto">
-        Las {FORMATO_CSV.length} columnas que lee «Carga x Factor». El orden es el del ejemplo: las columnas se reconocen por su nombre.
+        Las {formato.columnas.length} columnas que lee «{formato.titulo}». El orden es el del ejemplo: las columnas se reconocen por su nombre.
       </p>
       {estadoNombres === 'error' && (
         <p className="formato-aviso" role="status">
@@ -74,7 +75,7 @@ export function DialogoFormato({
 
       <div className="formato-tabla-marco" tabIndex={0} role="region" aria-labelledby={leyenda}>
         <table className="formato-tabla" role="table">
-          <caption id={leyenda}>Columnas del archivo de factores</caption>
+          <caption id={leyenda}>{formato.leyendaTabla}</caption>
           <thead role="rowgroup">
             <tr role="row">
               {ENCABEZADOS.map((e) => (
@@ -85,7 +86,7 @@ export function DialogoFormato({
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {FORMATO_CSV.map((c) => {
+            {formato.columnas.map((c) => {
               const nombre = c.factor !== undefined ? nombres[c.factor] : undefined
               return (
                 <tr key={c.nombre} role="row">
@@ -123,7 +124,7 @@ export function DialogoFormato({
 
       <h3 className="formato-subtitulo">Reglas del archivo</h3>
       <ul className="formato-reglas">
-        {REGLAS_ARCHIVO.map((r) => (
+        {formato.reglas.map((r) => (
           <li key={r}>{r}</li>
         ))}
       </ul>

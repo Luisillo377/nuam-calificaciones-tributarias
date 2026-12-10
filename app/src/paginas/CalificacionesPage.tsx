@@ -275,6 +275,10 @@ export default function CalificacionesPage({
               <Link to="/calificaciones/carga" className="boton boton-secundario">
                 Carga x Factor
               </Link>
+              {/* HU-13 · D31 C-1 */}
+              <Link to="/calificaciones/carga-montos" className="boton boton-secundario">
+                Carga x Monto
+              </Link>
               <Link to="/calificaciones/nueva" className="boton boton-primario">
                 Ingresar calificación
               </Link>

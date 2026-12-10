@@ -77,7 +77,12 @@ async function token(c: SupabaseClient): Promise<string> {
 async function llamar(cuerpo: unknown, autorizacion?: string) {
   const r = await fetch(FUNCION, {
     method: 'POST',
-    headers: { apikey: clave, 'Content-Type': 'application/json', ...(autorizacion ? { Authorization: `Bearer ${autorizacion}` } : {}) },
+    headers: {
+      apikey: clave,
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:5173',
+      ...(autorizacion ? { Authorization: `Bearer ${autorizacion}` } : {}),
+    },
     body: JSON.stringify(cuerpo),
   })
   return { estado: r.status, cuerpo: (await r.json().catch(() => null)) as { error?: { codigo?: string; campos?: object } } | null }

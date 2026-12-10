@@ -1,4 +1,11 @@
 -- =====================================================================
+-- HISTÓRICO (Z-13, adenda 15 de D31): la migración
+-- 20261208120000_carga_montos_por_lotes.sql borra previsualizar_carga_montos,
+-- grabar_carga_montos y privado.revisar_carga_montos. Este script queda como
+-- evidencia de su adenda y ya NO corre contra la base después de ese push; no
+-- se actualiza. La vista previa y el grabado de montos se prueban ahora en
+-- pruebas_nube.sql (P13-C) y en rendimiento_hu13.apitest.ts.
+-- ---------------------------------------------------------------------
 -- HU-13 · Rendimiento de la carga de montos (D31 C-9 y adenda 1 §2.3)
 --
 -- 10.000 filas con el PEOR CASO de envío: los 30 montos de cada fila con

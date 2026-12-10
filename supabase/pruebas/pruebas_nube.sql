@@ -51,7 +51,68 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
   RETURN SQLSTATE || '|' || coalesce(substring(SQLERRM from '^[A-Z_]+(?::[a-z_0-9]+)?'), SQLERRM);
 END $$;
-GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]), public.t_error(text), public.t_codigo(text) TO authenticated, anon;
+-- Plan real de una consulta (EXPLAIN ANALYZE, BUFFERS) en JSON, para medir bloques (HU-03, B7)
+CREATE FUNCTION public.t_plan(p_sql text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE v jsonb;
+BEGIN
+  EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' || p_sql INTO v;
+  RETURN v -> 0;
+END $$;
+-- Escritura sobre v_bitacora (HU-03, B8): «vista» solo si la rechaza el permiso de
+-- la propia vista (42501 «permission denied for view v_bitacora»); si no, qué pasó.
+CREATE FUNCTION public.t_escribe_vista(p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE p_sql;
+  RETURN 'aceptada';
+EXCEPTION WHEN OTHERS THEN
+  IF SQLSTATE = '42501' AND SQLERRM = 'permission denied for view v_bitacora' THEN RETURN 'vista'; END IF;
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+-- HU-13 · adenda 15 de D31: la vista previa y el grabado de montos pasan por la
+-- tabla de preparación, en lotes de hasta 1.000 filas, como la app. Devuelven lo
+-- mismo que las funciones de un solo JSON que reemplazan.
+CREATE FUNCTION public.t_preparar_montos(p_filas jsonb) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_carga uuid := gen_random_uuid();
+  v_n integer := CASE WHEN jsonb_typeof(p_filas) = 'array' THEN jsonb_array_length(p_filas) ELSE 0 END;
+  i integer := 0;
+BEGIN
+  IF v_n = 0 THEN PERFORM preparar_lote_montos(v_carga, 1, p_filas); END IF;
+  WHILE i < v_n LOOP
+    PERFORM preparar_lote_montos(v_carga, i + 1, (SELECT jsonb_agg(x.e ORDER BY x.o) FROM jsonb_array_elements(p_filas) WITH ORDINALITY AS x(e, o)
+                                                   WHERE x.o > i AND x.o <= i + 1000));
+    i := i + 1000;
+  END LOOP;
+  RETURN v_carga;
+END $$;
+CREATE FUNCTION public.t_previsualizar_montos(p_filas jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_carga uuid := t_preparar_montos(p_filas);
+  v_n integer := (revisar_carga_preparada(v_carga) ->> 'filas')::int;
+  d integer := 1;
+  v_p jsonb;
+  v_err jsonb := '[]';
+  v_fac jsonb := '[]';
+BEGIN
+  WHILE d <= v_n LOOP
+    v_p := pagina_carga_montos(v_carga, d, 200);
+    v_err := v_err || (v_p -> 'errores');
+    v_fac := v_fac || (v_p -> 'factores');
+    d := d + 200;
+  END LOOP;
+  RETURN jsonb_build_object('errores', v_err, 'factores', v_fac);
+END $$;
+CREATE FUNCTION public.t_grabar_montos(p_nombre text, p_ruta text, p_filas jsonb) RETURNS jsonb
+LANGUAGE sql AS $$
+  SELECT grabar_carga_preparada(p_nombre, p_ruta, t_preparar_montos(p_filas), jsonb_array_length(p_filas))
+$$;
+GRANT EXECUTE ON FUNCTION public.t_como(text, text), public.t_debe_fallar(text, text[]), public.t_error(text), public.t_codigo(text),
+                          public.t_preparar_montos(jsonb), public.t_previsualizar_montos(jsonb), public.t_grabar_montos(text, text, jsonb)
+TO authenticated, anon;
 
 DO $prueba$
 DECLARE
@@ -133,6 +194,10 @@ DECLARE
   m_s    bigint;
   m_carga bigint;
   m_sexto bigint;
+  m_cp   uuid;       -- HU-13 · adenda 15
+  m_cp2  uuid;
+  m_cp3  uuid;
+  m_cp4  uuid;
 
   -- agrega una línea OK/FALLA según una condición
 BEGIN
@@ -1414,7 +1479,7 @@ BEGIN
                 (SELECT count(*) FROM bitacora), (SELECT count(*) FROM instrumentos)) INTO m_txt;
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  m_q := previsualizar_carga_montos(m_filas);
+  m_q := t_previsualizar_montos(m_filas);
   SELECT jsonb_agg(factor::numeric(18,8)::text ORDER BY columna) INTO m_q2 FROM calcular_factores(m_filas -> 0 -> 'montos');
   SELECT jsonb_agg(factor::numeric(18,8)::text ORDER BY columna) INTO m_calc FROM calcular_factores(m_filas -> 7 -> 'montos');
   RESET ROLE;
@@ -1442,10 +1507,16 @@ BEGIN
                  THEN 'OK    P13-B (3) cada error en su fila y columna: MERCADO_SIN_CALCULO, INSTRUMENTO_NO_EXISTE, 9 decimales en M8, negativo en M9 y crédito mayor que la suma en M25 (columna y código como campos, mensaje de hoy); solo las filas sin error traen factores'
                  ELSE format('FALLA P13-B (3) errores %s · %s', m_err, m_q -> 'errores') END;
   r := r || CASE WHEN m_txt = m_txt2
-                      AND EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.previsualizar_carga_montos(jsonb)'::regprocedure
-                                     AND provolatile = 's' AND NOT prosecdef)
+                      AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+                                       WHERE ns.nspname IN ('public', 'privado') AND p.prosecdef
+                                         AND p.proname IN ('preparar_lote_montos', 'revisar_carga_preparada', 'pagina_carga_montos',
+                                                           'grabar_carga_preparada', 'descartar_carga_preparada', 'verificar_carga_preparada'))
+                      AND EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.pagina_carga_montos(uuid,integer,integer)'::regprocedure AND provolatile = 's')
+                      AND to_regprocedure('public.previsualizar_carga_montos(jsonb)') IS NULL
+                      AND to_regprocedure('public.grabar_carga_montos(text,text,jsonb)') IS NULL
+                      AND to_regprocedure('privado.revisar_carga_montos(jsonb)') IS NULL
                       AND NOT EXISTS (SELECT 1 FROM instrumentos WHERE nemo = 'TM13NOEX')
-                 THEN 'OK    P13-B (4) la vista previa no escribe nada (calificaciones, factores, cargas, bitácora e instrumentos iguales) y es STABLE y SECURITY INVOKER'
+                 THEN 'OK    P13-B (4) la vista previa por lotes solo escribe en la tabla de preparación (calificaciones, factores, cargas, bitácora e instrumentos iguales); las funciones nuevas son SECURITY INVOKER, la página es STABLE y las de un solo JSON ya no existen'
                  ELSE format('FALLA P13-B (4) antes %s · después %s', m_txt, m_txt2) END;
 
   -- ---------- P13-B (5) · Un solo error: CARGA_CON_ERRORES y nada grabado ---
@@ -1453,7 +1524,7 @@ BEGIN
                 (SELECT count(*) FROM bitacora)) INTO m_txt;
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'prueba_m13.csv', m_ruta,
+  v_txt2 := t_codigo(format('SELECT t_grabar_montos(%L, %L, %L::jsonb)', 'prueba_m13.csv', m_ruta,
                             jsonb_build_array(m_filas -> 0, m_filas -> 1)));
   RESET ROLE;
   SELECT format('%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
@@ -1474,7 +1545,7 @@ BEGIN
      "montos":{"8":"3","9":"1"},"factores":{"8":"1"}}]';
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  m_q := grabar_carga_montos('prueba_m13.csv', m_ruta, m_filas);
+  m_q := t_grabar_montos('prueba_m13.csv', m_ruta, m_filas);
   RESET ROLE;
   m_carga := (m_q ->> 'carga_id')::bigint;
   SELECT id INTO m_k FROM calificaciones WHERE instrumento = 'TM13A' AND secuencia_evento = 151001 AND corredor_id = cx;
@@ -1500,7 +1571,7 @@ BEGIN
            OR NOT EXISTS (SELECT 1 FROM calificaciones WHERE id = m_id AND descripcion = 'PROPIA M13 POR ARCHIVO' AND modificado_en IS NOT NULL)
          THEN 'propia actualizada (factores del cliente ignorados)' END);
   r := r || CASE WHEN m_txt = ''
-                 THEN 'OK    P13-B (6) grabar_carga_montos guarda montos y factores (el ejemplo del HDU con sus 30 montos), crea cargas_masivas tipo MONTO y deja origen ARCHIVO con su carga_id; actualiza la propia por su llave con los factores que calcula la base, no con los del cliente'
+                 THEN 'OK    P13-B (6) grabar_carga_preparada guarda montos y factores (el ejemplo del HDU con sus 30 montos), crea cargas_masivas tipo MONTO y deja origen ARCHIVO con su carga_id; actualiza la propia por su llave con los factores que calcula la base, no con los del cliente'
                  ELSE format('FALLA P13-B (6) %s', m_txt) END;
   r := r || CASE WHEN m_aj IS NOT NULL
                       AND EXISTS (SELECT 1 FROM calificaciones WHERE id = m_aj AND descripcion = 'AJUSTE M13' AND creado_por = MARIA::uuid)
@@ -1534,13 +1605,13 @@ BEGIN
   SELECT count(*) INTO m_n2 FROM calificaciones WHERE corredor_id = cx AND instrumento IN ('TM13A', 'TM13O');
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  m_q := grabar_carga_montos('prueba_m13.csv', m_ruta, m_filas);
+  m_q := t_grabar_montos('prueba_m13.csv', m_ruta, m_filas);
   RESET ROLE;
   SELECT count(*) INTO n FROM bitacora WHERE calificacion_id IN (m_k, m_s, m_aj, m_id) AND valor_anterior ? 'columna';
   m_filas := jsonb_set(m_filas, '{3,montos}', '{"8":"1","9":"1"}');
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  m_q2 := grabar_carga_montos('prueba_m13.csv', m_ruta, m_filas);
+  m_q2 := t_grabar_montos('prueba_m13.csv', m_ruta, m_filas);
   RESET ROLE;
   SELECT count(*) INTO v_n2 FROM bitacora WHERE calificacion_id IN (m_k, m_s, m_aj, m_id) AND valor_anterior ? 'columna';
   SELECT count(*) INTO f8_b FROM bitacora WHERE calificacion_id = m_id AND valor_anterior ? 'columna'
@@ -1559,22 +1630,22 @@ BEGIN
   FOR v_b IN SELECT * FROM (VALUES (JORGE, 'aal1'), (PAULA, 'aal2')) AS t(uid, aal) LOOP
     PERFORM t_como(v_b.uid, v_b.aal);
     SET LOCAL ROLE authenticated;
-    v_txt2 := t_codigo(format('SELECT previsualizar_carga_montos(%L::jsonb)', m_filas));
+    v_txt2 := t_codigo(format('SELECT t_previsualizar_montos(%L::jsonb)', m_filas));
     IF v_txt2 <> '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [%s vista previa → %s]', v_b.uid, v_txt2); END IF;
-    v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'p9.csv', m_ruta, m_filas));
+    v_txt2 := t_codigo(format('SELECT t_grabar_montos(%L, %L, %L::jsonb)', 'p9.csv', m_ruta, m_filas));
     IF v_txt2 <> '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [%s grabar → %s]', v_b.uid, v_txt2); END IF;
     RESET ROLE;
   END LOOP;
   PERFORM t_como(NULL);
   SET LOCAL ROLE anon;
-  v_txt2 := t_codigo(format('SELECT previsualizar_carga_montos(%L::jsonb)', m_filas));
+  v_txt2 := t_codigo(format('SELECT t_previsualizar_montos(%L::jsonb)', m_filas));
   IF v_txt2 NOT LIKE '42501|%' THEN v_txt := v_txt || format(' [anónimo vista previa → %s]', v_txt2); END IF;
-  v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'p9.csv', m_ruta, m_filas));
+  v_txt2 := t_codigo(format('SELECT t_grabar_montos(%L, %L, %L::jsonb)', 'p9.csv', m_ruta, m_filas));
   IF v_txt2 NOT LIKE '42501|%' THEN v_txt := v_txt || format(' [anónimo grabar → %s]', v_txt2); END IF;
   RESET ROLE;
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  v_txt2 := t_codigo(format('SELECT grabar_carga_montos(%L, %L, %L::jsonb)', 'p9.csv', cy || '/2026-12-01_q3bbbbbb_de_y.csv', m_filas));
+  v_txt2 := t_codigo(format('SELECT t_grabar_montos(%L, %L, %L::jsonb)', 'p9.csv', cy || '/2026-12-01_q3bbbbbb_de_y.csv', m_filas));
   IF v_txt2 <> 'P0002|ARCHIVO_NO_ENCONTRADO' THEN v_txt := v_txt || format(' [ruta de Y → %s]', v_txt2); END IF;
   RESET ROLE;
   r := r || CASE WHEN v_txt = '' AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE instrumento = 'TM13A' AND secuencia_evento = 151100)
@@ -1600,7 +1671,7 @@ BEGIN
         INTO f8, f9, f10 FROM realtime.messages;
       PERFORM t_como(MARIA);
       SET LOCAL ROLE authenticated;
-      PERFORM grabar_carga_montos('prueba_p10.csv', m_ruta, m_filas);
+      PERFORM t_grabar_montos('prueba_p10.csv', m_ruta, m_filas);
       RESET ROLE;
       SELECT count(*) FILTER (WHERE topic = 'calificaciones:oficial') - f8, count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cx) - f9,
              count(*) FILTER (WHERE topic = 'calificaciones:corredor:' || cy) - f10
@@ -1624,7 +1695,7 @@ BEGIN
                 FROM generate_series(1, 1000) g);
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
-  m_q := previsualizar_carga_montos(m_filas);
+  m_q := t_previsualizar_montos(m_filas);
   RESET ROLE;
   SELECT count(*), count(*) FILTER (WHERE z.s <> 1), max(z.d), count(DISTINCT a.m)
     INTO n, v_n2, m_num, f8_b
@@ -1641,6 +1712,191 @@ BEGIN
                  ELSE format('FALLA P13-B (12) errores %s · filas %s · suma distinta de 1 %s · diferencia máxima %s · montos distintos %s',
                              jsonb_array_length(m_q -> 'errores'), n, v_n2, m_num, f8_b) END;
 
+
+  -- =================================================================
+  -- HU-13 · Z-13, opciones 1 y 2 (adenda 15 de D31) · P13-C (1) a (8)
+  -- =================================================================
+  m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',
+                                                  'fec_pago', '04-08-2025', 'sec_eve', (170000 + g)::text, 'descripcion', 'C ' || g,
+                                                  'montos', '{"8":"1","11":"3"}'::jsonb))
+                FROM generate_series(1, 3) g);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp := t_preparar_montos(m_filas);
+  RESET ROLE;
+
+  -- ---------- P13-C (1) · RLS de carga_preparacion ---
+  v_txt := '';
+  PERFORM t_como(ANDRES);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM carga_preparacion WHERE carga_id = m_cp;
+  IF n <> 0 THEN v_txt := v_txt || format(' [Andrés ve %s]', n); END IF;
+  v_txt2 := t_debe_fallar('x', ARRAY[format($q$UPDATE carga_preparacion SET montos = '{"8":"2"}' WHERE carga_id = %L$q$, m_cp),
+                                     format($q$DELETE FROM carga_preparacion WHERE carga_id = %L$q$, m_cp)]);
+  IF v_txt2 NOT LIKE 'OK%' THEN v_txt := v_txt || ' [Andrés modifica o borra]'; END IF;
+  v_txt2 := t_debe_fallar('x', ARRAY[format($q$INSERT INTO carga_preparacion (carga_id, posicion, fila, usuario_id, corredor_id, montos)
+                                                VALUES (%L, 9, 99, %L, %s, '{}')$q$, m_cp, MARIA, cx)]);
+  IF v_txt2 NOT LIKE 'OK%' THEN v_txt := v_txt || ' [Andrés inserta como María]'; END IF;
+  v_txt2 := t_codigo(format('SELECT pagina_carga_montos(%L, 1, 10)', m_cp));
+  IF v_txt2 <> 'P0002|CARGA_NO_ENCONTRADA' THEN v_txt := v_txt || format(' [Andrés pide la página → %s]', v_txt2); END IF;
+  RESET ROLE;
+  FOR v_b IN SELECT * FROM (VALUES (JORGE, 'aal1'), (PAULA, 'aal2')) AS t(uid, aal) LOOP
+    PERFORM t_como(v_b.uid, v_b.aal);
+    SET LOCAL ROLE authenticated;
+    SELECT count(*) INTO n FROM carga_preparacion;
+    IF n <> 0 THEN v_txt := v_txt || format(' [%s ve %s]', v_b.uid, n); END IF;
+    v_txt2 := t_debe_fallar('x', ARRAY[format($q$INSERT INTO carga_preparacion (carga_id, posicion, fila, montos) VALUES (%L, 1, 2, '{}')$q$,
+                                              gen_random_uuid())]);
+    IF v_txt2 NOT LIKE 'OK%' THEN v_txt := v_txt || format(' [%s inserta]', v_b.uid); END IF;
+    v_txt2 := t_codigo(format('SELECT preparar_lote_montos(%L, 1, %L::jsonb)', gen_random_uuid(), m_filas));
+    IF v_txt2 <> '42501|SOLO_ANALISTA' THEN v_txt := v_txt || format(' [%s prepara → %s]', v_b.uid, v_txt2); END IF;
+    RESET ROLE;
+  END LOOP;
+  PERFORM t_como(NULL);
+  SET LOCAL ROLE anon;
+  v_txt2 := t_error('SELECT count(*) FROM public.carga_preparacion');
+  IF v_txt2 NOT LIKE '42501|%' THEN v_txt := v_txt || format(' [anónimo lee → %s]', v_txt2); END IF;
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = ''
+                      AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.carga_preparacion'::regclass)
+                      AND (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'carga_preparacion'
+                             AND roles = '{authenticated}'
+                             AND coalesce(qual, with_check) LIKE '%es_analista()%' AND coalesce(qual, with_check) LIKE '%auth.uid()%'
+                             AND coalesce(qual, with_check) LIKE '%mi_corredor()%') = 4
+                      AND NOT has_table_privilege('anon', 'public.carga_preparacion', 'SELECT,INSERT,UPDATE,DELETE')
+                      AND (SELECT count(*) FROM carga_preparacion WHERE carga_id = m_cp) = 3
+                 THEN 'OK    P13-C (1) carga_preparacion: 4 políticas con analista, dueño y corredora; Andrés (Y) no ve, no modifica, no borra ni inserta como María y su página da CARGA_NO_ENCONTRADA; Jorge y Paula no ven ni insertan y reciben SOLO_ANALISTA; el anónimo no tiene permisos'
+                 ELSE format('FALLA P13-C (1)%s', v_txt) END;
+
+  -- ---------- P13-C (2) · Revisión corta y página: solo las filas pedidas, hasta 200 ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_q := revisar_carga_preparada(m_cp);
+  m_q2 := pagina_carga_montos(m_cp, 2, 1);
+  v_txt2 := t_codigo(format('SELECT pagina_carga_montos(%L, 1, 201)', m_cp));
+  RESET ROLE;
+  r := r || CASE WHEN m_q = '{"filas":3,"errores":0,"filas_error":[],"filas_con_error":0}'::jsonb
+                      AND jsonb_array_length(m_q2 -> 'factores') = 1 AND m_q2 -> 'factores' -> 0 ->> 'fila' = '3'
+                      AND m_q2 -> 'factores' -> 0 -> 'f' ->> 0 = '0.25000000' AND m_q2 -> 'factores' -> 0 -> 'f' ->> 3 = '0.75000000'
+                      AND m_q2 -> 'errores' = '[]'::jsonb AND v_txt2 = '22023|CARGA_INVALIDA:pagina'
+                 THEN 'OK    P13-C (2) la revisión responde solo el resumen (3 filas, 0 errores) y la página 2..2 trae solo la fila 3 con sus factores (F8 0,25, F11 0,75); más de 200 filas por página da CARGA_INVALIDA:pagina'
+                 ELSE format('FALLA P13-C (2) revisión %s · página %s · 201 filas %s', m_q, m_q2, v_txt2) END;
+
+  -- ---------- P13-C (3) · Un lote perdido: CARGA_INCOMPLETA y nada grabado ---
+  SELECT format('%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
+                (SELECT count(*) FROM bitacora)) INTO m_txt;
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp2 := gen_random_uuid();
+  PERFORM preparar_lote_montos(m_cp2, 1, jsonb_build_array(m_filas -> 0, m_filas -> 1));
+  PERFORM preparar_lote_montos(m_cp2, 4, jsonb_build_array(m_filas -> 2));
+  v_txt := t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 3)', 'c3.csv', m_ruta, m_cp2))
+           || ' ' || t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 4)', 'c3.csv', m_ruta, m_cp2))
+           || ' ' || t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 2)', 'c3.csv', m_ruta, m_cp2));
+  m_cp3 := gen_random_uuid();
+  PERFORM preparar_lote_montos(m_cp3, 1, jsonb_build_array(m_filas -> 0, m_filas -> 1));
+  v_txt := v_txt || ' ' || t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 3)', 'c3.csv', m_ruta, m_cp3));
+  RESET ROLE;
+  SELECT format('%s/%s/%s/%s', (SELECT count(*) FROM calificaciones), (SELECT count(*) FROM factores), (SELECT count(*) FROM cargas_masivas),
+                (SELECT count(*) FROM bitacora)) INTO m_txt2;
+  r := r || CASE WHEN v_txt = '22023|CARGA_INCOMPLETA:1 22023|CARGA_INCOMPLETA:1 22023|CARGA_INCOMPLETA:0 22023|CARGA_INCOMPLETA:1'
+                      AND m_txt = m_txt2 AND NOT EXISTS (SELECT 1 FROM calificaciones WHERE instrumento = 'TM13R' AND secuencia_evento BETWEEN 170001 AND 170003)
+                 THEN 'OK    P13-C (3) un lote perdido nunca se graba: con las filas 1, 2 y 4 el total 3 y el 4 dan CARGA_INCOMPLETA (falta 1), el total 2 también (sobra la 4) y una carga sin su último lote igual; nada se escribe'
+                 ELSE format('FALLA P13-C (3) %s · antes %s · después %s', v_txt, m_txt, m_txt2) END;
+
+  -- ---------- P13-C (4) · La carga ya no existe: CARGA_NO_ENCONTRADA ---
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp4 := gen_random_uuid();
+  v_txt := t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 3)', 'c4.csv', m_ruta, m_cp4))
+           || ' ' || t_codigo(format('SELECT pagina_carga_montos(%L, 1, 10)', m_cp4))
+           || ' ' || t_codigo(format('SELECT revisar_carga_preparada(%L)', m_cp4))
+           || ' ' || t_codigo(format('SELECT pagina_carga_montos(%L, 1, 10)', m_cp));   -- m_cp quedó reemplazada por las cargas de (3)
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = 'P0002|CARGA_NO_ENCONTRADA P0002|CARGA_NO_ENCONTRADA P0002|CARGA_NO_ENCONTRADA P0002|CARGA_NO_ENCONTRADA'
+                 THEN 'OK    P13-C (4) una carga que no existe o que otra carga reemplazó da CARGA_NO_ENCONTRADA al grabar, al pedir una página y al revisar'
+                 ELSE format('FALLA P13-C (4) %s', v_txt) END;
+
+  -- ---------- P13-C (5) · Limpieza sin pg_cron: una carga nueva borra las otras del analista y sus viejas ---
+  -- Como postgres: una carga vieja de María (3 horas) y una de Andrés.
+  m_cp4 := gen_random_uuid();
+  INSERT INTO carga_preparacion (carga_id, posicion, fila, usuario_id, corredor_id, montos, creado_en)
+  VALUES (m_cp4, 1, 2, MARIA::uuid, cx, '{}', now() - interval '3 hours');
+  m_cp := gen_random_uuid();
+  INSERT INTO carga_preparacion (carga_id, posicion, fila, usuario_id, corredor_id, montos)
+  VALUES (m_cp, 1, 2, ANDRES::uuid, cy, '{}');
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  -- un segundo lote de una carga en curso no borra nada
+  PERFORM preparar_lote_montos(m_cp3, 3, jsonb_build_array(m_filas -> 2));
+  SELECT count(*) INTO n FROM carga_preparacion;                 -- m_cp3 (3) y la vieja (1); m_cp2 ya la borró m_cp3 en (3)
+  m_cp2 := gen_random_uuid();
+  PERFORM preparar_lote_montos(m_cp2, 1, m_filas);               -- carga nueva
+  SELECT count(*) INTO v_n2 FROM carga_preparacion;
+  RESET ROLE;
+  r := r || CASE WHEN n = 4 AND v_n2 = 3
+                      AND (SELECT count(*) FROM carga_preparacion WHERE carga_id = m_cp2) = 3
+                      AND (SELECT count(*) FROM carga_preparacion WHERE carga_id = m_cp) = 1
+                      AND NOT EXISTS (SELECT 1 FROM carga_preparacion WHERE carga_id = m_cp4)
+                 THEN 'OK    P13-C (5) sin pg_cron: el segundo lote de una carga en curso no borra nada; una carga nueva borra las otras cargas de María y la suya de hace 3 horas, y la de Andrés sigue intacta'
+                 ELSE format('FALLA P13-C (5) antes de la nueva %s (esperado 4) · después %s (esperado 3)', n, v_n2) END;
+
+  -- ---------- P13-C (6) · Llave repetida entre dos lotes ---
+  m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',
+                                                  'fec_pago', '05-08-2025', 'sec_eve', (171000 + CASE WHEN g = 1001 THEN 1 ELSE g END)::text,
+                                                  'descripcion', 'C6 ' || g, 'montos', '{"8":"1"}'::jsonb) ORDER BY g)
+                FROM generate_series(1, 1001) g);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp := t_preparar_montos(m_filas);
+  m_q := revisar_carga_preparada(m_cp);
+  m_q2 := pagina_carga_montos(m_cp, 1001, 1);
+  v_txt := t_codigo(format('SELECT grabar_carga_preparada(%L, %L, %L, 1001)', 'c6.csv', m_ruta, m_cp));
+  RESET ROLE;
+  r := r || CASE WHEN m_q ->> 'filas' = '1001' AND m_q -> 'filas_error' = '[1002]'::jsonb AND (m_q ->> 'filas_con_error')::int = 1
+                      AND m_q2 -> 'errores' -> 0 ->> 'codigo' = 'LLAVE_REPETIDA' AND m_q2 -> 'errores' -> 0 ->> 'fila' = '1002'
+                      AND m_q2 -> 'factores' = '[]'::jsonb AND v_txt = '22023|CARGA_CON_ERRORES:1'
+                 THEN 'OK    P13-C (6) la llave de la fila 1002 (segundo lote) repite la de la fila 2 (primer lote): la revisión la marca con LLAVE_REPETIDA y el grabado responde CARGA_CON_ERRORES:1'
+                 ELSE format('FALLA P13-C (6) revisión %s · página %s · grabar %s', m_q - 'filas_error', m_q2, v_txt) END;
+
+  -- ---------- P13-C (7) · Límites de los lotes ---
+  m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'montos', '{}'::jsonb)) FROM generate_series(1, 1001) g);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp := gen_random_uuid();
+  v_txt := t_codigo(format('SELECT preparar_lote_montos(%L, 1, %L::jsonb)', m_cp, m_filas))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 10000, %L::jsonb)', m_cp, '[{"fila":"2"},{"fila":"3"}]'))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 0, %L::jsonb)', m_cp, '[{"fila":"2"}]'))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(NULL, 1, %L::jsonb)', '[{"fila":"2"}]'));
+  PERFORM preparar_lote_montos(m_cp, 1, '[{"fila":"2"}]');
+  v_txt := v_txt || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 2, %L::jsonb)', m_cp, '[{"fila":"2"}]'))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 1, %L::jsonb)', m_cp, '[{"fila":"3"}]'))
+           || ' ' || t_codigo(format('SELECT preparar_lote_montos(%L, 2, %L::jsonb)', m_cp, jsonb_build_array(jsonb_build_object('fila', '3', 'descripcion', repeat('x', 1001)))));
+  RESET ROLE;
+  r := r || CASE WHEN v_txt = '22023|CARGA_INVALIDA:lote 22023|CARGA_DEMASIADO_GRANDE 22023|CARGA_DEMASIADO_GRANDE 22023|CARGA_INVALIDA:carga 22023|CARGA_INVALIDA:fila 22023|CARGA_INVALIDA:fila 22023|CARGA_INVALIDA:filas'
+                 THEN 'OK    P13-C (7) límites: un lote de 1.001 filas, pasar de la posición 10.000 o empezar en 0, la carga sin id, una línea o una posición repetida entre lotes y un campo de más de 1.000 caracteres se rechazan con su código'
+                 ELSE format('FALLA P13-C (7) %s', v_txt) END;
+
+  -- ---------- P13-C (8) · Grabar borra la carga preparada; descartar también ---
+  m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',
+                                                  'fec_pago', '06-08-2025', 'sec_eve', (172000 + g)::text, 'descripcion', 'C8 ' || g,
+                                                  'montos', '{"8":"1","11":"3"}'::jsonb))
+                FROM generate_series(1, 3) g);
+  PERFORM t_como(MARIA);
+  SET LOCAL ROLE authenticated;
+  m_cp := t_preparar_montos(m_filas);
+  m_q := grabar_carga_preparada('c8.csv', m_ruta, m_cp, 3);
+  SELECT count(*) INTO n FROM carga_preparacion WHERE carga_id = m_cp;
+  m_cp2 := t_preparar_montos(m_filas);
+  PERFORM descartar_carga_preparada(m_cp2);
+  SELECT count(*) INTO v_n2 FROM carga_preparacion WHERE carga_id = m_cp2;
+  RESET ROLE;
+  r := r || CASE WHEN (m_q ->> 'insertadas')::int = 3 AND n = 0 AND v_n2 = 0
+                      AND (SELECT count(*) FROM calificaciones c JOIN factores f ON f.calificacion_id = c.id
+                            WHERE c.instrumento = 'TM13R' AND c.secuencia_evento BETWEEN 172001 AND 172003 AND c.corredor_id = cx
+                              AND ((f.columna = 8 AND f.factor = 0.25 AND f.monto = 1) OR (f.columna = 11 AND f.factor = 0.75 AND f.monto = 3))) = 6
+                 THEN 'OK    P13-C (8) grabar_carga_preparada graba las 3 filas con montos y factores calculados por la base y borra la carga preparada; descartar_carga_preparada borra la otra'
+                 ELSE format('FALLA P13-C (8) grabar %s · quedan %s · descartada quedan %s', m_q, n, v_n2) END;
 
   -- ---------- S2 · Andrés (Corredora Y) contra los datos de X (HU-02) ----
   PERFORM t_como(ANDRES);
@@ -1996,6 +2252,74 @@ BEGIN
   r := r || CASE WHEN n = 1 THEN 'OK    B3g la foto del INSERT al confirmar: Creó, Manual, María, TB3G y factores.8 = "0.60000000"'
                  ELSE format('FALLA B3g %s filas con la foto completa', n) END;
   RESET ROLE;
+
+  -- B7 · La pantalla de la bitácora pide la página con count=exact (consulta.ts).
+  -- PostgREST cuenta con «SELECT 1 FROM v_bitacora WHERE …» sobre TODO el rango.
+  -- Ese conteo no puede leer la fila completa de cada registro: con el volumen de
+  -- las mediciones de la Z-13 (más de 60.000 registros en la semana) leía ~39.000
+  -- bloques del heap y superaba los 8 s del rol authenticated (500 del 9-dic).
+  -- Se mide con el volumen REAL de la nube: la bitácora es inmutable, así que el
+  -- rango fijo 1-dic a 10-dic no cambia. Si no hay volumen, la prueba falla (no pasa en vacío).
+  SELECT count(*) INTO n FROM bitacora WHERE fecha_hora >= '2026-12-01T03:00Z' AND fecha_hora < '2026-12-10T03:00Z';
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  FOR i IN 1..3 LOOP
+    v_txt := (ARRAY['',                                                -- la semana sin filtros (la pantalla al abrir)
+                    $f$ AND "public"."v_bitacora"."accion" = 'DELETE'$f$,  -- filtro Acción
+                    $f$ AND "public"."v_bitacora"."corredor_id" IS NULL$f$  -- filtro «Bolsa (sin corredora)»
+                   ])[i];
+    v_txt2 := (ARRAY['sin filtros', 'y Acción = Eliminó', 'y Bolsa (sin corredora)'])[i];
+    v_json := t_plan(format($q$
+      WITH pgrst_source AS ( SELECT "public"."v_bitacora".* FROM "public"."v_bitacora"
+        WHERE "public"."v_bitacora"."fecha_hora" >= '2026-12-01T03:00Z' AND "public"."v_bitacora"."fecha_hora" < '2026-12-10T03:00Z'%1$s
+        ORDER BY "public"."v_bitacora"."fecha_hora" DESC, "public"."v_bitacora"."id" DESC LIMIT 50 OFFSET 0 ),
+      pgrst_source_count AS ( SELECT 1 FROM "public"."v_bitacora"
+        WHERE "public"."v_bitacora"."fecha_hora" >= '2026-12-01T03:00Z' AND "public"."v_bitacora"."fecha_hora" < '2026-12-10T03:00Z'%1$s )
+      SELECT (SELECT pg_catalog.count(*) FROM pgrst_source_count) AS total_result_set,
+             pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), '[]') AS body
+        FROM ( SELECT * FROM pgrst_source ) _postgrest_t$q$, v_txt));
+    v_n2 := (v_json #>> '{Plan,Shared Hit Blocks}')::bigint + (v_json #>> '{Plan,Shared Read Blocks}')::bigint;
+    r := r || CASE WHEN n >= 50000 AND v_n2 <= 5000
+                   THEN format('OK    B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 5.000)', v_txt2, v_n2, n)
+                   ELSE format('FALLA B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 5.000; mínimo 50.000 registros)', v_txt2, v_n2, n) END;
+  END LOOP;
+  RESET ROLE;
+
+  -- B8 · Sin JOIN, v_bitacora es una vista simple y Postgres la marca como
+  -- actualizable (db:types le genera Insert/Update). Lo que la protege es el
+  -- permiso: authenticated solo tiene SELECT. INSERT, UPDATE y DELETE sobre la
+  -- vista deben chocar con «permission denied for view v_bitacora» (42501) para
+  -- los tres roles. El control da GRANT de escritura (revertido) y comprueba que
+  -- la prueba lo detecta: con el GRANT, ninguna sentencia se rechaza en la vista.
+  SELECT max(id) INTO v_id FROM bitacora;
+  FOR i IN 1..3 LOOP
+    IF i = 1 THEN PERFORM t_como(JORGE); v_txt2 := 'el auditor';
+    ELSIF i = 2 THEN PERFORM t_como(PAULA, 'aal2'); v_txt2 := 'la administradora (aal2)';
+    ELSE PERFORM t_como(MARIA); v_txt2 := 'la analista'; END IF;
+    SET LOCAL ROLE authenticated;
+    SELECT string_agg(x.op || ': ' || x.res, ' · ') FILTER (WHERE x.res <> 'vista'), count(*) FILTER (WHERE x.res = 'vista')
+      INTO v_txt, n
+      FROM (VALUES
+        ('INSERT', t_escribe_vista($q$INSERT INTO public.v_bitacora (accion, origen) VALUES ('INSERT', 'MANUAL')$q$)),
+        ('UPDATE', t_escribe_vista(format($q$UPDATE public.v_bitacora SET accion = 'DELETE' WHERE id = %s$q$, v_id))),
+        ('DELETE', t_escribe_vista(format($q$DELETE FROM public.v_bitacora WHERE id = %s$q$, v_id)))) AS x(op, res);
+    RESET ROLE;
+    r := r || CASE WHEN n = 3 THEN format('OK    B8 %s no puede insertar, modificar ni eliminar por v_bitacora (42501 en la vista)', v_txt2)
+                   ELSE format('FALLA B8 %s escribe o choca en otro lado por v_bitacora: %s', v_txt2, v_txt) END;
+  END LOOP;
+  -- Control: con GRANT de escritura a la vista, B8 tiene que dejar de ver el rechazo.
+  GRANT INSERT, UPDATE, DELETE ON public.v_bitacora TO authenticated;
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) FILTER (WHERE x.res = 'vista') INTO n
+    FROM (VALUES
+      (t_escribe_vista($q$INSERT INTO public.v_bitacora (accion, origen) VALUES ('INSERT', 'MANUAL')$q$)),
+      (t_escribe_vista(format($q$UPDATE public.v_bitacora SET accion = 'DELETE' WHERE id = %s$q$, v_id))),
+      (t_escribe_vista(format($q$DELETE FROM public.v_bitacora WHERE id = %s$q$, v_id)))) AS x(res);
+  RESET ROLE;
+  REVOKE INSERT, UPDATE, DELETE ON public.v_bitacora FROM authenticated;
+  r := r || CASE WHEN n = 0 THEN 'OK    B8 control: con GRANT de escritura a la vista, B8 lo detecta (0 de 3 rechazos en la vista)'
+                 ELSE format('FALLA B8 control: con GRANT de escritura, %s de 3 siguen rechazadas en la vista; la prueba no lo detectaría', n) END;
 
   -- ---------- S8 · RF-02: cerrar sesión invalida el token anterior -----
   PERFORM t_como(MARIA);

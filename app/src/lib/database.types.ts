@@ -181,6 +181,73 @@ export type Database = {
           },
         ]
       }
+      carga_preparacion: {
+        Row: {
+          carga_id: string
+          corredor_id: number
+          creado_en: string
+          descripcion: string | null
+          ejercicio: string | null
+          errores: Json | null
+          fec_pago: string | null
+          fila: number
+          mercado: string | null
+          montos: NonNullable<Json>
+          nemo: string | null
+          posicion: number
+          sec_eve: string | null
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          carga_id: string
+          corredor_id?: number
+          creado_en?: string
+          descripcion?: string | null
+          ejercicio?: string | null
+          errores?: Json | null
+          fec_pago?: string | null
+          fila: number
+          mercado?: string | null
+          montos: NonNullable<Json>
+          nemo?: string | null
+          posicion: number
+          sec_eve?: string | null
+          usuario_id?: string
+        }
+        Update: {
+          carga_id?: string
+          corredor_id?: number
+          creado_en?: string
+          descripcion?: string | null
+          ejercicio?: string | null
+          errores?: Json | null
+          fec_pago?: string | null
+          fila?: number
+          mercado?: string | null
+          montos?: NonNullable<Json>
+          nemo?: string | null
+          posicion?: number
+          sec_eve?: string | null
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carga_preparacion_corredor_id_fkey"
+            columns: ["corredor_id"]
+            isOneToOne: false
+            referencedRelation: "corredores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carga_preparacion_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cargas_masivas: {
         Row: {
           corredor_id: number | null
@@ -497,6 +564,40 @@ export type Database = {
           valor_nuevo: Json | null
         }
         ComputedFields: never
+        Insert: {
+          accion?: string | null
+          calificacion_id?: number | null
+          corredor_id?: number | null
+          corredor_nombre?: never
+          ejercicio?: never
+          fecha_hora?: string | null
+          id?: number | null
+          instrumento?: never
+          mercado?: never
+          origen?: Database["public"]["Enums"]["origen_calif"] | null
+          secuencia_evento?: never
+          usuario_id?: string | null
+          usuario_nombre?: never
+          valor_anterior?: never
+          valor_nuevo?: never
+        }
+        Update: {
+          accion?: string | null
+          calificacion_id?: number | null
+          corredor_id?: number | null
+          corredor_nombre?: never
+          ejercicio?: never
+          fecha_hora?: string | null
+          id?: number | null
+          instrumento?: never
+          mercado?: never
+          origen?: Database["public"]["Enums"]["origen_calif"] | null
+          secuencia_evento?: never
+          usuario_id?: string | null
+          usuario_nombre?: never
+          valor_anterior?: never
+          valor_nuevo?: never
+        }
         Relationships: [
           {
             foreignKeyName: "bitacora_corredor_id_fkey"
@@ -709,6 +810,10 @@ export type Database = {
           monto: number
         }[]
       }
+      descartar_carga_preparada: {
+        Args: { p_carga: string }
+        Returns: undefined
+      }
       eliminar_calificacion: {
         Args: { p_id: number; p_version: string }
         Returns: undefined
@@ -721,8 +826,13 @@ export type Database = {
         Args: { p_filas: Json; p_nombre_archivo: string; p_ruta: string }
         Returns: Json
       }
-      grabar_carga_montos: {
-        Args: { p_filas: Json; p_nombre_archivo: string; p_ruta: string }
+      grabar_carga_preparada: {
+        Args: {
+          p_carga: string
+          p_nombre_archivo: string
+          p_ruta: string
+          p_total: number
+        }
         Returns: Json
       }
       ingresar_por_factores: {
@@ -748,7 +858,14 @@ export type Database = {
         Args: { p_cambios: Json; p_id: number; p_montos: Json }
         Returns: number
       }
-      previsualizar_carga_montos: { Args: { p_filas: Json }; Returns: Json }
+      pagina_carga_montos: {
+        Args: { p_cantidad: number; p_carga: string; p_desde: number }
+        Returns: Json
+      }
+      preparar_lote_montos: {
+        Args: { p_carga: string; p_filas: Json; p_inicio: number }
+        Returns: Json
+      }
       publicar_por_factores: {
         Args: { p_cabecera: Json; p_factores: Json }
         Returns: Json
@@ -765,6 +882,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      revisar_carga_preparada: { Args: { p_carga: string }; Returns: Json }
       rut_valido: { Args: { p_rut: string }; Returns: boolean }
       sesion_vigente: { Args: Record<PropertyKey, never>; Returns: boolean }
       validar_carga_factores: { Args: { p_filas: Json }; Returns: Json }

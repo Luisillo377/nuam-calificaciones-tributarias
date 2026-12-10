@@ -1662,6 +1662,25 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 3. **Carga por factores (HU-11):** envía todo el archivo en un solo JSON, igual que los montos. El programador calcula sin la nube el peso de un envío de 10.000 filas y revisa qué mediciones por la API existen. Si es del mismo orden (~10 MB), se le aplica el mismo patrón después de la HU-13, antes de la demostración.
 4. Sin `db push` hasta que el Tech Lead revise la migración y el usuario dé su OK.
 
+**Adenda 16 del 10-dic-2026: plan B de la Z-13, decidido por el usuario: optimizar y medir.**
+
+**Lo que muestran los datos** (`docs/03_construccion/auditorias/HU-13_Z13_plan_post_push.md` §6 y diagnóstico de solo lectura del 9 y 10-dic):
+- Medición por la API con 10.000 filas después del push de la 1+2: vista previa 14,7 s y 28,9 s; grabado 42,2 s (cumple) y 69,7 s (no cumple). La tercera corrida no se hizo: la vista previa ya superaba los 5 s en las dos.
+- Grabado: el trigger diferido de bitácora toma 16–20 s (10.000 llamadas a `fn_foto_calificacion` y el índice GIN). El resto de la función varía entre 21 y 44,5 s según el estado de la instancia Nano.
+- Vista previa: los lotes suman más de 1 s de red cada uno, y `revisar_carga_preparada` sola toma 4,3–5,0 s.
+- Realtime no influye en el grabado: emite 2 mensajes por grabado. Los ~31.000 mensajes del 7-dic salieron de las limpiezas fila por fila.
+- Cada corrida de 10.000 filas, con su limpieza, deja ~32 MB permanentes en la bitácora. La base está en 215 MB.
+
+**Decisión** (el usuario eligió la opción recomendada):
+1. **Se optimiza antes de tocar el límite:**
+   - **(a)** La bitácora de una carga se escribe en bloque. Las filas de bitácora tienen que quedar idénticas a las de hoy: una por calificación, con la misma acción, el mismo origen y la misma foto. Una prueba de equivalencia lo compara. Las operaciones de una sola calificación no cambian.
+   - **(b)** Los lotes de la vista previa se envían en paralelo, con un máximo acotado de envíos simultáneos, y se optimiza `revisar_carga_preparada` con EXPLAIN ANALYZE en transacciones revertidas.
+   - **(c)** Las filas de cada medición se limpian en una sola sentencia, no fila por fila. La bitácora registra igual cada eliminación.
+2. **Medición:** 3 corridas de 10.000 filas por la API, tomando la mediana, con la regla de tamaño: VACUUM después de cada corrida y detenerse si la base pasa de 380 MB o queda en solo lectura. Metas sin cambios: vista previa ≤ 5 s y grabado ≤ 45 s.
+3. **Si la mediana no cumple, se baja el límite sin volver a preguntar.** El nuevo valor es el mayor que cumpla según la escala medida. Se confirma con 3 corridas a ese límite y queda documentado como restricción del plan Free de Supabase en la sección técnica del informe. No se contrata el plan Pro.
+4. **HU-11:** `grabar_filas_carga` es común a montos y factores, así que la bitácora en bloque la beneficia de inmediato. El patrón por lotes de la HU-11 se programa después de esta medición, antes de la demostración del 16-dic.
+5. Sin `db push` hasta que el Tech Lead revise la migración y el usuario dé su OK.
+
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
 **Contexto.** El docente subió dos pautas:
@@ -1723,6 +1742,7 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por mayor resto, D3 pedía eliminación lógica con versionado, y D4 aceptaba los alias `ACN` y `ACCIONES`. Esas versiones quedaron reemplazadas por el informe y no deben usarse. Excepción: el **ajuste por mayor resto** vuelve el 5-dic-2026, solo para calcular desde montos y con la validación Σ F8–F16 (adenda de D1). La regla Σ F8–F19 sigue reemplazada.
 
 ## Pendientes
-- Z de rendimiento de la HU-13: diagnóstico Z-13 en curso (adenda 13 de D31).
+- Z de rendimiento de la HU-13: optimizar y medir según la adenda 16 de D31 (bitácora en bloque, vista previa en paralelo, 3 corridas con mediana; si no cumple, se baja el límite).
+- `ix_bitacora_jsonb` (38 MB, sin usos): decidir si se elimina (anotado en el PR #20).
 - Confirmar con el docente el código del curso para la portada: TIHI43 o TIHV43 (D32).
 - Preguntas del Anexo A del informe.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fuente from './csv.ts?raw'
-import { COLUMNAS_CSV, ENCABEZADO_EJEMPLO, leerCsv } from './csv'
+import { COLUMNAS_CSV, ENCABEZADO_EJEMPLO, leerCsv, neutralizarFormula } from './csv'
 
 // Q7 · HU-11 · csv.ts (D27 A-2, A-3 y A-4)
 
@@ -155,5 +155,30 @@ describe('Q7 · límites y rendimiento (D7)', () => {
   it('más de 10.000 filas es un error de archivo', () => {
     const r = leerCsv(diezMil() + '\r\n' + linea(['2025', 'AC', 'ADP', '02-01-2025', '999999', 'UNA MÁS']), HOY)
     expect(r.erroresArchivo).toEqual(['El archivo tiene 10.001 filas; el máximo es 10.000.'])
+  })
+})
+
+describe('HU-15 · A03-c neutralizarFormula (Código 6 EV2)', () => {
+  it.each([
+    ["=CMD|' /C calc'!A0", "'=CMD|' /C calc'!A0"],
+    ['=HYPERLINK("http://evil.example","clic")', '\'=HYPERLINK("http://evil.example","clic")'],
+    ['+1+1', "'+1+1"],
+    ['-2+3', "'-2+3"],
+    ['@SUM(1+1)', "'@SUM(1+1)"],
+    ['\t=1+1', "'\t=1+1"],
+    ['\r=1+1', "'\r=1+1"],
+  ])('neutraliza prefijo peligroso: %j', (entrada, esperado) => {
+    expect(neutralizarFormula(entrada)).toBe(esperado)
+  })
+
+  it.each([
+    ['DIVIDENDO US$ 1,54', 'DIVIDENDO US$ 1,54'],
+    ['DIVIDENDO; INF "A"', 'DIVIDENDO; INF "A"'],
+    ['', ''],
+    ['DIVIDENDO A-B = 10', 'DIVIDENDO A-B = 10'],
+    [' =1+1', ' =1+1'],
+    ['\n=1+1', '\n=1+1'],
+  ])('deja intactos valores fuera del Código 6: %j', (entrada, esperado) => {
+    expect(neutralizarFormula(entrada)).toBe(esperado)
   })
 })

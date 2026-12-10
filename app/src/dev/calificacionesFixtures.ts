@@ -9,13 +9,16 @@
  */
 import {
   COLUMNAS_FACTOR,
+  LOTE_EXPORTACION,
   POR_PAGINA,
+  TOPE_EXPORTACION,
   rangoDePagina,
   ultimaPagina,
   type CatalogosGrilla,
   type FilaCalificacion,
   type FiltrosCalificaciones,
   type ResultadoConsulta,
+  type ResultadoExportacion,
 } from '../calificaciones/consulta'
 import type { FuenteCalificaciones } from '../calificaciones/fuente'
 
@@ -135,6 +138,30 @@ export function fuenteCalificacionesDePrueba(caso: Caso, soloOficiales = false):
       const p = Math.min(pagina, ultimaPagina(d.total))
       const [desde, hasta] = rangoDePagina(p)
       return { ok: true, filas: d.filas(desde, hasta).slice(0, POR_PAGINA), total: d.total, pagina: p }
+    },
+    exportar: async (f, opciones = {}): Promise<ResultadoExportacion> => {
+      const lote = opciones.lote ?? LOTE_EXPORTACION
+      const tope = opciones.tope ?? TOPE_EXPORTACION
+      await new Promise((r) => setTimeout(r, 200))
+      if (opciones.senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+      if (caso === 'error') return { ok: false, motivo: 'red', mensaje: 'No se pudo exportar el archivo. Revisa tu conexión e intenta de nuevo.' }
+      const d = datos(caso, f, soloOficiales)
+      if (d.total > tope) {
+        return {
+          ok: false,
+          motivo: 'limite',
+          mensaje: `El resultado tiene ${d.total.toLocaleString('es-CL')} filas y supera el máximo de ${tope.toLocaleString('es-CL')}; acota los filtros para exportar.`,
+        }
+      }
+      const acumuladas: FilaCalificacion[] = []
+      for (let desde = 0; desde < d.total; desde += lote) {
+        if (opciones.senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+        const bloque = d.filas(desde, Math.min(desde + lote - 1, d.total - 1))
+        acumuladas.push(...bloque)
+        opciones.alAvanzar?.(acumuladas.length, d.total)
+        if (bloque.length < lote) break
+      }
+      return { ok: true, filas: acumuladas, total: acumuladas.length }
     },
     catalogos: async () => CATALOGOS,
     suscribir: () => () => {},

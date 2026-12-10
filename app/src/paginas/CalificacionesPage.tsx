@@ -18,6 +18,13 @@ import {
 } from '../calificaciones/consulta'
 import { FUENTE_CALIFICACIONES, type FuenteCalificaciones } from '../calificaciones/fuente'
 import { FUENTE_MANTENCION, type FuenteMantencion } from '../calificaciones/fuenteMantencion'
+import {
+  TOPE_EXPORTACION,
+  ejecutarExportacion,
+  estadoBotonExportar,
+  textoExportado,
+  type ProgresoExportacion,
+} from '../calificaciones/exportar'
 import { estadoAcciones, estadoAccionesAdmin, NOTA_PUBLICAR, seleccionVigente } from '../calificaciones/seleccion'
 import { DialogoEliminar } from '../calificaciones/DialogoEliminar'
 import { LeyendaOrigen } from '../calificaciones/LeyendaOrigen'
@@ -25,6 +32,7 @@ import { etiquetasOrigen } from '../calificaciones/origen'
 import { Aviso } from '../componentes/PantallaAcceso'
 import { Ayuda } from '../componentes/Ayuda'
 import { Cargando } from '../componentes/Cargando'
+import { descargarArchivo } from '../lib/descarga'
 import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../lib/formato'
 
 /**
@@ -32,6 +40,7 @@ import { celdaFactor, celdaFactorActualizacion, factorFueraDeRango } from '../li
  * HU-08 · D25 E-6: el analista selecciona una fila y la modifica o la elimina.
  * HU-09 · D26 O-3 y O-4: el origen se lee con texto («Manual» + «Ajuste») y una leyenda única.
  * HU-14 · D29 P-1: el administrador selecciona una oficial para Corregir o Retirar, y publica una nueva.
+ * HU-15 · RF-18/RF-19: el auditor consulta en solo lectura y exporta lo filtrado a CSV con fórmulas neutralizadas.
  * La RLS de la base decide qué filas ve cada rol; la página no decide permisos.
  */
 
@@ -91,6 +100,10 @@ export default function CalificacionesPage({
   // HU-08 · E-6 y HU-14 · P-1: una fila seleccionada a la vez (el analista y el administrador).
   const [seleccion, setSeleccion] = useState<number | null>(null)
   const [eliminando, setEliminando] = useState<{ fila: FilaCalificacion; modo: 'eliminar' | 'retirar' } | null>(null)
+  // HU-15 · RF-19: exportación paginada a CSV del auditor, cancelable al cambiar filtros o desmontar.
+  const [exportando, setExportando] = useState<ProgresoExportacion | null>(null)
+  const [avisoExportar, setAvisoExportar] = useState<{ tono: 'info' | 'error'; texto: string } | null>(null)
+  const abortarExportacion = useRef<AbortController | null>(null)
   const grupoSeleccion = useId()
   const esRecarga = useRef(false)
   const botonFiltros = useRef<HTMLButtonElement>(null)
@@ -172,6 +185,10 @@ export default function CalificacionesPage({
       e?.preventDefault()
       const invalido = validarFiltros(borrador)
       if (invalido) return setErrorFiltro(invalido)
+      abortarExportacion.current?.abort()
+      abortarExportacion.current = null
+      setExportando(null)
+      setAvisoExportar(null)
       setErrorFiltro(null)
       setEstado({ tipo: 'cargando' })
       setAplicados({ ...borrador })
@@ -183,6 +200,10 @@ export default function CalificacionesPage({
 
   const limpiar = useCallback(() => {
     const f = filtrosPorDefecto(new Date(), catalogos.mercados)
+    abortarExportacion.current?.abort()
+    abortarExportacion.current = null
+    setExportando(null)
+    setAvisoExportar(null)
     setBorrador(f)
     setErrorFiltro(null)
     setEstado({ tipo: 'cargando' })
@@ -190,6 +211,40 @@ export default function CalificacionesPage({
     setPagina(1)
     setHojaAbierta(false)
   }, [catalogos.mercados])
+
+  // Si la página se desmonta o cambian los filtros aplicados, se cancela cualquier exportación en curso.
+  useEffect(() => {
+    return () => {
+      abortarExportacion.current?.abort()
+      abortarExportacion.current = null
+    }
+  }, [aplicados])
+
+  const exportarCsv = useCallback(async () => {
+    if (exportando || estado.tipo !== 'listo' || estado.total <= 0 || estado.total > TOPE_EXPORTACION) return
+    abortarExportacion.current?.abort()
+    const controlador = new AbortController()
+    abortarExportacion.current = controlador
+    setAvisoExportar(null)
+    setExportando({ cargadas: 0, total: estado.total })
+
+    const r = await ejecutarExportacion(aplicados, catalogos.corredoras, fuente.exportar, descargarArchivo, {
+      senal: controlador.signal,
+      alAvanzar: (cargadas, totalActual) => {
+        if (!controlador.signal.aborted) setExportando({ cargadas, total: totalActual })
+      },
+    })
+
+    if (abortarExportacion.current === controlador) {
+      abortarExportacion.current = null
+      setExportando(null)
+    }
+    if (!r.ok) {
+      if (!r.cancelado) setAvisoExportar({ tono: 'error', texto: r.mensaje })
+      return
+    }
+    setAvisoExportar({ tono: 'info', texto: textoExportado(r.total) })
+  }, [aplicados, catalogos.corredoras, estado, exportando, fuente])
 
   function irA(p: number) {
     setEstado({ tipo: 'cargando' })
@@ -210,6 +265,7 @@ export default function CalificacionesPage({
       : `Seleccionada: ${filaSeleccionada.instrumento} · ${filaSeleccionada.fechaPago} · secuencia ${filaSeleccionada.secuencia}.`
     : acciones.modificar.nota
   const total = estado.tipo === 'listo' ? estado.total : 0
+  const estadoExportar = estadoBotonExportar(estado.tipo, total, exportando)
   const desdeN = total === 0 ? 0 : (pagina - 1) * POR_PAGINA + 1
   const hastaN = Math.min(pagina * POR_PAGINA, total)
   const nombreMercado = catalogos.mercados.find((m) => m.valor === aplicados.mercado)?.texto ?? aplicados.mercado
@@ -333,9 +389,30 @@ export default function CalificacionesPage({
             </span>
           </div>
         )}
+        {/* HU-15 · RF-19: solo el auditor exporta las calificaciones filtradas a CSV; cero botones de modificación */}
+        {esAuditor && (
+          <div className="acciones-grilla">
+            <div className="acciones-grilla-botones">
+              <button
+                type="button"
+                className="boton boton-primario"
+                disabled={!estadoExportar.habilitado}
+                aria-busy={exportando !== null}
+                aria-describedby={`${grupoSeleccion}-exportar-nota`}
+                onClick={() => void exportarCsv()}
+              >
+                {estadoExportar.textoBoton}
+              </button>
+            </div>
+            <p className="acciones-grilla-nota" id={`${grupoSeleccion}-exportar-nota`} aria-live="polite">
+              {estadoExportar.nota}
+            </p>
+          </div>
+        )}
       </header>
 
       {avisoGrabada && <Aviso tono="info">{avisoGrabada}</Aviso>}
+      {avisoExportar && <Aviso tono={avisoExportar.tono}>{avisoExportar.texto}</Aviso>}
 
       {eliminando && (
         <DialogoEliminar

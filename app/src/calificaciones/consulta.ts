@@ -29,6 +29,10 @@ export interface FiltrosCalificaciones {
 }
 
 export const POR_PAGINA = 50
+/** HU-15 · Bloques secuenciales de exportación (max_rows = 1000 en PostgREST; lección Z-13). */
+export const LOTE_EXPORTACION = 500
+/** HU-15 · Tope máximo de calificaciones exportables en un CSV (acotar filtros si se supera). */
+export const TOPE_EXPORTACION = 10_000
 export const EJERCICIO_MINIMO = 2000
 /** D22 C-4: por defecto Acciones. Las opciones salen del catálogo `mercados`. */
 export const MERCADO_POR_DEFECTO = 'AC'
@@ -115,6 +119,22 @@ export type ResultadoConsulta =
   | { ok: true; filas: FilaCalificacion[]; total: number; pagina: number }
   | { ok: false; motivo: 'entrada' | 'red' | 'servidor'; mensaje: string }
 
+export type ResultadoExportacion =
+  | { ok: true; filas: FilaCalificacion[]; total: number }
+  | { ok: false; motivo: 'entrada' | 'limite' | 'cancelado' | 'red' | 'servidor'; mensaje: string }
+
+export interface OpcionesExportacion {
+  hoy?: Date
+  /** Aviso opcional de avance tras cada bloque leído. */
+  alAvanzar?: (cargadas: number, total: number) => void
+  /** Señal para cancelar la exportación si cambian los filtros o se desmonta la pantalla. */
+  senal?: AbortSignal
+  /** Tamaño de bloque secuencial (500 por defecto). */
+  lote?: number
+  /** Tope máximo de filas (TOPE_EXPORTACION = 10.000 por defecto). */
+  tope?: number
+}
+
 const NOMBRE_FACTOR = (n: number) => `f${String(n).padStart(2, '0')}`
 const SELECCION = [
   'id',
@@ -157,18 +177,19 @@ function aFila(r: FilaVista): FilaCalificacion {
 
 const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
 const MENSAJE_SERVIDOR = 'No se pudieron cargar las calificaciones. Intenta de nuevo en unos minutos.'
+const MENSAJE_EXPORTAR_RED = 'No se pudo exportar el archivo. Revisa tu conexión e intenta de nuevo.'
+const MENSAJE_EXPORTAR_SERVIDOR = 'No se pudo exportar el archivo. Intenta de nuevo en unos minutos.'
 
 type ErrorPostgrest = { code?: string; message?: string } | null
 
-function pedirPagina(cliente: Cliente, f: FiltrosCalificaciones, pagina: number) {
-  const [desde, hasta] = rangoDePagina(pagina)
+function consultaBase(cliente: Cliente, f: FiltrosCalificaciones, conConteo: boolean) {
   let q = cliente
     .from('v_calificaciones_vigentes')
-    .select(SELECCION, { count: 'exact' })
+    .select(SELECCION, conConteo ? { count: 'exact' } : undefined)
     .eq('mercado', f.mercado)
     .eq('ejercicio', f.ejercicio)
   if (f.origen !== 'TODOS') q = q.eq('origen', f.origen)
-  // D22 C-3: orden fijo; el id al final deja la paginación estable.
+  // D22 C-3 y HU-15: orden determinista terminado en la columna única `id` para evitar duplicados o saltos entre páginas.
   return q
     .order('ejercicio', { ascending: false })
     .order('mercado')
@@ -176,7 +197,11 @@ function pedirPagina(cliente: Cliente, f: FiltrosCalificaciones, pagina: number)
     .order('fecha_pago_orden')
     .order('secuencia_evento')
     .order('id')
-    .range(desde, hasta)
+}
+
+function pedirPagina(cliente: Cliente, f: FiltrosCalificaciones, pagina: number) {
+  const [desde, hasta] = rangoDePagina(pagina)
+  return consultaBase(cliente, f, true).range(desde, hasta)
 }
 
 function fallo(error: ErrorPostgrest, status: number): ResultadoConsulta {
@@ -184,6 +209,16 @@ function fallo(error: ErrorPostgrest, status: number): ResultadoConsulta {
   return status === 0 || !error?.code
     ? { ok: false, motivo: 'red', mensaje: MENSAJE_RED }
     : { ok: false, motivo: 'servidor', mensaje: MENSAJE_SERVIDOR }
+}
+
+function falloExportacion(error: ErrorPostgrest, status: number): ResultadoExportacion {
+  return status === 0 || !error?.code
+    ? { ok: false, motivo: 'red', mensaje: MENSAJE_EXPORTAR_RED }
+    : { ok: false, motivo: 'servidor', mensaje: MENSAJE_EXPORTAR_SERVIDOR }
+}
+
+function mensajeSuperaTope(total: number, tope: number): string {
+  return `El resultado tiene ${total.toLocaleString('es-CL')} filas y supera el máximo de ${tope.toLocaleString('es-CL')}; acota los filtros para exportar.`
 }
 
 /**
@@ -212,6 +247,63 @@ export async function consultarCalificaciones(
   if (r.error) return fallo(r.error, r.status)
   const filas = ((r.data ?? []) as unknown as FilaVista[]).map(aFila)
   return { ok: true, filas, total: r.count ?? filas.length, pagina: p }
+}
+
+/**
+ * HU-15 · RF-19: lee las calificaciones filtradas en bloques secuenciales de 500
+ * filas (lección Z-13 y max_rows = 1000 en PostgREST), con desempate único por `id`
+ * y tope configurable (`TOPE_EXPORTACION = 10.000`).
+ */
+export async function consultarTodasParaExportar(
+  cliente: Cliente,
+  filtros: FiltrosCalificaciones,
+  opciones: OpcionesExportacion = {},
+): Promise<ResultadoExportacion> {
+  const hoy = opciones.hoy ?? new Date()
+  const lote = opciones.lote && opciones.lote > 0 ? Math.floor(opciones.lote) : LOTE_EXPORTACION
+  const tope = opciones.tope && opciones.tope > 0 ? Math.floor(opciones.tope) : TOPE_EXPORTACION
+  const { senal, alAvanzar } = opciones
+
+  const invalido = validarFiltros(filtros, hoy)
+  if (invalido) return { ok: false, motivo: 'entrada', mensaje: invalido }
+  if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+
+  // Primer bloque con count: 'exact' para validar el tope antes de iterar.
+  const primera = await consultaBase(cliente, filtros, true).range(0, lote - 1)
+  if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+  if (primera.error) return falloExportacion(primera.error, primera.status)
+
+  const filasPrimera = ((primera.data ?? []) as unknown as FilaVista[]).map(aFila)
+  const totalEstimado = primera.count ?? filasPrimera.length
+  if (totalEstimado > tope) {
+    return { ok: false, motivo: 'limite', mensaje: mensajeSuperaTope(totalEstimado, tope) }
+  }
+
+  const filas: FilaCalificacion[] = [...filasPrimera]
+  alAvanzar?.(filas.length, totalEstimado)
+  if (filasPrimera.length < lote || filas.length >= totalEstimado) {
+    return { ok: true, filas, total: filas.length }
+  }
+
+  // Bloques siguientes sin repetir count: 'exact'.
+  for (let desde = lote; desde < tope; desde += lote) {
+    if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+    const r = await consultaBase(cliente, filtros, false).range(desde, desde + lote - 1)
+    if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+    if (r.error) {
+      if (r.error.code === 'PGRST103') break
+      return falloExportacion(r.error, r.status)
+    }
+    const bloque = ((r.data ?? []) as unknown as FilaVista[]).map(aFila)
+    if (filas.length + bloque.length > tope) {
+      return { ok: false, motivo: 'limite', mensaje: mensajeSuperaTope(filas.length + bloque.length, tope) }
+    }
+    filas.push(...bloque)
+    alAvanzar?.(filas.length, Math.max(totalEstimado, filas.length))
+    if (bloque.length < lote) break
+  }
+
+  return { ok: true, filas, total: filas.length }
 }
 
 export interface Opcion {

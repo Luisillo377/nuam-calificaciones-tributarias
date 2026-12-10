@@ -1680,6 +1680,14 @@ Irá al dry-run junto con la migración Z-8, en un solo push.
 3. **Si la mediana no cumple, se baja el límite sin volver a preguntar.** El nuevo valor es el mayor que cumpla según la escala medida. Se confirma con 3 corridas a ese límite y queda documentado como restricción del plan Free de Supabase en la sección técnica del informe. No se contrata el plan Pro.
 4. **HU-11:** `grabar_filas_carga` es común a montos y factores, así que la bitácora en bloque la beneficia de inmediato. El patrón por lotes de la HU-11 se programa después de esta medición, antes de la demostración del 16-dic.
 5. Sin `db push` hasta que el Tech Lead revise la migración y el usuario dé su OK.
+6. **Revisión de la migración `20261210120000_carga_bitacora_en_bloque.sql` (10-dic): aprobada.** En transacciones revertidas el grabado bajó de ~60 s a ~27 s: el cuerpo de 45,9 s a 17,5 s (sin el Nested Loop) y los diferidos de 14–20 s a ~9 s. `preparar_lote_montos` bajó de ~0,5 s a ~50 ms por lote. La bitácora en bloque queda idéntica: B9 da 0 diferencias en montos y factores, con un control que detecta una foto alterada, y db:test pasa 216/216. La vista previa no baja de ~12 s por la red: 2 lotes a la vez es el óptimo medido, y desde 3 la Nano se satura. Es probable que se aplique el punto 3.
+7. **`ix_bitacora_jsonb` se elimina (opción A de la migración).** Motivos:
+   - Tiene 0 usos y ninguna consulta de la app ni de la base busca por contenido de la foto (`@>`). El operador `?` de `bitacora_llave_vigente` no lo puede usar.
+   - Ya pesa ~100 MB, porque las transacciones revertidas también lo hacen crecer.
+   - Encarece la bitácora en bloque: 11,5–13,9 s con el índice y 3,4 s sin él.
+   - Las consultas de la bitácora (D16) van por fecha, acción, usuario, corredora y calificación, y tienen sus propios índices.
+   - Es una desviación del modelo del EV2 (`01_modelo.sql`), que se anota en el inventario y en la sección 4.2 del informe final.
+   - No se hace REINDEX: al eliminar el índice se recupera su espacio.
 
 ### D32: cierre del semestre según las pautas EVA 3 y EVA 4, y reparto del trabajo · Decidida por el Tech Lead con el usuario (7-dic-2026; EV3, EV4)
 
@@ -1743,6 +1751,5 @@ Antes del informe, este registro decía: D1 validaba Σ F8–F19 con ajuste por 
 
 ## Pendientes
 - Z de rendimiento de la HU-13: optimizar y medir según la adenda 16 de D31 (bitácora en bloque, vista previa en paralelo, 3 corridas con mediana; si no cumple, se baja el límite).
-- `ix_bitacora_jsonb` (38 MB, sin usos): decidir si se elimina (anotado en el PR #20).
 - Confirmar con el docente el código del curso para la portada: TIHI43 o TIHV43 (D32).
 - Preguntas del Anexo A del informe.

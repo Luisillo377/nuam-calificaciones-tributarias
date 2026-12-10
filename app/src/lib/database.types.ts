@@ -564,6 +564,40 @@ export type Database = {
           valor_nuevo: Json | null
         }
         ComputedFields: never
+        Insert: {
+          accion?: string | null
+          calificacion_id?: number | null
+          corredor_id?: number | null
+          corredor_nombre?: never
+          ejercicio?: never
+          fecha_hora?: string | null
+          id?: number | null
+          instrumento?: never
+          mercado?: never
+          origen?: Database["public"]["Enums"]["origen_calif"] | null
+          secuencia_evento?: never
+          usuario_id?: string | null
+          usuario_nombre?: never
+          valor_anterior?: never
+          valor_nuevo?: never
+        }
+        Update: {
+          accion?: string | null
+          calificacion_id?: number | null
+          corredor_id?: number | null
+          corredor_nombre?: never
+          ejercicio?: never
+          fecha_hora?: string | null
+          id?: number | null
+          instrumento?: never
+          mercado?: never
+          origen?: Database["public"]["Enums"]["origen_calif"] | null
+          secuencia_evento?: never
+          usuario_id?: string | null
+          usuario_nombre?: never
+          valor_anterior?: never
+          valor_nuevo?: never
+        }
         Relationships: [
           {
             foreignKeyName: "bitacora_corredor_id_fkey"

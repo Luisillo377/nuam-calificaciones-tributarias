@@ -30,7 +30,6 @@ import {
   mensajeOtraCarga,
   type FormatoCarga,
   EJERCICIO_MINIMO,
-  FILAS_MAXIMAS,
   LARGO_DESCRIPCION,
   LARGO_MERCADO,
   LARGO_NEMO,
@@ -148,8 +147,8 @@ function leer<V, F>(texto: string, hoy: Date, reglas: ReglasValor<V>, armar: (ba
     datos.push({ fila: i + 1, celdas: c })
   }
   if (datos.length === 0) return { ...vacio, erroresArchivo: ['El archivo no tiene filas de datos.'] }
-  if (datos.length > FILAS_MAXIMAS) {
-    return { ...vacio, erroresArchivo: [mensajeFilasDeMas(datos.length)] }
+  if (datos.length > formato.filasMaximas) {
+    return { ...vacio, erroresArchivo: [mensajeFilasDeMas(datos.length, formato.filasMaximas)] }
   }
 
   const vista: FilaVista[] = []

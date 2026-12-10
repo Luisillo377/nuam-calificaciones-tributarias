@@ -2214,7 +2214,9 @@ a.boton {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  margin: 0 0 0.5rem;
+  /* La tarjeta no tiene relleno: el mismo margen lateral que el encabezado y la lista de errores
+     (break-ui de cierre HU-13: a 375 px el texto tocaba el borde derecho de la tarjeta) */
+  margin: 0 1rem 0.5rem;
   font-size: 0.875rem;
   color: var(--texto-suave);
 }

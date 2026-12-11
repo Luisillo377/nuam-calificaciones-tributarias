@@ -1,10 +1,10 @@
 # 4.3 Códigos importantes (borrador)
 
-Esta sección muestra seis fragmentos del código del sistema. Cada uno resuelve un requisito difícil del caso nuam. La ruta y las líneas corresponden a la rama `main` del repositorio al 11-dic-2026. Hay un séptimo fragmento reservado para la HU-15, que se agrega cuando entre a `main`.
+Esta sección muestra seis fragmentos del código del sistema. Cada uno resuelve un requisito difícil del caso nuam. La ruta y las líneas corresponden a la rama `main` del repositorio al 11-dic-2026. Cada fragmento de base de datos cita la última migración que define esa función, política o trigger, y se comparó con la definición vigente en la nube (`pg_get_functiondef`, `pg_get_triggerdef` y `pg_policies`). Hay un séptimo fragmento reservado para la HU-15, que se agrega cuando entre a `main`.
 
 | # | Fragmento | Requisito | Archivo |
 |---|---|---|---|
-| 1 | Cálculo de factores con mayor resto | RF-05, D1 | `supabase/migrations/20261206120000_calculo_montos_lote.sql` |
+| 1 | Cálculo de factores con mayor resto | RF-05, D1 | `supabase/migrations/20261206140000_vista_previa_montos.sql` |
 | 2 | Aislamiento por corredora con RLS | HU-02, RNF de seguridad | `supabase/migrations/20261113203003_seguridad_rls.sql` |
 | 3 | Bitácora inalterable | HU-03, RNF-05 | `supabase/migrations/20261113202950_logica.sql` y `20261114024232_bitacora_consulta.sql` |
 | 4 | Bitácora en bloque para las cargas | HU-11, HU-13 (adenda 16 de D31) | `supabase/migrations/20261210120000_carga_bitacora_en_bloque.sql` |
@@ -16,34 +16,34 @@ Esta sección muestra seis fragmentos del código del sistema. Cada uno resuelve
 
 ## 1. Cálculo de factores con mayor resto
 
-**Ruta:** `supabase/migrations/20261206120000_calculo_montos_lote.sql`, líneas 97 a 121 (función `privado.calculo_montos_lote`).
+**Ruta:** `supabase/migrations/20261206140000_vista_previa_montos.sql`, líneas 83 a 107 (función `privado.calculo_montos_lote`). Esta es la definición vigente: reemplaza la de `20261206120000_calculo_montos_lote.sql` con las mismas reglas y los mismos resultados, pero ordena el mayor resto dentro de cada fila (a lo más 30 valores) en vez de ordenar todas las filas de la carga juntas (adenda 7 de D31). Se verificó contra la nube con `pg_get_functiondef` el 11-dic.
 
 ```sql
-  partes AS MATERIALIZED (
-    SELECT m.posicion, m.columna, m.monto, t.total,
-           CASE WHEN m.columna <= 19 THEN div(m.monto * 100000000, t.total) END AS unidades,
-           CASE WHEN m.columna <= 19 THEN mod(m.monto * 100000000, t.total) END AS resto
-      FROM montos m
-      JOIN totales t ON t.posicion = m.posicion
-     WHERE t.total IS NOT NULL
-  ),
-  -- Mayor resto: una columna ausente tiene resto 0 y nunca recibe una unidad
-  -- (las columnas con resto mayor que 0 siempre son más que las unidades que faltan)
-  puestos AS (
-    SELECT p.*,
-           100000000 - sum(p.unidades) OVER (PARTITION BY p.posicion) AS faltan,
-           row_number() OVER (PARTITION BY p.posicion ORDER BY p.resto DESC NULLS LAST, p.columna) AS puesto
-      FROM partes p
-  ),
-  -- Los factores calculados de cada fila, una vez
+  -- Los factores de cada fila que pasa la etapa MONTOS y cuya suma de 8 a 19
+  -- no es 0. El mayor resto se ordena dentro de la fila y solo con números
+  -- (una columna ausente tiene resto 0 y nunca recibe una unidad).
   factores AS MATERIALIZED (
-    SELECT p.posicion,
-           count(*) AS presentes,
-           jsonb_object_agg(
-             p.columna::text,
-             (CASE WHEN p.columna <= 19
-                   THEN (p.unidades + CASE WHEN p.puesto <= p.faltan THEN 1 ELSE 0 END) / 100000000.0
-                   ELSE round(p.monto / p.total, 8) END)::numeric(18,8)::text) AS calculados,
+    SELECT em.posicion, k.presentes, k.calculados, k.fuera_de_rango
+      FROM error_montos em
+     CROSS JOIN LATERAL (
+       SELECT count(*) AS presentes,
+              jsonb_object_agg(
+                z.columna::text,
+                (CASE WHEN z.columna <= 19
+                      THEN (z.unidades + CASE WHEN z.puesto <= z.faltan THEN 1 ELSE 0 END) / 100000000.0
+                      ELSE round(z.monto / em.total, 8) END)::numeric(18,8)::text) AS calculados,
+              min(z.columna) FILTER (WHERE round(z.monto / em.total, 8) > 1) AS fuera_de_rango
+         FROM (SELECT y.*,
+                      100000000 - sum(y.unidades) OVER () AS faltan,
+                      row_number() OVER (ORDER BY y.resto DESC NULLS LAST, y.columna) AS puesto
+                 FROM (SELECT c.columna, c.monto,
+                              CASE WHEN c.columna <= 19 THEN div(c.monto * 100000000, em.total) END AS unidades,
+                              CASE WHEN c.columna <= 19 THEN mod(c.monto * 100000000, em.total) END AS resto
+                         FROM unnest(em.columnas, em.montos) AS c(columna, monto)
+                       OFFSET 0) y) z
+     ) k
+     WHERE em.codigo IS NULL AND em.total IS NOT NULL
+  ),
 ```
 
 **Qué hace.** Cada factor es el monto de su columna dividido por la suma de los montos 8 a 19, con 8 decimales. Si se redondea cada factor por separado, la suma puede quedar en 0,99999999 o en 1,00000001. Por eso el cálculo trabaja en unidades de 0,00000001:
@@ -57,7 +57,7 @@ Esta sección muestra seis fragmentos del código del sistema. Cada uno resuelve
 
 ## 2. Aislamiento por corredora con RLS
 
-**Ruta:** `supabase/migrations/20261113203003_seguridad_rls.sql`, líneas 70 a 81 (políticas de la tabla `calificaciones`).
+**Ruta:** `supabase/migrations/20261113203003_seguridad_rls.sql`, líneas 70 a 81 (políticas de la tabla `calificaciones`). Ninguna migración posterior las cambia; coinciden con `pg_policies` en la nube (11-dic).
 
 ```sql
 CREATE POLICY calif_select ON calificaciones FOR SELECT TO authenticated USING (
@@ -93,6 +93,8 @@ CREATE POLICY calif_delete ON calificaciones FOR DELETE TO authenticated USING (
 - `supabase/migrations/20261113202950_logica.sql`, líneas 156 a 164;
 - `supabase/migrations/20261114024232_bitacora_consulta.sql`, líneas 11 y 12.
 
+Ninguna migración posterior redefine la función ni los triggers. La única modificación es `20261113205140_endurecimiento_advisors.sql`, línea 24, que fija el `search_path` de la función sin cambiar su cuerpo. La función coincide con `pg_get_functiondef` y los triggers con `pg_get_triggerdef` en la nube (11-dic).
+
 ```sql
 -- Inalterabilidad: nadie, ni siquiera el dueño de la tabla, modifica o borra la bitácora
 CREATE OR REPLACE FUNCTION tg_bitacora_inalterable() RETURNS trigger
@@ -121,7 +123,7 @@ CREATE TRIGGER tr_bitacora_sin_truncate BEFORE TRUNCATE ON bitacora
 
 ## 4. Bitácora en bloque para las cargas
 
-**Ruta:** `supabase/migrations/20261210120000_carga_bitacora_en_bloque.sql`, líneas 61 a 78 (función `tg_bitacora_insert`).
+**Ruta:** `supabase/migrations/20261210120000_carga_bitacora_en_bloque.sql`, líneas 61 a 78 (función `tg_bitacora_insert`). Es la última de las cinco migraciones que definen esta función y coincide con `pg_get_functiondef` en la nube (11-dic).
 
 ```sql
   IF to_regclass('pg_temp.bitacora_insert_cola') IS NOT NULL THEN

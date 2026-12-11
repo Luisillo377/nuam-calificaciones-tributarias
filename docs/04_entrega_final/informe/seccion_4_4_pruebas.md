@@ -7,7 +7,7 @@ El sistema se prueba en tres niveles:
 | Nivel | Qué revisa | Cómo se ejecuta | Resultado al 11-dic-2026 |
 |---|---|---|---|
 | **Base de datos** | Reglas, permisos y cálculos dentro de PostgreSQL | `npm run db:test` (`supabase/pruebas/pruebas_nube.sql`). Corre contra la base real en la nube dentro de una transacción que al final se revierte, así que no deja datos | **218 de 218** |
-| **API real** | Lo mismo que hace la pantalla, con el token de cada usuario ficticio | `npm run test:api` (`app/src/api/*.apitest.ts`) | 61 pasadas y 3 omitidas a propósito (10-dic) |
+| **API real** | Lo mismo que hace la pantalla, con el token de cada usuario ficticio | `npm run test:api` (`app/src/api/*.apitest.ts`) | **61 pasadas** y 3 omitidas a propósito |
 | **Aplicación** | Lectura de archivos, formato de números, mensajes y pantallas | `npm test` (vitest, `app/src/**/*.test.ts(x)`) | **480 de 480** |
 
 Además, cada historia tuvo pruebas manuales en producción con los usuarios ficticios. Sus capturas están en `docs/03_construccion/auditorias/evidencias/`.
@@ -78,7 +78,7 @@ Todos los datos de prueba son ficticios:
 | **Pasos** | 1. María sube el archivo en **Carga x Monto**. <br>2. La base revisa las filas. <br>3. María intenta grabar |
 | **Resultado esperado** | • La fila RF muestra «Este mercado no calcula factores desde montos (hoy, solo AC).» y no trae factores. <br>• Cada error queda en su fila y su columna. <br>• Solo las filas correctas traen factores. <br>• Grabar queda deshabilitado. <br>• Un archivo con una fila buena y una con error responde `CARGA_CON_ERRORES` y no graba nada |
 | **Resultado obtenido** | ✅ Igual al esperado: <br>• base: **P13-B (3)** y **P13-B (5)**; <br>• aplicación: `estadoFila.test.tsx` (P13-U (g)), donde la fila RF dice «Por revisar» mientras la base no la revisa, y nunca «Calculada» |
-| **Evidencia** | • Salida de `db:test`: `OK P13-B (3) cada error en su fila y columna: MERCADO_SIN_CALCULO, INSTRUMENTO_NO_EXISTE, 9 decimales en M8, negativo en M9 y crédito mayor que la suma en M25 (…); solo las filas sin error traen factores` <br>• Captura `evidencias/HU-13_etiqueta_1_por_revisar_escritorio.jpg` <br>• Falta una captura en producción con el mensaje de la base: se puede tomar en el paso 7 de `recorrido_eva3.md` |
+| **Evidencia** | • Salida de `db:test`: `OK P13-B (3) cada error en su fila y columna: MERCADO_SIN_CALCULO, INSTRUMENTO_NO_EXISTE, 9 decimales en M8, negativo en M9 y crédito mayor que la suma en M25 (…); solo las filas sin error traen factores` <br>• Captura `evidencias/HU-13_etiqueta_1_por_revisar_escritorio.jpg` <br>• Pendiente: la captura en producción con el mensaje de la base, `evidencias/HU-13_mercado_sin_calculo_produccion.jpg`, que se toma en el paso 7 de `recorrido_eva3.md` |
 
 ## PR-6 · Rendimiento de las cargas
 

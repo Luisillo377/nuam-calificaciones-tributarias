@@ -2056,6 +2056,21 @@ a.boton {
   color: var(--error);
 }
 
+/* Fila sin errores de formato que la base todavía no revisó: contorno, sin relleno,
+   para que no se lea como «Lista» o «Calculada» (defecto de la prueba manual HU-13) */
+.etiqueta-por-revisar {
+  background: transparent;
+  color: var(--texto-suave);
+  box-shadow: inset 0 0 0 1px var(--borde-fuerte);
+}
+
+/* Bajo el resumen: la revisión de la base espera a que se corrijan los errores de formato */
+.carga-aviso-revision {
+  margin: 0 1rem 0.5rem;
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+}
+
 .carga-errores {
   margin: 0 1rem 0.75rem;
   font-size: 0.875rem;

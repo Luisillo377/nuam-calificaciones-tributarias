@@ -878,6 +878,35 @@ Resultados:
 
 Estado de la nube: 0 sesiones, 10 calificaciones, 7 cargas y 60.380 registros en la bitácora. NUAM-31 pasa a *En revisión*. El `git push` espera el OK del usuario.
 
+**Adenda 6 del 10-dic-2026: la carga por factores también admite hasta 3.000 filas (misma regla que la adenda 16 de D31).**
+
+**Lo que muestran los datos.** La medición de la adenda 4 (validar 3,7 s y grabar 34 s con 10.000 filas) usó solo 3 factores por fila, el caso liviano. El peor caso no estaba medido: 30 factores con 8 decimales, una descripción de 200 caracteres y un NEMO de 20.
+- **Peso:** 8,44 MB por envío. La HU-11 manda el archivo dos veces (validar y grabar), así que son unos 17 MB por carga. El gateway lo acepta.
+- **Validar por la API como María, sin grabar:** 11,5 s, 11,0 s y 17,4 s. La mediana es **10,3 s** en el servidor, contra una meta de 5 s, y **no cumple**. Dentro de la base toma 3,3 s; el resto es recibir y leer el JSON. No choca con el timeout de 8 s, porque `validar_carga_factores` lleva su propio `statement_timeout` de 60 s.
+- **Grabar por SQL, dentro de BEGIN … ROLLBACK:** 24,2 s en total (sentencia 16,4 s y triggers 7,9 s), así que **cumple** la meta de 45 s. La base subió a 400 MB por la transacción revertida y bajó a 366 MB con VACUUM (ANALYZE).
+
+**Decisión del Tech Lead:**
+1. **Se descarta el patrón por lotes para la HU-11.** Antes del 16-dic el camino más corto es el mismo límite de montos, y **un solo límite de 3.000 filas** para las dos cargas es una regla más simple para el usuario y para la defensa. Es una restricción del plan Free de Supabase (instancia Nano).
+2. **Migración `20261210160000_limite_carga_factores.sql`, revisada y aprobada:**
+   - `privado.verificar_filas_carga` pasa de 10.000 a 3.000 filas, con el mismo mensaje de montos («la carga admite hasta 3.000 filas»). De ella dependen `validar_carga_factores` y `grabar_carga_factores`.
+   - `preparar_lote_montos` se reescribe solo para corregir un comentario que dejaba de ser cierto. El Tech Lead verificó que conserva `SET statement_timeout = '60s'`: `CREATE OR REPLACE` conserva los permisos, pero **reemplaza los `SET`** por los de la nueva definición.
+   - En la app queda una sola constante, `FILAS_MAXIMAS = 3000`, y se elimina el código que quedaba sin uso: `FILAS_MAXIMAS_MONTOS`, el parámetro `tipo` de `traducirErrorCarga`, `filasMaximas` y `maximo`.
+3. **Aplicada el 10-dic con el OK del usuario** (PR #26). Medición de confirmación, 3 corridas de validar con 3.000 filas del peor caso por la API, sin grabar:
+
+   | Corrida | Cliente | Servidor | Envío |
+   |---|---|---|---|
+   | 1 | 3,76 s | 2,25 s | 2,53 MB |
+   | 2 | 3,38 s | 2,49 s | 2,53 MB |
+   | 3 | 4,11 s | 2,33 s | 2,53 MB |
+   | **Mediana** | **3,76 s ✓** | 2,33 s | |
+
+   - db:test 218/218, test:api 61 más 3 omitidas y db:types sin cambios.
+   - Verificación con SQL de solo lectura: el tope quedó en 3.000, `preparar_lote_montos` conserva `{search_path=public, statement_timeout=60s}` y los permisos no cambiaron. La base está en 353 MB.
+4. **Fe de erratas:** la decisión se encargó como «adenda 3 de D27», pero D27 ya tenía una adenda 3 (1-dic). La correcta es **esta adenda 6**.
+   - La cabecera de la migración ya aplicada se deja como está, porque una migración aplicada no se edita.
+   - Las demás referencias de la app y de las pruebas se corrigen a «adenda 6» en el PR #26.
+5. **B7 (HU-03) queda con margen.** Después de transacciones revertidas grandes, el conteo de la bitácora llegó a leer 5.185 bloques, sobre el máximo de 5.000, porque las páginas pierden la marca de visibilidad hasta el siguiente VACUUM. Con VACUUM vuelve a ~1.200. El tope de B7 sube a **10.000 bloques**: sigue detectando el defecto original, el conteo que leía la fila completa (~39.000 bloques), y deja de depender de cuándo corrió el autovacuum.
+
 ### D28: diseño de copiar una calificación como base · Decidida por el Tech Lead (3-dic-2026; HU-10, RF-04, RF-06, RF-09, D23, D24, D25)
 
 **Contexto.**

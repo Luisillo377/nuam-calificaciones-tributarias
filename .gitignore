@@ -28,6 +28,8 @@ supabase/.env
 *.backup
 dump*.sql
 backup*.sql
+# Salida de scripts/respaldo.ps1 (esquema y datos de la nube)
+respaldos/
 
 # --- Node / Vite / React / TypeScript --------------------------------
 node_modules/

@@ -2,8 +2,8 @@
 
 - **Proyecto:** Mantenedor de Calificaciones Tributarias nuam (INACAP TIHV43)
 - **Jira:** NUAM-69 (EVA 4, ítem 4 y sección 4.1 del informe final)
-- **Fecha:** 9 de diciembre de 2026 (actualizado con migraciones #28 y #29)
-- **Fuente de verdad:** las 29 migraciones de `supabase/migrations/`, desde `20261113202944_modelo.sql` hasta `20261209120000_bitacora_conteo_sin_fila.sql`.
+- **Fecha:** 10 de diciembre de 2026 (actualizado con migraciones #30, #31 y #32)
+- **Fuente de verdad:** las 32 migraciones de `supabase/migrations/`, desde `20261113202944_modelo.sql` hasta `20261210160000_limite_carga_factores.sql`.
 - **Motor:** PostgreSQL (Supabase), con Row Level Security (RLS) habilitada en las 11 tablas permanentes del esquema `public`.
 
 ---
@@ -200,12 +200,12 @@ Registro de cada carga masiva de archivo CSV (por factores o por montos), vincul
 - **Índices:** `ix_cargas_corredor (corredor_id)`, `ix_cargas_usuario (usuario_id)`
 
 #### 4.8 `public.carga_preparacion`
-Tabla de preparación por lotes para la carga masiva de montos (HU-13 · Z-13, creada en `20261208120000_carga_montos_por_lotes.sql`). Almacena temporalmente las filas enviadas en lotes de hasta 1.000 para revisar y paginar sin transferir un único JSON de ~10 MB; se limpia al grabar, al iniciar una carga nueva del mismo analista, tras 2 horas o al descartar. RLS activa con 4 políticas (`prep_select`, `prep_insert`, `prep_update`, `prep_delete`: solo el analista dueño en su corredora).
+Tabla de preparación por lotes para la carga masiva de montos (HU-13 · Z-13, creada en `20261208120000_carga_montos_por_lotes.sql` y acotada a 3.000 filas en `20261210140000_limite_carga_montos.sql`, D31 adenda 17; la carga por factores quedó también en 3.000 filas en `20261210160000_limite_carga_factores.sql`, D27 adenda 3, unificando el tope para ambas cargas). Almacena temporalmente las filas enviadas en lotes de hasta 1.000 para revisar y paginar sin transferir un único JSON gigante; se limpia al grabar, al iniciar una carga nueva del mismo analista, tras 2 horas o al descartar. RLS activa con 4 políticas (`prep_select`, `prep_insert`, `prep_update`, `prep_delete`: solo el analista dueño en su corredora).
 
 | Columna | Tipo | NOT NULL | DEFAULT | Notas |
 |---|---|---|---|---|
 | `carga_id` | `uuid` | Sí | — | Identificador de la carga en preparación (parte de PK) |
-| `posicion` | `integer` | Sí | — | Posición secuencial en el archivo `1..10000` (parte de PK) |
+| `posicion` | `integer` | Sí | — | Posición secuencial en el archivo `1..3000` (parte de PK; acotada en migración #31) |
 | `fila` | `integer` | Sí | — | Número de línea en el CSV (`1..999999`) |
 | `usuario_id` | `uuid` | Sí | `auth.uid()` | Analista propietario de la carga en preparación |
 | `corredor_id` | `integer` | Sí | `public.mi_corredor()` | Corredora del analista |
@@ -225,7 +225,7 @@ Tabla de preparación por lotes para la carga masiva de montos (HU-13 · Z-13, c
   - `corredor_id` → `public.corredores (id)` `ON DELETE CASCADE`
 - **UNIQUE:** `(carga_id, fila)`
 - **CHECK:**
-  - `posicion BETWEEN 1 AND 10000`
+  - `carga_preparacion_posicion_check`: `posicion BETWEEN 1 AND 3000` (actualizada desde `1..10000` en `20261210140000_limite_carga_montos.sql`; restricción del plan Free de Supabase, unificada también en 3.000 filas para la carga por factores en `20261210160000_limite_carga_factores.sql`)
   - `fila BETWEEN 1 AND 999999`
   - `length(ejercicio) <= 1000`, `length(mercado) <= 1000`, `length(nemo) <= 1000`, `length(fec_pago) <= 1000`, `length(sec_eve) <= 1000`, `length(descripcion) <= 1000`
   - `pg_column_size(montos) <= 8192`
@@ -328,9 +328,9 @@ Registro inalterable de solo inserción (`append-only`, RNF-05) que audita todo 
 - **Índices:**
   - `ix_bitacora_calif_id (calificacion_id, id)` (reemplazó a `ix_bitacora_calif` en `20261114024232_bitacora_consulta.sql`)
   - `ix_bitacora_fecha_id (fecha_hora DESC, id DESC) INCLUDE (accion, corredor_id, usuario_id, calificacion_id)` (índice cubriente que reemplazó a `ix_bitacora_fecha` en `20261209120000_bitacora_conteo_sin_fila.sql`)
-  - `ix_bitacora_jsonb USING gin (valor_nuevo jsonb_path_ops)`
   - `ix_bitacora_usuario (usuario_id)`
   - `ix_bitacora_corredor (corredor_id)`
+  - *Desviación documentada del EV2 (`01_modelo.sql`):* el índice GIN `ix_bitacora_jsonb (valor_nuevo jsonb_path_ops)` fue eliminado en `20261210120000_carga_bitacora_en_bloque.sql` (D31 adenda 16 §7) por registrar 0 usos, ocupar ~100 MB y triplicar el tiempo del `INSERT` en bloque en bitácora.
 
 ---
 
@@ -346,7 +346,7 @@ Todas las vistas usan `WITH (security_invoker = true)`, por lo que respetan las 
 
 ---
 
-## 6. Evolución por migración (las 29 migraciones en orden)
+## 6. Evolución por migración (las 32 migraciones en orden)
 
 | # | Archivo de migración | Cambios en el esquema (tablas, columnas, restricciones, vistas, índices y lógica relevante) |
 |---|---|---|
@@ -379,3 +379,6 @@ Todas las vistas usan `WITH (security_invoker = true)`, por lo que respetan las 
 | 27 | `20261207120000_safeupdate_colas.sql` | Corrección Z-12: redefine `tg_validar_suma_factores()` y `tg_bitacora_insert()` agregando `WHERE true` a los dos `DELETE` sobre colas temporales (`pg_temp`) por compatibilidad con `safeupdate`. Sin cambios en tablas, columnas, restricciones ni vistas. |
 | 28 | `20261208120000_carga_montos_por_lotes.sql` | **Crea la 11.ª tabla:** `public.carga_preparacion` (PK `(carga_id, posicion)`, UNIQUE `(carga_id, fila)`, 2 FK `ON DELETE CASCADE`, 8 CHECK, 2 índices, RLS activa y 4 políticas `prep_select`/`prep_insert`/`prep_update`/`prep_delete`); elimina `previsualizar_carga_montos`, `grabar_carga_montos` y `privado.revisar_carga_montos`, y crea el flujo por lotes (`preparar_lote_montos`, `revisar_carga_preparada`, `pagina_carga_montos`, `grabar_carga_preparada`, `descartar_carga_preparada`). |
 | 29 | `20261209120000_bitacora_conteo_sin_fila.sql` | Redefine `public.v_bitacora` cambiando `LEFT JOIN` por subconsultas escalares (mismas columnas y `security_invoker = true`); crea el índice cubriente `ix_bitacora_fecha_id (fecha_hora DESC, id DESC) INCLUDE (accion, corredor_id, usuario_id, calificacion_id)` y elimina `ix_bitacora_fecha`. |
+| 30 | `20261210120000_carga_bitacora_en_bloque.sql` | Optimización adenda 16 (Z-13): redefine `tg_bitacora_insert()` (fotos por conjunto en bloque), `grabar_carga_preparada()` (`LATERAL … OFFSET 0` para evitar Nested Loop) y `preparar_lote_montos()` (`auth.uid()` y `mi_corredor()` una vez por lote); **elimina el índice GIN `public.ix_bitacora_jsonb`** (desviación documentada del EV2). Sin cambios en tablas, columnas, FK ni políticas RLS. |
+| 31 | `20261210140000_limite_carga_montos.sql` | Límite de carga por montos (adenda 17 de D31): modifica el CHECK `carga_preparacion_posicion_check` de `1..10000` a **`1..3000`** y actualiza el tope y mensajes de `grabar_carga_preparada()` y `preparar_lote_montos()` a **3.000 filas** (restricción del plan Free de Supabase). Sin cambios en tablas, columnas, FK ni políticas RLS. |
+| 32 | `20261210160000_limite_carga_factores.sql` | Límite de carga por factores (adenda 3 de D27): actualiza `privado.verificar_filas_carga()` de 10.000 a **3.000 filas** (unificando el tope en 3.000 para ambas cargas masivas en el plan Free de Supabase) y ajusta el comentario del tope en `preparar_lote_montos()`. Sin cambios en tablas, columnas, FK, CHECK ni políticas RLS. |

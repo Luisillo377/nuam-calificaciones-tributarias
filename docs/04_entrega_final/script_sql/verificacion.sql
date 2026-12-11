@@ -1,10 +1,13 @@
 -- =====================================================================
 -- NUAM-70 · Verificación de SOLO LECTURA tras ejecutar script_bd_nuam.sql
--- (29 migraciones + seed.sql) en un proyecto Supabase limpio
+-- (32 migraciones + seed.sql) en un proyecto Supabase limpio
 -- (EVA 4, ítem 5 y sección 4.2).
 --
 -- Comprueba: tablas, vistas, FK, RLS activa, políticas RLS (public y
--- Storage/Realtime) y filas cargadas por catálogos y seed.sql.
+-- Storage/Realtime), filas cargadas por catálogos y seed.sql, CHECK de
+-- posicion en 1..3000 (migración #31), eliminación de ix_bitacora_jsonb
+-- (migración #30) y tope de 3.000 en privado.verificar_filas_carga
+-- (migración #32).
 -- Ejecutar en SQL Editor -> New query -> Run (Captura 2).
 -- =====================================================================
 
@@ -65,6 +68,32 @@ WITH metricas AS (
   SELECT 14, 'Filas en bitacora (INSERT seed)', 4::bigint,   (SELECT count(*) FROM public.bitacora)
   UNION ALL
   SELECT 15, 'Filas en carga_preparacion',      0::bigint,   (SELECT count(*) FROM public.carga_preparacion)
+  UNION ALL
+  SELECT 16,
+         'CHECK carga_preparacion_posicion_check (1..3000)',
+         1::bigint,
+         (SELECT count(*) FROM pg_constraint c
+            JOIN pg_namespace n ON n.oid = c.connamespace
+           WHERE n.nspname = 'public'
+             AND c.conname = 'carga_preparacion_posicion_check'
+             AND pg_get_constraintdef(c.oid) LIKE '%>= 1%<= 3000%')
+  UNION ALL
+  SELECT 17,
+         'Índice ix_bitacora_jsonb eliminado (0 esperados)',
+         0::bigint,
+         (SELECT count(*) FROM pg_indexes
+           WHERE schemaname = 'public' AND indexname = 'ix_bitacora_jsonb')
+  UNION ALL
+  SELECT 18,
+         'Tope 3.000 en privado.verificar_filas_carga',
+         1::bigint,
+         (SELECT count(*) FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'privado'
+             AND p.proname = 'verificar_filas_carga'
+             AND p.prosrc LIKE '%> 3000%'
+             AND p.prosrc LIKE '%3.000 filas%'
+             AND p.prosrc NOT LIKE '%10000%')
 )
 SELECT comprobacion,
        esperado,

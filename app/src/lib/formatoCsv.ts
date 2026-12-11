@@ -19,7 +19,7 @@ export const TAMANO_MAXIMO = 10 * 1024 * 1024
  * Filas de datos de una carga, de factores (HU-11) o de montos (HU-13); el
  * encabezado no cuenta. Era 10.000 y bajó a 3.000 porque, con 10.000 filas, la
  * revisión en la base no cumplía 5 s por la API (10-dic, instancia Nano):
- *  · factores (adenda 3 de D27): validar_carga_factores del peor caso (30 factores
+ *  · factores (adenda 6 de D27): validar_carga_factores del peor caso (30 factores
  *    con 8 decimales, descripción de 200; 8,44 MB) tardó 10,3 · 10,0 · 16,4 s
  *    (mediana 10,3 s). El grabado sí cumplía: 24,2 s por SQL (meta 45 s).
  *  · montos (adenda 17 de D31): la vista previa, mediana 10,0 s con 10.000;

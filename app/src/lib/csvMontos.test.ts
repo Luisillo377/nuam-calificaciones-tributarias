@@ -287,7 +287,7 @@ describe('P13-U (f) · la vista previa une los errores de las dos capas y muestr
   })
 })
 
-describe('P11-U y P13-U · un solo límite: las dos cargas admiten 3.000 filas (adenda 3 de D27, adenda 17 de D31)', () => {
+describe('P11-U y P13-U · un solo límite: las dos cargas admiten 3.000 filas (adenda 6 de D27, adenda 17 de D31)', () => {
   /** n filas del ejemplo de cada carga con secuencias distintas (la llave no se repite). */
   function archivo(F: typeof M, n: number): string {
     const base = F.filaEjemplo.split(SEPARADOR)

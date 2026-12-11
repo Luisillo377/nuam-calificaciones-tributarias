@@ -1,5 +1,5 @@
 /**
- * HISTÓRICO (adenda 3 de D27): desde la migración 20261210160000_limite_carga_factores
+ * HISTÓRICO (adenda 6 de D27): desde la migración 20261210160000_limite_carga_factores
  * la carga de factores admite hasta 3.000 filas (FILAS_MAXIMAS), y la base rechaza las
  * 10.000 de esta medición con CARGA_DEMASIADO_GRANDE. El archivo queda como evidencia
  * de la medición del 1-dic (grabar 34,0 s y 24,7 s, con 3 factores por fila) y ya NO

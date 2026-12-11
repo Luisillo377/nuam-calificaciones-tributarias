@@ -12,7 +12,7 @@
  *   Remove-Item Env:NUAM_RENDIMIENTO_HU13
  *
  * Con $env:NUAM_RENDIMIENTO_FILAS = '1000' mide 1.000 filas (adenda 15 de D31);
- * sin la variable, FILAS_MAXIMAS (3.000: adenda 17 de D31 y adenda 3 de D27).
+ * sin la variable, FILAS_MAXIMAS (3.000: adenda 17 de D31 y adenda 6 de D27).
  *
  * Cada corrida, desde el cliente:
  *   1. sube el archivo CSV a la carpeta de su corredora;

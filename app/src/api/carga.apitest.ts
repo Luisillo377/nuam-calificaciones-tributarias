@@ -10,7 +10,7 @@
  *  - por diseño (D27 A-7), 1 objeto en Storage y 1 registro en cargas_masivas,
  *    que el analista no puede borrar;
  *  - la bitácora de María: 2 INSERT y 2 DELETE (las 2 filas se graban y se eliminan).
- * P11 (adenda 3 de D27) solo valida: no escribe nada.
+ * P11 (adenda 6 de D27) solo valida: no escribe nada.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -112,7 +112,7 @@ describe.skipIf(!hayCredenciales)('HU-11 por la API real (csv.ts y carga.ts con 
     expect(g).toMatchObject({ ok: false, codigo: 'ARCHIVO_NO_ENCONTRADO' })
   })
 
-  it('P11 · adenda 3 de D27: la base valida 3.000 filas y rechaza 3.001 con el mensaje del límite (sin grabar)', async () => {
+  it('P11 · adenda 6 de D27: la base valida 3.000 filas y rechaza 3.001 con el mensaje del límite (sin grabar)', async () => {
     // 3.000 filas leídas como en la pantalla, con llaves distintas (fecha y secuencia)
     const lineas = Array.from({ length: FILAS_MAXIMAS }, (_, i) =>
       `2024;AC;ADP;${String((i % 28) + 1).padStart(2, '0')}-02-2024;${920001 + i};PRUEBA API HU11 P11;0,6;0,4;;;${vacios}`,

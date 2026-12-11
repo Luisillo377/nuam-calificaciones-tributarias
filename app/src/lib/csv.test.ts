@@ -133,7 +133,7 @@ describe('Q7 · texto, fórmulas y BigInt', () => {
   })
 })
 
-describe('Q7 · límites y rendimiento (D7; 3.000 filas desde la adenda 3 de D27)', () => {
+describe('Q7 · límites y rendimiento (D7; 3.000 filas desde la adenda 6 de D27)', () => {
   const tresMil = () =>
     archivo(
       ...Array.from({ length: 3_000 }, (_, i) =>

@@ -133,27 +133,27 @@ describe('Q7 · texto, fórmulas y BigInt', () => {
   })
 })
 
-describe('Q7 · límites y rendimiento (D7)', () => {
-  const diezMil = () =>
+describe('Q7 · límites y rendimiento (D7; 3.000 filas desde la adenda 3 de D27)', () => {
+  const tresMil = () =>
     archivo(
-      ...Array.from({ length: 10_000 }, (_, i) =>
+      ...Array.from({ length: 3_000 }, (_, i) =>
         linea(['2025', 'AC', `INS${i % 50}`, `${String((i % 28) + 1).padStart(2, '0')}-01-2025`, String(100000 + i), `DIVIDENDO DE PRUEBA ${i}`]),
       ),
     )
 
-  it('vista previa de 10.000 filas en menos de 3 s', () => {
-    const texto = diezMil()
+  it('vista previa de 3.000 filas (el máximo) en menos de 3 s', () => {
+    const texto = tresMil()
     const t0 = performance.now()
     const r = leerCsv(texto, HOY)
     const ms = performance.now() - t0
-    expect(r.filas).toHaveLength(10_000)
+    expect(r.filas).toHaveLength(3_000)
     expect(r.errores).toEqual([])
-    expect(r.vista[9_999].fila).toBe(10_001)
+    expect(r.vista[2_999].fila).toBe(3_001)
     expect(ms).toBeLessThan(3_000)
   })
 
-  it('más de 10.000 filas es un error de archivo', () => {
-    const r = leerCsv(diezMil() + '\r\n' + linea(['2025', 'AC', 'ADP', '02-01-2025', '999999', 'UNA MÁS']), HOY)
-    expect(r.erroresArchivo).toEqual(['El archivo tiene 10.001 filas; el máximo es 10.000.'])
+  it('más de 3.000 filas es un error de archivo', () => {
+    const r = leerCsv(tresMil() + '\r\n' + linea(['2025', 'AC', 'ADP', '02-01-2025', '999999', 'UNA MÁS']), HOY)
+    expect(r.erroresArchivo).toEqual(['El archivo tiene 3.001 filas; el máximo es 3.000.'])
   })
 })

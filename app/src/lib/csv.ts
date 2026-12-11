@@ -34,6 +34,7 @@ import {
   LARGO_MERCADO,
   LARGO_NEMO,
   LARGO_SECUENCIA,
+  FILAS_MAXIMAS,
   mensajeFilasDeMas,
   SEPARADOR,
 } from './formatoCsv.ts'
@@ -147,8 +148,8 @@ function leer<V, F>(texto: string, hoy: Date, reglas: ReglasValor<V>, armar: (ba
     datos.push({ fila: i + 1, celdas: c })
   }
   if (datos.length === 0) return { ...vacio, erroresArchivo: ['El archivo no tiene filas de datos.'] }
-  if (datos.length > formato.filasMaximas) {
-    return { ...vacio, erroresArchivo: [mensajeFilasDeMas(datos.length, formato.filasMaximas)] }
+  if (datos.length > FILAS_MAXIMAS) {
+    return { ...vacio, erroresArchivo: [mensajeFilasDeMas(datos.length)] }
   }
 
   const vista: FilaVista[] = []

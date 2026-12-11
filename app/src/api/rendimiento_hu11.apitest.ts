@@ -1,4 +1,11 @@
 /**
+ * HISTÓRICO (adenda 3 de D27): desde la migración 20261210160000_limite_carga_factores
+ * la carga de factores admite hasta 3.000 filas (FILAS_MAXIMAS), y la base rechaza las
+ * 10.000 de esta medición con CARGA_DEMASIADO_GRANDE. El archivo queda como evidencia
+ * de la medición del 1-dic (grabar 34,0 s y 24,7 s, con 3 factores por fila) y ya NO
+ * se corre; no se actualiza. El peor caso de 10.000 filas (30 factores con 8 decimales)
+ * se midió el 10-dic: validar 10,3 s de mediana por la API, y por eso el límite bajó.
+ * ---------------------------------------------------------------------------------
  * HU-11 · Medición ÚNICA por la API del grabado de 10.000 filas (adenda 2 de D27, Z-1).
  *
  * Se omite siempre, salvo con NUAM_RENDIMIENTO_HU11=1. La corre el usuario, con

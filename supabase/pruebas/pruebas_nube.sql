@@ -1916,17 +1916,25 @@ BEGIN
                  THEN 'OK    P13-C (7b) montos hasta 3.000 filas (adenda 17): las posiciones 2.001 a 3.000 entran; la 3.001 (sola o al final de un lote) da CARGA_DEMASIADO_GRANDE «hasta 3.000 filas»; grabar acepta total 3.000 (llega a CARGA_INCOMPLETA) y rechaza 3.001; el CHECK de posicion rechaza 3.001'
                  ELSE format('FALLA P13-C (7b) preparar %s (filas %s) · códigos %s · mensaje %s', m_q, n, v_txt, v_txt2) END;
 
-  -- ---------- P11 · Adenda 17: la carga de FACTORES sigue en 10.000 filas ---
+  -- ---------- P11 · Adenda 3 de D27: la carga de FACTORES admite hasta 3.000 filas ---
+  -- (validar_carga_factores; grabar_carga_factores pasa por ella). El mismo tope y
+  -- el mismo mensaje que montos (adenda 17 de D31).
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
   v_txt := t_codigo(format('SELECT validar_carga_factores(%L::jsonb)',
-                           (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 10000) g)))
+                           (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 3000) g)))
            || ' ' || t_codigo(format('SELECT validar_carga_factores(%L::jsonb)',
-                                     (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 10001) g)));
+                                     (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 3001) g)));
+  BEGIN
+    PERFORM validar_carga_factores((SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 3001) g));
+    v_txt2 := 'sin error';
+  EXCEPTION WHEN OTHERS THEN
+    v_txt2 := SQLERRM;
+  END;
   RESET ROLE;
-  r := r || CASE WHEN v_txt = 'sin_error 22023|CARGA_DEMASIADO_GRANDE'
-                 THEN 'OK    P11 factores (adenda 17): validar_carga_factores sigue aceptando 10.000 filas y rechaza 10.001 con CARGA_DEMASIADO_GRANDE'
-                 ELSE format('FALLA P11 factores 10.000 / 10.001: %s', v_txt) END;
+  r := r || CASE WHEN v_txt = 'sin_error 22023|CARGA_DEMASIADO_GRANDE' AND v_txt2 = 'CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas'
+                 THEN 'OK    P11 factores (adenda 3 de D27): validar_carga_factores acepta 3.000 filas y rechaza 3.001 con CARGA_DEMASIADO_GRANDE «hasta 3.000 filas», como montos'
+                 ELSE format('FALLA P11 factores 3.000 / 3.001: %s · mensaje %s', v_txt, v_txt2) END;
 
   -- ---------- P13-C (8) · Grabar borra la carga preparada; descartar también ---
   m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',

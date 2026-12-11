@@ -12,7 +12,7 @@
  *   Remove-Item Env:NUAM_RENDIMIENTO_HU13
  *
  * Con $env:NUAM_RENDIMIENTO_FILAS = '1000' mide 1.000 filas (adenda 15 de D31);
- * sin la variable, FILAS_MAXIMAS_MONTOS (3.000, adenda 17).
+ * sin la variable, FILAS_MAXIMAS (3.000: adenda 17 de D31 y adenda 3 de D27).
  *
  * Cada corrida, desde el cliente:
  *   1. sube el archivo CSV a la carpeta de su corredora;
@@ -50,7 +50,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   descartarCargaPreparada,
-  FILAS_MAXIMAS_MONTOS,
+  FILAS_MAXIMAS,
   FILAS_POR_LOTE,
   FILAS_POR_PAGINA,
   grabarCargaPreparada,
@@ -71,9 +71,9 @@ type Cliente = SupabaseClient<Database>
 
 const DESCRIPCION = 'PRUEBAHU13_RENDIMIENTO'
 /** Filas por corrida: el máximo de la carga de montos por defecto (adenda 17: 3.000); NUAM_RENDIMIENTO_FILAS permite una medición más liviana. */
-const FILAS = Number(process.env.NUAM_RENDIMIENTO_FILAS ?? String(FILAS_MAXIMAS_MONTOS))
-if (!Number.isInteger(FILAS) || FILAS < 1 || FILAS > FILAS_MAXIMAS_MONTOS) {
-  throw new Error(`NUAM_RENDIMIENTO_FILAS debe ser un entero de 1 a ${FILAS_MAXIMAS_MONTOS.toLocaleString('es-CL')}`)
+const FILAS = Number(process.env.NUAM_RENDIMIENTO_FILAS ?? String(FILAS_MAXIMAS))
+if (!Number.isInteger(FILAS) || FILAS < 1 || FILAS > FILAS_MAXIMAS) {
+  throw new Error(`NUAM_RENDIMIENTO_FILAS debe ser un entero de 1 a ${FILAS_MAXIMAS.toLocaleString('es-CL')}`)
 }
 const FILAS_TXT = FILAS.toLocaleString('es-CL')
 /** Solo vista previa, sin grabar (adenda 17). */

@@ -8,7 +8,7 @@
 | Requisitos | **RF-11** · **D5** (formato y llave) · **D7** (vista previa < 3 s) · **RNF-02** · **RNF-03** · escenarios 1 a 3 de la HU-11 · informe EV2: Figura 5, ruta en Storage, matriz OWASP (CSV), P5 y S1 |
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-11_carga_factores_csv.md` · **D27** y sus adendas 1 a 5 (Z-1 a Z-13) · D22 C-7 y Z-7 · D23 M-3 · D24 F-4 · D25 E-4 · D26 O-3 |
 | Fecha | 3-dic-2026 |
-| Estado | **T3 aplicada en Supabase el 1-dic** (migración `20261201120000`, revisada y aprobada por el Tech Lead en la adenda 3 de D27, con el OK del usuario). **Medición única por la API hecha** (adenda 4: 34,0 s y 24,7 s, umbral 45 s). **T1 y T2 construidas**, con break-ui y **M1 a M3 hechas el 2 y 3-dic** con el inicio de sesión del usuario (§3b). **Z-9 a Z-13 decididas en la adenda 5 de D27**; por Z-13 (b), 6 pruebas de API buscan ahora por la llave completa y **`test:api` da 48/50** (las 2 omitidas son la medición única). Quedan la revisión de pares de la E2 (D15) y el `git push`. **Desde el 10-dic (adenda 6 de D27, §3d): la carga admite hasta 3.000 filas** (migración `20261210160000`, PR #26 y #27). |
+| Estado | **T3 aplicada en Supabase el 1-dic** (migración `20261201120000`, revisada y aprobada por el Tech Lead en la adenda 3 de D27, con el OK del usuario). **Medición única por la API hecha** (adenda 4: 34,0 s y 24,7 s, umbral 45 s). **T1 y T2 construidas**, con break-ui y **M1 a M3 hechas el 2 y 3-dic** con el inicio de sesión del usuario (§3b). **Z-9 a Z-13 decididas en la adenda 5 de D27**; por Z-13 (b), 6 pruebas de API buscan ahora por la llave completa y **`test:api` da 48/50** (las 2 omitidas son la medición única). Quedan la revisión de pares de la E2 (D15) y el `git push`. **Desde el 10-dic (adenda 6 de D27, §3d): la carga admite hasta 3.000 filas** (migración `20261210160000`, PR #26 y #27); **adenda 6 cerrada el 11-dic** con la captura de producción (§3d). |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -144,7 +144,7 @@ El grabado del peor caso, medido por SQL dentro de `BEGIN … ROLLBACK`, tardó 
 - `carga.apitest.ts`: P11 por la API real.
 - Resultados al 11-dic: `db:test` 218/218, vitest 480/480 y `test:api` 61 pasadas y 3 omitidas.
 
-**Captura de producción de «Ver formato» con 3.000 filas: pendiente.** La única captura de «Ver formato» de factores, `evidencias/HU-13_cierre_4_formato_factores_10000.jpg`, es local y anterior a esta adenda (todavía dice 10.000). La nueva se toma en el paso 5 de `docs/04_entrega_final/recorrido_eva3.md`, con el nombre `evidencias/HU-11_adenda6_ver_formato_3000.jpg`.
+**Captura de producción de «Ver formato» con 3.000 filas: tomada el 11-dic** en el paso 5 de `docs/04_entrega_final/recorrido_eva3.md`, como `evidencias/HU-11_adenda6_ver_formato_3000.png`. Las «Reglas del archivo» dicen «Hasta 10 MB y 3.000 filas de datos.». La captura anterior, `evidencias/HU-13_cierre_4_formato_factores_10000.jpg`, es local y queda como histórica (todavía dice 10.000). **Con esta captura, la adenda 6 de D27 queda cerrada.**
 
 Los valores de 10.000 filas de §2, §3a y §7 quedan como registro histórico de lo medido antes del 10-dic.
 
@@ -198,7 +198,7 @@ Las de la migración (Z-1 a Z-8) están decididas en las adendas 1 a 3 de D27; *
 | Escenarios 1 a 3, P5 y S1 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3) |
 | HU11-Q1 a Q5, Q6 a Q8 y M1 a M3 en verde, sin regresiones | ✅ db:test 168/168 · test 289/289 · M1 a M3 · ✅ test:api 48/50 (2 omitidas: la medición única) |
 | Vista previa de 10.000 filas < 3 s y grabado de 10.000 filas < 60 s | ✅ 282 ms (Q7) y 402 ms (navegador) · 34,0 s y 24,7 s por la API |
-| Adenda 6 de D27: límite de 3.000 filas, validar ≤ 5 s y grabar ≤ 45 s con el peor caso | ✅ P11 · validar 3,76 s (mediana) · grabar 24,2 s · captura de «Ver formato» en producción pendiente (§3d) |
+| Adenda 6 de D27: límite de 3.000 filas, validar ≤ 5 s y grabar ≤ 45 s con el peor caso | ✅ P11 · validar 3,76 s (mediana) · grabar 24,2 s · captura de «Ver formato» en producción tomada el 11-dic (`HU-11_adenda6_ver_formato_3000.png`, §3d). **Adenda 6 cerrada** |
 | Un aviso de Realtime por sentencia y tema; el aislamiento entre corredoras no cambia | ✅ (Q4, G4, Q3 y M3.3) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 |

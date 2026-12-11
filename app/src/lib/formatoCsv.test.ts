@@ -159,15 +159,17 @@ describe('P12-U (c) · el encabezado del diálogo es el que exige leerCsv', () =
     expect(REGLAS_ARCHIVO).toContain('Las columnas se reconocen por su nombre y pueden ir en otro orden.')
   })
 
-  it('Z-4: los límites se muestran derivados del código («10 MB» y «10.000»), y leerCsv usa el mismo', () => {
+  it('Z-4: los límites se muestran derivados del código («10 MB» y «3.000»), y leerCsv usa el mismo', () => {
     expect(TAMANO_MAXIMO).toBe(10 * 1024 * 1024)
     expect(TAMANO_MAXIMO_TEXTO).toBe('10 MB')
-    expect(FILAS_MAXIMAS_TEXTO).toBe('10.000')
-    expect(PARRAFO_ARCHIVO).toContain('Hasta 10 MB y 10.000 filas.')
-    expect(REGLAS_ARCHIVO).toContain('Hasta 10 MB y 10.000 filas de datos.')
+    expect(FILAS_MAXIMAS_TEXTO).toBe('3.000')
+    expect(PARRAFO_ARCHIVO).toContain('Hasta 10 MB y 3.000 filas.')
+    expect(REGLAS_ARCHIVO).toContain('Hasta 10 MB y 3.000 filas de datos.')
     expect(mensajeDemasiadoGrande(TAMANO_MAXIMO + 1)).toBe('El archivo pesa 10,1 MB y el máximo es 10 MB.')
     const filas = Array.from({ length: FILAS_MAXIMAS + 1 }, () => FILA_EJEMPLO)
-    expect(leerCsv([ENCABEZADO_EJEMPLO, ...filas].join('\n'), HOY).erroresArchivo).toEqual(['El archivo tiene 10.001 filas; el máximo es 10.000.'])
+    expect(leerCsv([ENCABEZADO_EJEMPLO, ...filas].join('\n'), HOY).erroresArchivo).toEqual(['El archivo tiene 3.001 filas; el máximo es 3.000.'])
+    // borde: exactamente el máximo no es un error de archivo (la llave repetida es error de fila, no de archivo)
+    expect(leerCsv([ENCABEZADO_EJEMPLO, ...filas.slice(1)].join('\n'), HOY).erroresArchivo).toEqual([])
   })
 })
 

@@ -20,10 +20,10 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../lib/database.types.ts'
-import { MENSAJE_CAMPO, MENSAJE_DEMASIADAS_FILAS, MENSAJE_DEMASIADAS_FILAS_MONTOS, MENSAJE_SUBIDA, type TipoCarga } from '../lib/formatoCsv.ts'
+import { MENSAJE_CAMPO, MENSAJE_DEMASIADAS_FILAS, MENSAJE_SUBIDA } from '../lib/formatoCsv.ts'
 
 // HU-12 · Los límites y los textos de cada campo viven en el contrato único (formatoCsv.ts, D30 F-2)
-export { FILAS_MAXIMAS, FILAS_MAXIMAS_MONTOS, TAMANO_MAXIMO } from '../lib/formatoCsv.ts'
+export { FILAS_MAXIMAS, TAMANO_MAXIMO } from '../lib/formatoCsv.ts'
 
 type Cliente = SupabaseClient<Database>
 
@@ -122,8 +122,8 @@ export const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conex
 /** El código de negocio con que empieza el mensaje de la base (SOLO_ANALISTA, CARGA_NO_ENCONTRADA…). */
 const codigoDe = (error: { message?: string } | null) => /^([A-Z_]+)/.exec(error?.message ?? '')?.[1] ?? ''
 
-/** Errores de la carga completa (no de una celda), traducidos. `tipo` elige el máximo de filas del mensaje (adenda 17). */
-export function traducirErrorCarga(error: { code?: string; message?: string } | null, status = 400, tipo: TipoCarga = 'factores'): string {
+/** Errores de la carga completa (no de una celda), traducidos. */
+export function traducirErrorCarga(error: { code?: string; message?: string } | null, status = 400): string {
   const codigo = codigoDe(error)
   switch (codigo) {
     case 'SOLO_ANALISTA':
@@ -135,7 +135,7 @@ export function traducirErrorCarga(error: { code?: string; message?: string } | 
     case 'CARGA_INVALIDA':
       return 'El archivo no tiene el formato esperado.'
     case 'CARGA_DEMASIADO_GRANDE':
-      return tipo === 'montos' ? MENSAJE_DEMASIADAS_FILAS_MONTOS : MENSAJE_DEMASIADAS_FILAS
+      return MENSAJE_DEMASIADAS_FILAS
     case 'CARGA_NO_ENCONTRADA':
       return MENSAJE_CARGA_NO_ENCONTRADA
     case 'CARGA_INCOMPLETA':
@@ -262,9 +262,9 @@ export async function prepararYRevisarMontos(
       }
     }),
   )
-  if (corte.error) return { ok: false, mensaje: traducirErrorCarga(corte.error, corte.estado, 'montos'), codigo: codigoDe(corte.error) }
+  if (corte.error) return { ok: false, mensaje: traducirErrorCarga(corte.error, corte.estado), codigo: codigoDe(corte.error) }
   const r = await cliente.rpc('revisar_carga_preparada', { p_carga: carga })
-  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status, 'montos'), codigo: codigoDe(r.error) }
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
   const d = (r.data ?? {}) as unknown as { filas: number; filas_con_error: number; errores: number; filas_error: number[] }
   return {
     ok: true,
@@ -275,7 +275,7 @@ export async function prepararYRevisarMontos(
 /** HU-13 · Z-13 (opción 2): errores y los 30 factores (F8…F37, texto exacto) de las filas desde la posición `desde`. */
 export async function paginaMontos(cliente: Cliente, carga: string, desde: number, cantidad = FILAS_POR_PAGINA): Promise<ResultadoPagina> {
   const r = await cliente.rpc('pagina_carga_montos', { p_carga: carga, p_desde: desde, p_cantidad: cantidad })
-  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status, 'montos'), codigo: codigoDe(r.error) }
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
   const d = (r.data ?? {}) as unknown as { errores?: ErrorBase[]; factores?: { fila: number; f: string[] }[] }
   return {
     ok: true,
@@ -313,7 +313,7 @@ export async function grabarCarga(cliente: Cliente, nombre: string, ruta: string
  */
 export async function grabarCargaPreparada(cliente: Cliente, nombre: string, ruta: string, carga: string, total: number): Promise<ResultadoGrabarCarga> {
   const r = await cliente.rpc('grabar_carga_preparada', { p_nombre_archivo: nombre, p_ruta: ruta, p_carga: carga, p_total: total })
-  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status, 'montos'), codigo: codigoDe(r.error) }
+  if (r.error) return { ok: false, mensaje: traducirErrorCarga(r.error, r.status), codigo: codigoDe(r.error) }
   const d = r.data as unknown as { carga_id: number; insertadas: number; actualizadas: number }
   return { ok: true, cargaId: d.carga_id, insertadas: d.insertadas, actualizadas: d.actualizadas }
 }

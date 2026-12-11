@@ -15,16 +15,19 @@
 
 /** Tamaño máximo del archivo, en bytes (Z-4: se muestra como «10 MB»). */
 export const TAMANO_MAXIMO = 10 * 1024 * 1024
-/** Filas de datos de la carga de factores, HU-11 (el encabezado no cuenta). */
-export const FILAS_MAXIMAS = 10000
 /**
- * HU-13 · Filas de datos de la carga de montos (adenda 17 de D31). Con 10.000 la
- * vista previa no cumplía 5 s: mediana 10,0 s por la API (10-dic, instancia Nano).
- * Se midió solo la vista previa (subir aparte), 3 corridas por tamaño:
- * 4.000 → 7,2 · 4,1 · 5,8 s (mediana 5,8) · 3.500 → 6,8 · 4,9 · 17,9 s (mediana 6,8) ·
- * 3.000 → 4,3 · 3,4 · 2,9 s (mediana 3,4). El grabado ya cumplía con 10.000 (26,7 s).
+ * Filas de datos de una carga, de factores (HU-11) o de montos (HU-13); el
+ * encabezado no cuenta. Era 10.000 y bajó a 3.000 porque, con 10.000 filas, la
+ * revisión en la base no cumplía 5 s por la API (10-dic, instancia Nano):
+ *  · factores (adenda 6 de D27): validar_carga_factores del peor caso (30 factores
+ *    con 8 decimales, descripción de 200; 8,44 MB) tardó 10,3 · 10,0 · 16,4 s
+ *    (mediana 10,3 s). El grabado sí cumplía: 24,2 s por SQL (meta 45 s).
+ *  · montos (adenda 17 de D31): la vista previa, mediana 10,0 s con 10.000;
+ *    4.000 → 7,2 · 4,1 · 5,8 s · 3.500 → 6,8 · 4,9 · 17,9 s · 3.000 → 4,3 · 3,4 · 2,9 s
+ *    (mediana 3,4). El grabado ya cumplía con 10.000 (mediana 26,7 s).
+ * La base aplica el mismo tope (privado.verificar_filas_carga y preparar_lote_montos).
  */
-export const FILAS_MAXIMAS_MONTOS = 3000
+export const FILAS_MAXIMAS = 3000
 export const EJERCICIO_MINIMO = 2000
 export const LARGO_MERCADO = 2
 export const LARGO_NEMO = 20
@@ -41,10 +44,8 @@ const numero = (n: number) => n.toLocaleString('es-CL')
 
 /** «10 MB», derivado de TAMANO_MAXIMO (Z-4). */
 export const TAMANO_MAXIMO_TEXTO = `${numero(TAMANO_MAXIMO / 1024 / 1024)} MB`
-/** «10.000», derivado de FILAS_MAXIMAS. */
+/** «3.000», derivado de FILAS_MAXIMAS. */
 export const FILAS_MAXIMAS_TEXTO = numero(FILAS_MAXIMAS)
-/** «3.000», derivado de FILAS_MAXIMAS_MONTOS. */
-export const FILAS_MAXIMAS_MONTOS_TEXTO = numero(FILAS_MAXIMAS_MONTOS)
 
 // ---------- Las 36 columnas ----------
 
@@ -194,12 +195,11 @@ export const MENSAJE_CAMPO: Record<ColumnaCabecera, string> = {
 }
 
 export const MENSAJE_DEMASIADAS_FILAS = `El archivo tiene más de ${FILAS_MAXIMAS_TEXTO} filas.`
-export const MENSAJE_DEMASIADAS_FILAS_MONTOS = `El archivo tiene más de ${FILAS_MAXIMAS_MONTOS_TEXTO} filas.`
 export const MENSAJE_SUBIDA = `No se pudo subir el archivo. Revisa que sea un .csv de hasta ${TAMANO_MAXIMO_TEXTO} e intenta de nuevo.`
 
-/** «El archivo tiene 10.001 filas; el máximo es 10.000.» con el máximo de cada carga. */
-export function mensajeFilasDeMas(filas: number, maximo: number = FILAS_MAXIMAS): string {
-  return `El archivo tiene ${numero(filas)} filas; el máximo es ${numero(maximo)}.`
+/** «El archivo tiene 3.001 filas; el máximo es 3.000.» */
+export function mensajeFilasDeMas(filas: number): string {
+  return `El archivo tiene ${numero(filas)} filas; el máximo es ${FILAS_MAXIMAS_TEXTO}.`
 }
 
 /** «El archivo pesa 10,1 MB y el máximo es 10 MB.» Hacia arriba: 10 MB y 1 byte no se lee «pesa 10,0 MB». */
@@ -273,8 +273,6 @@ export interface FormatoCarga {
   nombreEjemplo: string
   /** El caption de la tabla del diálogo «Formato del archivo». */
   leyendaTabla: string
-  /** Filas de datos que admite la carga: 10.000 en factores, 3.000 en montos (adenda 17). */
-  filasMaximas: number
 }
 
 function armarFormato(f: Omit<FormatoCarga, 'columnasValor' | 'columnasCsv' | 'encabezado' | 'filaEjemplo'>): FormatoCarga {
@@ -297,7 +295,6 @@ export const FORMATO_CARGA_FACTORES: FormatoCarga = armarFormato({
   parrafo: PARRAFO_ARCHIVO,
   nombreEjemplo: NOMBRE_EJEMPLO,
   leyendaTabla: 'Columnas del archivo de factores',
-  filasMaximas: FILAS_MAXIMAS,
 })
 
 export const FORMATO_CARGA_MONTOS: FormatoCarga = armarFormato({
@@ -309,13 +306,12 @@ export const FORMATO_CARGA_MONTOS: FormatoCarga = armarFormato({
     'Los montos van en pesos, sin puntos de miles, enteros o con coma decimal. Un monto vacío vale 0 y ninguno se redondea.',
     'En cada fila, los montos de M8 a M19 no pueden sumar cero, y ninguno puede superar esa suma. Los factores los calcula la base, con la misma regla del ingreso por montos.',
     'El mercado tiene que tener cálculo automático (hoy, AC).',
-    `Hasta ${TAMANO_MAXIMO_TEXTO} y ${FILAS_MAXIMAS_MONTOS_TEXTO} filas de datos.`,
+    REGLAS_ARCHIVO[6],
     ...REGLAS_ARCHIVO.slice(7),
   ],
-  parrafo: `CSV separado por punto y coma (como lo guarda Excel en Chile), con este encabezado en la primera fila. Los montos van en pesos, sin puntos de miles, enteros o con coma decimal, hasta ${DECIMALES_MONTO} decimales; un monto vacío vale 0. Hasta ${TAMANO_MAXIMO_TEXTO} y ${FILAS_MAXIMAS_MONTOS_TEXTO} filas.`,
+  parrafo: `CSV separado por punto y coma (como lo guarda Excel en Chile), con este encabezado en la primera fila. Los montos van en pesos, sin puntos de miles, enteros o con coma decimal, hasta ${DECIMALES_MONTO} decimales; un monto vacío vale 0. Hasta ${TAMANO_MAXIMO_TEXTO} y ${FILAS_MAXIMAS_TEXTO} filas.`,
   nombreEjemplo: 'ejemplo_carga_montos.csv',
   leyendaTabla: 'Columnas del archivo de montos',
-  filasMaximas: FILAS_MAXIMAS_MONTOS,
 })
 
 export const FORMATOS_CARGA: Record<TipoCarga, FormatoCarga> = { factores: FORMATO_CARGA_FACTORES, montos: FORMATO_CARGA_MONTOS }

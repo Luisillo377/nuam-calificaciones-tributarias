@@ -30,7 +30,7 @@ describe('Q8 · traducción de los códigos', () => {
     expect(t('CARGA_CON_ERRORES:3: la carga tiene errores')).toMatch(/no se grabó nada/)
     expect(t('ARCHIVO_NO_ENCONTRADO: el archivo de la carga no está', 'P0002')).toMatch(/Vuelve a elegirlo/)
     expect(t('SOLO_ANALISTA: solo un analista', '42501')).toBe('Solo un analista de corredora puede cargar calificaciones.')
-    expect(t('CARGA_DEMASIADO_GRANDE: hasta 10.000')).toBe('El archivo tiene más de 10.000 filas.')
+    expect(t('CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas')).toBe('El archivo tiene más de 3.000 filas.')
     expect(traducirErrorCarga({ code: '57014', message: 'canceling statement due to statement timeout' })).toMatch(/tardó demasiado/)
     expect(traducirErrorCarga(null, 0)).toMatch(/conectar/)
   })

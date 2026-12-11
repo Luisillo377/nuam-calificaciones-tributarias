@@ -9,6 +9,7 @@ import CalificacionesPage from '../paginas/CalificacionesPage'
 import {
   COLUMNAS_FACTOR,
   LOTE_EXPORTACION,
+  MENSAJE_EXPORTAR_CAMBIO,
   TOPE_EXPORTACION,
   consultarTodasParaExportar,
   type FilaCalificacion,
@@ -87,6 +88,10 @@ function clienteFalso(respuestas: Respuesta[]) {
       eq: (...a: unknown[]) => (pasos.push(['eq', ...a]), b),
       order: (...a: unknown[]) => (pasos.push(['order', ...a]), b),
       range: (...a: unknown[]) => (pasos.push(['range', ...a]), Promise.resolve(respuestas.shift())),
+      then: (
+        onFulfilled?: ((v: Respuesta | undefined) => unknown) | null,
+        onRejected?: ((e: unknown) => unknown) | null,
+      ) => Promise.resolve(respuestas.shift()).then(onFulfilled, onRejected),
     }
     return b
   })
@@ -221,24 +226,27 @@ describe('HU-15 · lectura paginada para exportación (Z-13 y desempate único p
     expect(TOPE_EXPORTACION).toBe(10_000)
   })
 
-  it('resultado de 1 página (4 filas): una sola llamada con count exact', async () => {
+  it('resultado de 1 página (4 filas): lee el bloque con count exact y revalida el conteo con head: true', async () => {
     const { cliente, consultas } = clienteFalso([
       { data: [filaVista(1), filaVista(2), filaVista(3), filaVista(4)], count: 4, error: null, status: 200 },
+      { data: null, count: 4, error: null, status: 200 },
     ])
     const r = await consultarTodasParaExportar(cliente, FILTROS, { hoy: HOY })
     expect(r).toMatchObject({ ok: true, total: 4 })
     if (r.ok) expect(r.filas.map((f) => f.id)).toEqual([1, 2, 3, 4])
-    expect(consultas).toHaveLength(1)
+    expect(consultas).toHaveLength(2)
     expect(consultas[0][1][2]).toEqual({ count: 'exact' })
     expect(consultas[0].at(-1)).toEqual(['range', 0, 499])
+    expect(consultas[1][1]).toEqual(['select', 'id', { count: 'exact', head: true }])
   })
 
-  it('resultado multipágina (1.250 filas en bloques de 500): 3 llamadas secuenciales sin count repetido', async () => {
+  it('resultado multipágina (1.250 filas en bloques de 500): 3 bloques secuenciales + conteo final head: true', async () => {
     const bloque = (inicio: number, largo: number) => Array.from({ length: largo }, (_, i) => filaVista(inicio + i))
     const { cliente, consultas } = clienteFalso([
       { data: bloque(1, 500), count: 1250, error: null, status: 206 },
       { data: bloque(501, 500), count: null, error: null, status: 206 },
       { data: bloque(1001, 250), count: null, error: null, status: 206 },
+      { data: null, count: 1250, error: null, status: 200 },
     ])
     const avances: [number, number][] = []
     const r = await consultarTodasParaExportar(cliente, FILTROS, {
@@ -255,15 +263,17 @@ describe('HU-15 · lectura paginada para exportación (Z-13 y desempate único p
       [1000, 1250],
       [1250, 1250],
     ])
-    expect(consultas.map((c) => c.at(-1))).toEqual([
+    expect(consultas).toHaveLength(4)
+    expect(consultas.slice(0, 3).map((c) => c.at(-1))).toEqual([
       ['range', 0, 499],
       ['range', 500, 999],
       ['range', 1000, 1499],
     ])
-    // Solo la primera consulta pide count: 'exact'
+    // Solo el primer bloque pide count: 'exact'; los intermedios no; al final se revalida con head: true
     expect(consultas[0][1][2]).toEqual({ count: 'exact' })
     expect(consultas[1][1][2]).toBeUndefined()
     expect(consultas[2][1][2]).toBeUndefined()
+    expect(consultas[3][1]).toEqual(['select', 'id', { count: 'exact', head: true }])
   })
 
   it('ordena cada bloque terminando siempre en la columna única id (sin duplicados ni saltos)', async () => {
@@ -271,11 +281,12 @@ describe('HU-15 · lectura paginada para exportación (Z-13 y desempate único p
     const { cliente, consultas } = clienteFalso([
       { data: bloque(1, 500), count: 600, error: null, status: 206 },
       { data: bloque(501, 100), count: null, error: null, status: 206 },
+      { data: null, count: 600, error: null, status: 200 },
     ])
     const r = await consultarTodasParaExportar(cliente, FILTROS, { hoy: HOY })
     expect(r.ok).toBe(true)
-    expect(consultas).toHaveLength(2)
-    for (const pasos of consultas) {
+    expect(consultas).toHaveLength(3)
+    for (const pasos of consultas.slice(0, 2)) {
       const ordenes = pasos.filter((p) => p[0] === 'order')
       expect(ordenes.map((p) => p[1])).toEqual([
         'ejercicio',
@@ -288,6 +299,56 @@ describe('HU-15 · lectura paginada para exportación (Z-13 y desempate único p
       expect(ordenes[0][2]).toEqual({ ascending: false })
       expect(ordenes.at(-1)?.[1]).toBe('id')
     }
+  })
+
+  it('lectura consistente (a): si aparece un id repetido entre bloques, falla con MENSAJE_EXPORTAR_CAMBIO y no descarga', async () => {
+    const { cliente, consultas } = clienteFalso([
+      { data: [filaVista(1), filaVista(2), filaVista(3)], count: 5, error: null, status: 206 },
+      // El id 3 se repite en el segundo bloque por un INSERT concurrente
+      { data: [filaVista(3), filaVista(4)], count: null, error: null, status: 206 },
+    ])
+    const descargar = vi.fn()
+    const r = await ejecutarExportacion(
+      FILTROS,
+      {},
+      (f, op) => consultarTodasParaExportar(cliente, f, { ...op, lote: 3 }),
+      descargar,
+      { hoy: HOY },
+    )
+    expect(r).toEqual({
+      ok: false,
+      cancelado: false,
+      mensaje: 'Los datos cambiaron mientras se exportaba. Intenta de nuevo.',
+    })
+    expect(MENSAJE_EXPORTAR_CAMBIO).toBe('Los datos cambiaron mientras se exportaba. Intenta de nuevo.')
+    expect(descargar).not.toHaveBeenCalled()
+    // Al detectar duplicado no hace falta la consulta head final
+    expect(consultas).toHaveLength(2)
+  })
+
+  it('lectura consistente (b): si el conteo exacto final difiere de las filas leídas, falla y no descarga', async () => {
+    const { cliente, consultas } = clienteFalso([
+      { data: [filaVista(1), filaVista(2), filaVista(3)], count: 5, error: null, status: 206 },
+      { data: [filaVista(4), filaVista(5)], count: null, error: null, status: 206 },
+      // Un analista grabó una fila más mientras se exportaba: el conteo final pasa a 6
+      { data: null, count: 6, error: null, status: 200 },
+    ])
+    const descargar = vi.fn()
+    const r = await ejecutarExportacion(
+      FILTROS,
+      {},
+      (f, op) => consultarTodasParaExportar(cliente, f, { ...op, lote: 3 }),
+      descargar,
+      { hoy: HOY },
+    )
+    expect(r).toEqual({
+      ok: false,
+      cancelado: false,
+      mensaje: 'Los datos cambiaron mientras se exportaba. Intenta de nuevo.',
+    })
+    expect(descargar).not.toHaveBeenCalled()
+    expect(consultas).toHaveLength(3)
+    expect(consultas[2][1]).toEqual(['select', 'id', { count: 'exact', head: true }])
   })
 
   it('total superior a TOPE_EXPORTACION (10.001): rechaza sin pedir páginas siguientes', async () => {

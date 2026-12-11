@@ -121,7 +121,7 @@ export type ResultadoConsulta =
 
 export type ResultadoExportacion =
   | { ok: true; filas: FilaCalificacion[]; total: number }
-  | { ok: false; motivo: 'entrada' | 'limite' | 'cancelado' | 'red' | 'servidor'; mensaje: string }
+  | { ok: false; motivo: 'entrada' | 'limite' | 'inconsistente' | 'cancelado' | 'red' | 'servidor'; mensaje: string }
 
 export interface OpcionesExportacion {
   hoy?: Date
@@ -179,6 +179,7 @@ const MENSAJE_RED = 'No se pudo conectar con el servidor. Revisa tu conexión e 
 const MENSAJE_SERVIDOR = 'No se pudieron cargar las calificaciones. Intenta de nuevo en unos minutos.'
 const MENSAJE_EXPORTAR_RED = 'No se pudo exportar el archivo. Revisa tu conexión e intenta de nuevo.'
 const MENSAJE_EXPORTAR_SERVIDOR = 'No se pudo exportar el archivo. Intenta de nuevo en unos minutos.'
+export const MENSAJE_EXPORTAR_CAMBIO = 'Los datos cambiaron mientras se exportaba. Intenta de nuevo.'
 
 type ErrorPostgrest = { code?: string; message?: string } | null
 
@@ -197,6 +198,16 @@ function consultaBase(cliente: Cliente, f: FiltrosCalificaciones, conConteo: boo
     .order('fecha_pago_orden')
     .order('secuencia_evento')
     .order('id')
+}
+
+function contarParaExportar(cliente: Cliente, f: FiltrosCalificaciones) {
+  let q = cliente
+    .from('v_calificaciones_vigentes')
+    .select('id', { count: 'exact', head: true })
+    .eq('mercado', f.mercado)
+    .eq('ejercicio', f.ejercicio)
+  if (f.origen !== 'TODOS') q = q.eq('origen', f.origen)
+  return q
 }
 
 function pedirPagina(cliente: Cliente, f: FiltrosCalificaciones, pagina: number) {
@@ -281,26 +292,41 @@ export async function consultarTodasParaExportar(
 
   const filas: FilaCalificacion[] = [...filasPrimera]
   alAvanzar?.(filas.length, totalEstimado)
-  if (filasPrimera.length < lote || filas.length >= totalEstimado) {
-    return { ok: true, filas, total: filas.length }
-  }
 
   // Bloques siguientes sin repetir count: 'exact'.
-  for (let desde = lote; desde < tope; desde += lote) {
-    if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
-    const r = await consultaBase(cliente, filtros, false).range(desde, desde + lote - 1)
-    if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
-    if (r.error) {
-      if (r.error.code === 'PGRST103') break
-      return falloExportacion(r.error, r.status)
+  if (filasPrimera.length >= lote && filas.length < totalEstimado) {
+    for (let desde = lote; desde < tope; desde += lote) {
+      if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+      const r = await consultaBase(cliente, filtros, false).range(desde, desde + lote - 1)
+      if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+      if (r.error) {
+        if (r.error.code === 'PGRST103') break
+        return falloExportacion(r.error, r.status)
+      }
+      const bloque = ((r.data ?? []) as unknown as FilaVista[]).map(aFila)
+      if (filas.length + bloque.length > tope) {
+        return { ok: false, motivo: 'limite', mensaje: mensajeSuperaTope(filas.length + bloque.length, tope) }
+      }
+      filas.push(...bloque)
+      alAvanzar?.(filas.length, Math.max(totalEstimado, filas.length))
+      if (bloque.length < lote) break
     }
-    const bloque = ((r.data ?? []) as unknown as FilaVista[]).map(aFila)
-    if (filas.length + bloque.length > tope) {
-      return { ok: false, motivo: 'limite', mensaje: mensajeSuperaTope(filas.length + bloque.length, tope) }
-    }
-    filas.push(...bloque)
-    alAvanzar?.(filas.length, Math.max(totalEstimado, filas.length))
-    if (bloque.length < lote) break
+  }
+
+  // HU-15 · Lectura consistente tras leer los bloques:
+  // (a) ningún id repetido por corrimiento de offset durante la paginación;
+  const ids = new Set(filas.map((f) => f.id))
+  if (ids.size !== filas.length) {
+    return { ok: false, motivo: 'inconsistente', mensaje: MENSAJE_EXPORTAR_CAMBIO }
+  }
+
+  // (b) revalidar el conteo exacto (head: true) y compararlo con las filas leídas.
+  if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+  const verificacion = await contarParaExportar(cliente, filtros)
+  if (senal?.aborted) return { ok: false, motivo: 'cancelado', mensaje: '' }
+  if (verificacion.error) return falloExportacion(verificacion.error, verificacion.status)
+  if (verificacion.count !== filas.length) {
+    return { ok: false, motivo: 'inconsistente', mensaje: MENSAJE_EXPORTAR_CAMBIO }
   }
 
   return { ok: true, filas, total: filas.length }

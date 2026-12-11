@@ -92,8 +92,8 @@ $RECYCLE.BIN/
 watermarks-remover/
 # Salida de graphify (se regenera)
 graphify-out/
-# Ajustes personales de Claude Code (las skills compartidas sí se versionan)
-.claude/settings.local.json
+# Configuración local de Claude Code: no se versiona
+.claude/
 CLAUDE.local.md
 
 # --- Docker ----------------------------------------------------------

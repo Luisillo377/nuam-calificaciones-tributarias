@@ -8,7 +8,7 @@
 | Requisitos | **RF-11** · **D5** (formato y llave) · **D7** (vista previa < 3 s) · **RNF-02** · **RNF-03** · escenarios 1 a 3 de la HU-11 · informe EV2: Figura 5, ruta en Storage, matriz OWASP (CSV), P5 y S1 |
 | Encargo / decisiones | `docs/03_construccion/encargos/HU-11_carga_factores_csv.md` · **D27** y sus adendas 1 a 5 (Z-1 a Z-13) · D22 C-7 y Z-7 · D23 M-3 · D24 F-4 · D25 E-4 · D26 O-3 |
 | Fecha | 3-dic-2026 |
-| Estado | **T3 aplicada en Supabase el 1-dic** (migración `20261201120000`, revisada y aprobada por el Tech Lead en la adenda 3 de D27, con el OK del usuario). **Medición única por la API hecha** (adenda 4: 34,0 s y 24,7 s, umbral 45 s). **T1 y T2 construidas**, con break-ui y **M1 a M3 hechas el 2 y 3-dic** con el inicio de sesión del usuario (§3b). **Z-9 a Z-13 decididas en la adenda 5 de D27**; por Z-13 (b), 6 pruebas de API buscan ahora por la llave completa y **`test:api` da 48/50** (las 2 omitidas son la medición única). Quedan la revisión de pares de la E2 (D15) y el `git push`. |
+| Estado | **T3 aplicada en Supabase el 1-dic** (migración `20261201120000`, revisada y aprobada por el Tech Lead en la adenda 3 de D27, con el OK del usuario). **Medición única por la API hecha** (adenda 4: 34,0 s y 24,7 s, umbral 45 s). **T1 y T2 construidas**, con break-ui y **M1 a M3 hechas el 2 y 3-dic** con el inicio de sesión del usuario (§3b). **Z-9 a Z-13 decididas en la adenda 5 de D27**; por Z-13 (b), 6 pruebas de API buscan ahora por la llave completa y **`test:api` da 48/50** (las 2 omitidas son la medición única). Quedan la revisión de pares de la E2 (D15) y el `git push`. **Desde el 10-dic (adenda 6 de D27, §3d): la carga admite hasta 3.000 filas** (migración `20261210160000`, PR #26 y #27); **adenda 6 cerrada el 11-dic** con la captura de producción (§3d). |
 | Deuda técnica | **Ninguna.** |
 
 ## 1. Alcance
@@ -112,6 +112,42 @@ Lo que comprueba cada prueba no cambia. Las filas 132080 y 132081 de M3 **no se 
 - **Intermedia:** 44/50. 4 fallas porque la primera versión filtraba la vista con la fecha en `AAAA-MM-DD`; se corrigió el formato (párrafo de arriba).
 - **Final:** ✅ **48/50**, 2 omitidas (la medición única), 71 s. Después: `auth.sessions` = **0** y `sesiones_actividad` = **0**; 7 cargas (49 y 50 son de Q6), 7 archivos, bitácora en **60.380** (+102 entre las dos ejecuciones) y las mismas **10 calificaciones**.
 
+## 3d. Adenda 6 de D27: límite de 3.000 filas (10-dic)
+
+**Por qué.** La medición de la adenda 4 (§3a) usó el caso liviano, con 3 factores por fila. El peor caso es una fila con:
+- 30 factores con 8 decimales;
+- una descripción de 200 caracteres;
+- un NEMO de 20 caracteres.
+
+Con 10.000 filas de ese peor caso, la validación por la API dio una mediana de **10,3 s** en el servidor, contra la meta de 5 s. Para la carga por factores se adopta el mismo límite de la carga por montos (adenda 17 de D31). Es una restricción del plan Free de Supabase (instancia Nano).
+
+| Pieza | Cambio |
+|---|---|
+| Base | Migración `20261210160000_limite_carga_factores.sql`: `privado.verificar_filas_carga` pasa de 10.000 a **3.000** filas, con el mensaje `CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas`. De ella dependen `validar_carga_factores` y `grabar_carga_factores`. `preparar_lote_montos` solo cambia un comentario y conserva sus `SET` (`search_path` y `statement_timeout = 60s`), verificados con `proconfig` después del push |
+| App | Una sola constante, `FILAS_MAXIMAS = 3000`, para las dos cargas. Los textos de «Ver formato» y los mensajes dicen 3.000 |
+| PR | **#26** (código, pruebas y migración, aplicada el 10-dic con el OK del usuario) y **#27** (adenda 6 en `02_decisiones.md`) |
+
+**Medición de confirmación.** Validar 3.000 filas del peor caso por la API, como María y sin grabar (2,53 MB por envío):
+
+| Corrida | Navegador | Servidor |
+|---|---|---|
+| 1 | 3,76 s | 2,25 s |
+| 2 | 3,38 s | 2,49 s |
+| 3 | 4,11 s | 2,33 s |
+| **Mediana** | **3,76 s ✓** | **2,33 s** |
+
+El grabado del peor caso, medido por SQL dentro de `BEGIN … ROLLBACK`, tardó **24,2 s** en total (16,4 s la sentencia y 7,9 s los triggers), dentro de la meta de 45 s. La base subió a 400 MB por la transacción revertida y volvió a 366 MB con `VACUUM (ANALYZE)`.
+
+**Pruebas:**
+- **P11** (`db:test`): `validar_carga_factores` acepta 3.000 filas y rechaza 3.001 con `CARGA_DEMASIADO_GRANDE` «hasta 3.000 filas».
+- `csvMontos.test.ts`: «borde en factores: 3.000 filas se leen; 3.001 son un error de archivo» y «el límite, su texto, el párrafo y las reglas de «Ver formato» dicen 3.000 en las dos cargas, y ningún 10.000».
+- `carga.apitest.ts`: P11 por la API real.
+- Resultados al 11-dic: `db:test` 218/218, vitest 480/480 y `test:api` 61 pasadas y 3 omitidas.
+
+**Captura de producción de «Ver formato» con 3.000 filas: tomada el 11-dic** en el paso 5 de `docs/04_entrega_final/recorrido_eva3.md`, como `evidencias/HU-11_adenda6_ver_formato_3000.png`. Las «Reglas del archivo» dicen «Hasta 10 MB y 3.000 filas de datos.». La captura anterior, `evidencias/HU-13_cierre_4_formato_factores_10000.jpg`, es local y queda como histórica (todavía dice 10.000). **Con esta captura, la adenda 6 de D27 queda cerrada.**
+
+Los valores de 10.000 filas de §2, §3a y §7 quedan como registro histórico de lo medido antes del 10-dic.
+
 ## 4. Hallazgos
 
 | # | Severidad | Hallazgo | Resolución |
@@ -162,6 +198,7 @@ Las de la migración (Z-1 a Z-8) están decididas en las adendas 1 a 3 de D27; *
 | Escenarios 1 a 3, P5 y S1 con evidencia en la base, la API y la pantalla | ✅ base · ✅ API · ✅ pantalla (M1 a M3) |
 | HU11-Q1 a Q5, Q6 a Q8 y M1 a M3 en verde, sin regresiones | ✅ db:test 168/168 · test 289/289 · M1 a M3 · ✅ test:api 48/50 (2 omitidas: la medición única) |
 | Vista previa de 10.000 filas < 3 s y grabado de 10.000 filas < 60 s | ✅ 282 ms (Q7) y 402 ms (navegador) · 34,0 s y 24,7 s por la API |
+| Adenda 6 de D27: límite de 3.000 filas, validar ≤ 5 s y grabar ≤ 45 s con el peor caso | ✅ P11 · validar 3,76 s (mediana) · grabar 24,2 s · captura de «Ver formato» en producción tomada el 11-dic (`HU-11_adenda6_ver_formato_3000.png`, §3d). **Adenda 6 cerrada** |
 | Un aviso de Realtime por sentencia y tema; el aislamiento entre corredoras no cambia | ✅ (Q4, G4, Q3 y M3.3) |
 | Documentación: auditoría, tipos regenerados y README | ✅ |
 | Revisión de pares de la E2 | Abierta según D15 |

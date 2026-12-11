@@ -20,7 +20,10 @@
 --
 -- Los cuerpos son los vivos (md5 de prosrc igual al de 20261206140000 y
 -- 20261210140000, comparados el 10-dic); solo cambian el tope, su mensaje y
--- un comentario. CREATE OR REPLACE conserva dueño, permisos y SET.
+-- un comentario. CREATE OR REPLACE conserva dueño y permisos, pero NO los SET:
+-- los reemplaza por los de esta definición, que repite los vivos
+-- (verificar_filas_carga: search_path; preparar_lote_montos: search_path y
+-- statement_timeout = '60s').
 -- =====================================================================
 
 -- ---------------------------------------------------------------------

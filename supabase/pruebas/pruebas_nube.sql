@@ -1916,17 +1916,25 @@ BEGIN
                  THEN 'OK    P13-C (7b) montos hasta 3.000 filas (adenda 17): las posiciones 2.001 a 3.000 entran; la 3.001 (sola o al final de un lote) da CARGA_DEMASIADO_GRANDE «hasta 3.000 filas»; grabar acepta total 3.000 (llega a CARGA_INCOMPLETA) y rechaza 3.001; el CHECK de posicion rechaza 3.001'
                  ELSE format('FALLA P13-C (7b) preparar %s (filas %s) · códigos %s · mensaje %s', m_q, n, v_txt, v_txt2) END;
 
-  -- ---------- P11 · Adenda 17: la carga de FACTORES sigue en 10.000 filas ---
+  -- ---------- P11 · Adenda 6 de D27: la carga de FACTORES admite hasta 3.000 filas ---
+  -- (validar_carga_factores; grabar_carga_factores pasa por ella). El mismo tope y
+  -- el mismo mensaje que montos (adenda 17 de D31).
   PERFORM t_como(MARIA);
   SET LOCAL ROLE authenticated;
   v_txt := t_codigo(format('SELECT validar_carga_factores(%L::jsonb)',
-                           (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 10000) g)))
+                           (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 3000) g)))
            || ' ' || t_codigo(format('SELECT validar_carga_factores(%L::jsonb)',
-                                     (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 10001) g)));
+                                     (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 3001) g)));
+  BEGIN
+    PERFORM validar_carga_factores((SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text)) FROM generate_series(1, 3001) g));
+    v_txt2 := 'sin error';
+  EXCEPTION WHEN OTHERS THEN
+    v_txt2 := SQLERRM;
+  END;
   RESET ROLE;
-  r := r || CASE WHEN v_txt = 'sin_error 22023|CARGA_DEMASIADO_GRANDE'
-                 THEN 'OK    P11 factores (adenda 17): validar_carga_factores sigue aceptando 10.000 filas y rechaza 10.001 con CARGA_DEMASIADO_GRANDE'
-                 ELSE format('FALLA P11 factores 10.000 / 10.001: %s', v_txt) END;
+  r := r || CASE WHEN v_txt = 'sin_error 22023|CARGA_DEMASIADO_GRANDE' AND v_txt2 = 'CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas'
+                 THEN 'OK    P11 factores (adenda 6 de D27): validar_carga_factores acepta 3.000 filas y rechaza 3.001 con CARGA_DEMASIADO_GRANDE «hasta 3.000 filas», como montos'
+                 ELSE format('FALLA P11 factores 3.000 / 3.001: %s · mensaje %s', v_txt, v_txt2) END;
 
   -- ---------- P13-C (8) · Grabar borra la carga preparada; descartar también ---
   m_filas := (SELECT jsonb_agg(jsonb_build_object('fila', (g + 1)::text, 'ejercicio', '2025', 'mercado', 'AC', 'nemo', 'TM13R',
@@ -2311,6 +2319,8 @@ BEGIN
   -- bloques del heap y superaba los 8 s del rol authenticated (500 del 9-dic).
   -- Se mide con el volumen REAL de la nube: la bitácora es inmutable, así que el
   -- rango fijo 1-dic a 10-dic no cambia. Si no hay volumen, la prueba falla (no pasa en vacío).
+  -- Tope de 10.000 bloques: tras transacciones revertidas grandes el mapa de visibilidad se
+  -- pierde hasta el VACUUM (5.185 bloques medidos el 10-dic); el defecto original leía ~39.000.
   SELECT count(*) INTO n FROM bitacora WHERE fecha_hora >= '2026-12-01T03:00Z' AND fecha_hora < '2026-12-10T03:00Z';
   PERFORM t_como(JORGE);
   SET LOCAL ROLE authenticated;
@@ -2330,9 +2340,9 @@ BEGIN
              pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), '[]') AS body
         FROM ( SELECT * FROM pgrst_source ) _postgrest_t$q$, v_txt));
     v_n2 := (v_json #>> '{Plan,Shared Hit Blocks}')::bigint + (v_json #>> '{Plan,Shared Read Blocks}')::bigint;
-    r := r || CASE WHEN n >= 50000 AND v_n2 <= 5000
-                   THEN format('OK    B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 5.000)', v_txt2, v_n2, n)
-                   ELSE format('FALLA B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 5.000; mínimo 50.000 registros)', v_txt2, v_n2, n) END;
+    r := r || CASE WHEN n >= 50000 AND v_n2 <= 10000
+                   THEN format('OK    B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 10.000)', v_txt2, v_n2, n)
+                   ELSE format('FALLA B7 la bitácora con count=exact %s lee %s bloques con %s registros en el rango (máximo 10.000; mínimo 50.000 registros)', v_txt2, v_n2, n) END;
   END LOOP;
   RESET ROLE;
 

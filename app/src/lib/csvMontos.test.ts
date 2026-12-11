@@ -17,8 +17,7 @@ import { leerCsv, leerCsvMontos } from './csv'
 import {
   DESCRIPCION_EJEMPLO,
   FILAS_MAXIMAS,
-  FILAS_MAXIMAS_MONTOS,
-  FILAS_MAXIMAS_MONTOS_TEXTO,
+  FILAS_MAXIMAS_TEXTO,
   FORMATO_CARGA_FACTORES,
   FORMATO_CARGA_MONTOS,
   mensajeOtraCarga,
@@ -288,45 +287,50 @@ describe('P13-U (f) · la vista previa une los errores de las dos capas y muestr
   })
 })
 
-describe('P13-U · adenda 17: la carga de montos admite 3.000 filas; la de factores sigue en 10.000', () => {
-  /** n filas de montos con secuencias distintas (la llave no se repite). */
-  function archivoMontos(n: number): string {
-    const sec = M.columnasCsv.indexOf('SEC_EVE')
+describe('P11-U y P13-U · un solo límite: las dos cargas admiten 3.000 filas (adenda 6 de D27, adenda 17 de D31)', () => {
+  /** n filas del ejemplo de cada carga con secuencias distintas (la llave no se repite). */
+  function archivo(F: typeof M, n: number): string {
+    const base = F.filaEjemplo.split(SEPARADOR)
+    const sec = F.columnasCsv.indexOf('SEC_EVE')
     const lineas = Array.from({ length: n }, (_, i) => {
-      const celdas = [...ejemplo]
+      const celdas = [...base]
       celdas[sec] = String(700001 + i)
       return celdas.join(SEPARADOR)
     })
-    return [M.encabezado, ...lineas].join('\r\n')
+    return [F.encabezado, ...lineas].join('\r\n')
   }
+  const archivoMontos = (n: number) => archivo(M, n)
 
-  it('el límite, su texto, el párrafo y las reglas de «Ver formato» de montos dicen 3.000; los de factores, 10.000', () => {
-    expect(FILAS_MAXIMAS_MONTOS).toBe(3000)
-    expect(FILAS_MAXIMAS_MONTOS_TEXTO).toBe('3.000')
-    expect(M.filasMaximas).toBe(3000)
-    expect(M.parrafo).toContain('Hasta 10 MB y 3.000 filas.')
-    expect(M.reglas).toContain('Hasta 10 MB y 3.000 filas de datos.')
-    expect([M.parrafo, ...M.reglas].join(' ')).not.toMatch(/10\.000/)
-    expect(FILAS_MAXIMAS).toBe(10000)
-    expect(FORMATO_CARGA_FACTORES.filasMaximas).toBe(10000)
-    expect(FORMATO_CARGA_FACTORES.parrafo).toContain('Hasta 10 MB y 10.000 filas.')
-    expect(FORMATO_CARGA_FACTORES.reglas).toContain('Hasta 10 MB y 10.000 filas de datos.')
+  it('el límite, su texto, el párrafo y las reglas de «Ver formato» dicen 3.000 en las dos cargas, y ningún 10.000', () => {
+    expect(FILAS_MAXIMAS).toBe(3000)
+    expect(FILAS_MAXIMAS_TEXTO).toBe('3.000')
+    for (const F of [M, FORMATO_CARGA_FACTORES]) {
+      expect(F.parrafo).toContain('Hasta 10 MB y 3.000 filas.')
+      expect(F.reglas).toContain('Hasta 10 MB y 3.000 filas de datos.')
+      expect([F.parrafo, ...F.reglas].join(' ')).not.toMatch(/10\.000/)
+    }
   })
 
-  it('borde: 3.000 filas se leen; 3.001 son un error de archivo con el máximo de montos', () => {
-    const justo = leerCsvMontos(archivoMontos(FILAS_MAXIMAS_MONTOS), HOY)
+  it('borde en montos: 3.000 filas se leen; 3.001 son un error de archivo', () => {
+    const justo = leerCsvMontos(archivoMontos(FILAS_MAXIMAS), HOY)
     expect(justo.erroresArchivo).toEqual([])
     expect(justo.filas).toHaveLength(3000)
-    expect(leerCsvMontos(archivoMontos(FILAS_MAXIMAS_MONTOS + 1), HOY).erroresArchivo).toEqual(['El archivo tiene 3.001 filas; el máximo es 3.000.'])
+    expect(leerCsvMontos(archivoMontos(FILAS_MAXIMAS + 1), HOY).erroresArchivo).toEqual(['El archivo tiene 3.001 filas; el máximo es 3.000.'])
   })
 
-  it('CARGA_DEMASIADO_GRANDE de la base se traduce con el máximo de cada carga', () => {
+  it('borde en factores: 3.000 filas se leen; 3.001 son un error de archivo', () => {
+    const justo = leerCsv(archivo(FORMATO_CARGA_FACTORES, FILAS_MAXIMAS), HOY)
+    expect(justo.erroresArchivo).toEqual([])
+    expect(justo.filas).toHaveLength(3000)
+    expect(leerCsv(archivo(FORMATO_CARGA_FACTORES, FILAS_MAXIMAS + 1), HOY).erroresArchivo).toEqual(['El archivo tiene 3.001 filas; el máximo es 3.000.'])
+  })
+
+  it('CARGA_DEMASIADO_GRANDE de la base se traduce igual en las dos cargas', () => {
     const e = { code: '22023', message: 'CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas' }
-    expect(traducirErrorCarga(e, 400, 'montos')).toBe('El archivo tiene más de 3.000 filas.')
-    expect(traducirErrorCarga(e)).toBe('El archivo tiene más de 10.000 filas.')
+    expect(traducirErrorCarga(e)).toBe('El archivo tiene más de 3.000 filas.')
   })
 
-  it('un lote rechazado por tamaño muestra el mensaje de montos en la vista previa', async () => {
+  it('un lote de montos rechazado por tamaño muestra el mensaje del límite en la vista previa', async () => {
     const rpc = vi.fn(() => Promise.resolve({ data: null, error: { code: '22023', message: 'CARGA_DEMASIADO_GRANDE: la carga admite hasta 3.000 filas' }, status: 400 }))
     const r = await prepararYRevisarMontos({ rpc } as never, 'c', [{ fila: '2' } as FilaMontos])
     expect(r).toMatchObject({ ok: false, codigo: 'CARGA_DEMASIADO_GRANDE', mensaje: 'El archivo tiene más de 3.000 filas.' })

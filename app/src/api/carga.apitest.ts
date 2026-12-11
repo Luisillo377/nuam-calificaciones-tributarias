@@ -10,12 +10,14 @@
  *  - por diseño (D27 A-7), 1 objeto en Storage y 1 registro en cargas_masivas,
  *    que el analista no puede borrar;
  *  - la bitácora de María: 2 INSERT y 2 DELETE (las 2 filas se graban y se eliminan).
+ * P11 (adenda 6 de D27) solo valida: no escribe nada.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BUCKET_CARGAS, grabarCarga, miCorredora, rutaUnica, subirArchivo, validarEnBase } from '../calificaciones/carga.ts'
 import { eliminar, versionDe } from '../calificaciones/mantencion.ts'
 import { ENCABEZADO_EJEMPLO, leerCsv } from '../lib/csv.ts'
+import { FILAS_MAXIMAS } from '../lib/formatoCsv.ts'
 import type { Database } from '../lib/database.types.ts'
 
 const url = process.env.VITE_SUPABASE_URL ?? ''
@@ -109,4 +111,19 @@ describe.skipIf(!hayCredenciales)('HU-11 por la API real (csv.ts y carga.ts con 
     const g = await grabarCarga(maria, 'q6.csv', `${cy}/no_es_mia.csv`, leerCsv(CSV).filas)
     expect(g).toMatchObject({ ok: false, codigo: 'ARCHIVO_NO_ENCONTRADO' })
   })
+
+  it('P11 · adenda 6 de D27: la base valida 3.000 filas y rechaza 3.001 con el mensaje del límite (sin grabar)', async () => {
+    // 3.000 filas leídas como en la pantalla, con llaves distintas (fecha y secuencia)
+    const lineas = Array.from({ length: FILAS_MAXIMAS }, (_, i) =>
+      `2024;AC;ADP;${String((i % 28) + 1).padStart(2, '0')}-02-2024;${920001 + i};PRUEBA API HU11 P11;0,6;0,4;;;${vacios}`,
+    )
+    const justo = leerCsv([ENCABEZADO_EJEMPLO, ...lineas].join('\r\n'))
+    expect(justo.erroresArchivo).toEqual([])
+    expect(justo.filas).toHaveLength(FILAS_MAXIMAS)
+    const v = await validarEnBase(maria, justo.filas)
+    expect(v).toEqual({ ok: true, errores: [] })
+    // 3.001: el navegador no las deja pasar; aquí se mandan igual para probar el tope de la base
+    const deMas = [...justo.filas, { ...justo.filas[0], fila: String(FILAS_MAXIMAS + 2), sec_eve: '929999' }]
+    expect(await validarEnBase(maria, deMas)).toEqual({ ok: false, mensaje: 'El archivo tiene más de 3.000 filas.' })
+  }, 60_000)
 })

@@ -2,8 +2,8 @@
 
 - **Proyecto:** Mantenedor de Calificaciones Tributarias nuam (INACAP TIHV43)
 - **Jira:** NUAM-69 (EVA 4, ítem 4 y sección 4.1 del informe final)
-- **Fecha:** 10 de diciembre de 2026 (actualizado con migraciones #30, #31 y #32)
-- **Fuente de verdad:** las 32 migraciones de `supabase/migrations/`, desde `20261113202944_modelo.sql` hasta `20261210160000_limite_carga_factores.sql`.
+- **Fecha:** 12 de diciembre de 2026 (actualizado con migraciones #30 a #34)
+- **Fuente de verdad:** las 34 migraciones de `supabase/migrations/`, desde `20261113202944_modelo.sql` hasta `20261212120000_quitar_llave_vigente.sql`.
 - **Motor:** PostgreSQL (Supabase), con Row Level Security (RLS) habilitada en las 11 tablas permanentes del esquema `public`.
 
 ---
@@ -342,11 +342,11 @@ Todas las vistas usan `WITH (security_invoker = true)`, por lo que respetan las 
 |---|---|---|---|
 | `public.v_grilla_calificaciones` | Pivota los 30 factores de `factores` (columnas 8 a 37) en una sola fila por calificación usando `LEFT JOIN LATERAL` para optimizar paginación y filtros. | `id`, `ejercicio`, `mercado`, `instrumento`, `fecha_pago` (texto `DD-MM-YYYY`), `descripcion`, `secuencia_evento`, `origen`, `isfut`, `factor_actualizacion`, `corredor_id`, `f08` … `f37` | Creada en `20261113202950`, optimizada con `LATERAL` en `20261122230000` |
 | `public.v_calificaciones_vigentes` | Extiende `v_grilla_calificaciones` ocultando la calificación oficial (`corredor_id IS NULL`) cuando la corredora del analista ya tiene un ajuste local sobre ella (RF-08). Agrega la fecha real para ordenamiento. | Todas las de `v_grilla_calificaciones`, más `calificacion_oficial_id`, `es_ajuste_local` (`boolean`) y `fecha_pago_orden` (`date`) | Creada en `20261114020624`, columna `fecha_pago_orden` en `20261122150000`, solo `SELECT` en `20261123120000` |
-| `public.v_bitacora` | Consulta enriquecida y autosuficiente de `bitacora` con subconsultas escalares a `usuarios` y `corredores` (reemplazaron a los `LEFT JOIN` en `20261209120000` para resolver conteos con *Index Only Scan*), reconstruyendo la llave vigente mediante `bitacora_llave_vigente()` y formateando los números del JSONB como texto exacto con `json_numeros_exactos()`. | `id`, `fecha_hora`, `accion`, `origen`, `calificacion_id`, `usuario_id`, `usuario_nombre`, `corredor_id`, `corredor_nombre`, `instrumento`, `mercado`, `ejercicio`, `secuencia_evento`, `valor_anterior`, `valor_nuevo` | Creada en `20261114024232`, solo `SELECT` en `20261123120000`, optimizada con subconsultas escalares en `20261209120000` |
+| `public.v_bitacora` | Consulta enriquecida y autosuficiente de `bitacora` con subconsultas escalares a `usuarios` y `corredores` (reemplazaron a los `LEFT JOIN` en `20261209120000` para resolver conteos con *Index Only Scan*), reconstruyendo la llave vigente (D17) con subconsultas propias sobre el índice parcial `ix_bitacora_calif_llave` (desde `20261211140000`; antes, con la función `bitacora_llave_vigente()`, eliminada en `20261212120000`), cortando al inicio si quien consulta no es administrador ni auditor, y formateando los números del JSONB como texto exacto con `json_numeros_exactos()`. | `id`, `fecha_hora`, `accion`, `origen`, `calificacion_id`, `usuario_id`, `usuario_nombre`, `corredor_id`, `corredor_nombre`, `instrumento`, `mercado`, `ejercicio`, `secuencia_evento`, `valor_anterior`, `valor_nuevo` | Creada en `20261114024232`, solo `SELECT` en `20261123120000`, optimizada con subconsultas escalares en `20261209120000`; llave con subconsultas propias y corte al inicio en `20261211140000` |
 
 ---
 
-## 6. Evolución por migración (las 32 migraciones en orden)
+## 6. Evolución por migración (las 34 migraciones en orden)
 
 | # | Archivo de migración | Cambios en el esquema (tablas, columnas, restricciones, vistas, índices y lógica relevante) |
 |---|---|---|
@@ -382,3 +382,5 @@ Todas las vistas usan `WITH (security_invoker = true)`, por lo que respetan las 
 | 30 | `20261210120000_carga_bitacora_en_bloque.sql` | Optimización adenda 16 (Z-13): redefine `tg_bitacora_insert()` (fotos por conjunto en bloque), `grabar_carga_preparada()` (`LATERAL … OFFSET 0` para evitar Nested Loop) y `preparar_lote_montos()` (`auth.uid()` y `mi_corredor()` una vez por lote); **elimina el índice GIN `public.ix_bitacora_jsonb`** (desviación documentada del EV2). Sin cambios en tablas, columnas, FK ni políticas RLS. |
 | 31 | `20261210140000_limite_carga_montos.sql` | Límite de carga por montos (adenda 17 de D31): modifica el CHECK `carga_preparacion_posicion_check` de `1..10000` a **`1..3000`** y actualiza el tope y mensajes de `grabar_carga_preparada()` y `preparar_lote_montos()` a **3.000 filas** (restricción del plan Free de Supabase). Sin cambios en tablas, columnas, FK ni políticas RLS. |
 | 32 | `20261210160000_limite_carga_factores.sql` | Límite de carga por factores (adenda 3 de D27): actualiza `privado.verificar_filas_carga()` de 10.000 a **3.000 filas** (unificando el tope en 3.000 para ambas cargas masivas en el plan Free de Supabase) y ajusta el comentario del tope en `preparar_lote_montos()`. Sin cambios en tablas, columnas, FK, CHECK ni políticas RLS. |
+| 33 | `20261211140000_bitacora_llave_indice.sql` | Rendimiento de la bitácora (HU-03): crea el índice parcial `ix_bitacora_calif_llave (calificacion_id, id) WHERE valor_nuevo ?\| array['instrumento','mercado','ejercicio','secuencia_evento']`; redefine `v_bitacora` con la llave vigente en subconsultas propias (misma regla D17, mismas columnas) y con `WHERE (SELECT es_admin()) OR (SELECT es_auditor())`, que corta la consulta al inicio con la sesión no vigente; redefine `bitacora_llave_vigente()` con el mismo predicado y `search_path = ''`. |
+| 34 | `20261212120000_quitar_llave_vigente.sql` | Elimina `bitacora_llave_vigente()` (`DROP` sin `CASCADE`): desde la migración 33 ninguna vista, función, política ni la app la usa. |

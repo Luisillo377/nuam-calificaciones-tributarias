@@ -792,16 +792,6 @@ export type Database = {
         }
         Returns: number
       }
-      bitacora_llave_vigente: {
-        Args: {
-          p_campo: string
-          p_fila: Omit<
-            Database["public"]["Tables"]["bitacora"]["Row"],
-            Database["public"]["Tables"]["bitacora"]["ComputedFields"]
-          >
-        }
-        Returns: string
-      }
       calcular_factores: {
         Args: { p_montos: Json }
         Returns: {

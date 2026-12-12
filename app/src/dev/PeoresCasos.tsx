@@ -27,7 +27,7 @@ import { fuenteCuentasDePrueba, ID_ADMIN_DEMO } from './cuentasFixtures'
 import { Aviso, PantallaAcceso } from '../componentes/PantallaAcceso'
 
 type Caso = 'demo' | 'worst' | 'one' | 'admin' | 'empty' | 'error'
-type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones' | 'ingreso' | 'modificar' | 'copiar' | 'carga' | 'carga-montos' | 'oficial' | 'publicar'
+type Pantalla = 'login' | 'menu' | 'consentimiento' | 'bitacora' | 'usuarios' | 'calificaciones' | 'auditor' | 'ingreso' | 'modificar' | 'copiar' | 'carga' | 'carga-montos' | 'oficial' | 'publicar'
 
 const AUDITOR: Perfil = {
   id: 'auditor',
@@ -98,10 +98,10 @@ export default function PeoresCasos() {
     setParamsState(nuevos)
   }
   const caso = (['demo', 'worst', 'one', 'admin', 'empty', 'error'].includes(params.get('data') ?? '') ? params.get('data') : 'demo') as Caso
-  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones', 'ingreso', 'modificar', 'copiar', 'carga', 'carga-montos', 'oficial', 'publicar'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
-  // Calificaciones: el peor caso lo ve el auditor, para mostrar también la columna Corredora.
+  const pantalla = (['login', 'consentimiento', 'bitacora', 'usuarios', 'calificaciones', 'auditor', 'ingreso', 'modificar', 'copiar', 'carga', 'carga-montos', 'oficial', 'publicar'].includes(params.get('pantalla') ?? '') ? params.get('pantalla') : 'menu') as Pantalla
+  // Calificaciones: el peor caso lo ve el auditor, para mostrar también la columna Corredora; pantalla=auditor permite probar todos los casos de HU-15.
   const perfil =
-    pantalla === 'bitacora' || (pantalla === 'calificaciones' && caso === 'worst')
+    pantalla === 'bitacora' || pantalla === 'auditor' || (pantalla === 'calificaciones' && caso === 'worst')
       ? AUDITOR
       : pantalla === 'usuarios'
         ? ADMIN_USUARIOS
@@ -233,12 +233,12 @@ export default function PeoresCasos() {
             </Routes>
           </MemoryRouter>
         </Contexto.Provider>
-      ) : pantalla === 'calificaciones' ? (
+      ) : pantalla === 'calificaciones' || pantalla === 'auditor' ? (
         <Contexto.Provider value={valor}>
           <MemoryRouter initialEntries={['/calificaciones']}>
             <Routes>
               <Route element={<AppLayout />}>
-                <Route path="/calificaciones" element={<CalificacionesPage key={caso} fuente={fuenteCalificaciones} />} />
+                <Route path="/calificaciones" element={<CalificacionesPage key={`${pantalla}-${caso}`} fuente={fuenteCalificaciones} />} />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -366,6 +366,7 @@ function Selector({
       {boton(pantalla === 'bitacora', 'Bitácora', () => onCambio(caso, 'bitacora'))}
       {boton(pantalla === 'usuarios', 'Usuarios', () => onCambio(caso, 'usuarios'))}
       {boton(pantalla === 'calificaciones', 'Calificaciones', () => onCambio(caso, 'calificaciones'))}
+      {boton(pantalla === 'auditor', 'Auditor (HU-15)', () => onCambio(caso, 'auditor'))}
       {boton(pantalla === 'ingreso', 'Ingreso', () => onCambio(caso, 'ingreso'))}
       {boton(pantalla === 'modificar', 'Modificar', () => onCambio(caso, 'modificar'))}
       {boton(pantalla === 'copiar', 'Copiar', () => onCambio(caso, 'copiar'))}

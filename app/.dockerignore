@@ -1,0 +1,21 @@
+# Contexto de app/Dockerfile: solo lo necesario para compilar.
+node_modules
+dist
+coverage
+test-results
+playwright-report
+*.log
+*.tsbuildinfo
+
+# Variables locales y secretos: nunca entran a la imagen.
+# Las VITE_* llegan como build args.
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# Archivos del propio contenedor que no hacen falta dentro del build.
+Dockerfile
+.dockerignore

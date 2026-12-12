@@ -1,5 +1,11 @@
 # Mantenedor de Calificaciones Tributarias · nuam
 
+**Aplicación en producción: https://nuam-calificaciones-tributarias.vercel.app**
+
+- **Contenedor:** `app/Dockerfile` compila la app y la sirve con nginx, con la misma CSP de `app/vercel.json`. Desde la raíz del repo:
+  `docker build --build-context raiz=. --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=... -t nuam-app app` y después `docker run --rm -p 8080:8080 nuam-app` (http://localhost:8080).
+- **Respaldo de la base:** `scripts/respaldo.ps1`. El procedimiento y la restauración están en `docs/03_construccion/respaldo_restauracion.md`.
+
 Proyecto Integrado TIHV43 (INACAP). Sistema web para que cada corredor mantenga sus calificaciones tributarias (factores 8 a 37) con reglas de cálculo únicas, aislamiento por corredor y bitácora de cambios.
 
 - **Frontend:** React 19 + TypeScript (Vite), en `app/`.

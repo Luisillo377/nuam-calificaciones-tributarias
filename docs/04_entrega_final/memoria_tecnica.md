@@ -4,88 +4,66 @@
 
 ## 1. Qué es y cómo está armado
 
-El sistema reemplaza las planillas con que cada corredora mantenía sus calificaciones tributarias (factores de la DJ 1949). Lo usan tres perfiles: el analista de una corredora, el auditor y la administradora de la Bolsa. El [manual de usuario](manual_usuario.md) explica su uso.
+El sistema reemplaza las planillas con que cada corredora mantenía sus calificaciones tributarias (factores de la DJ 1949). Lo usan tres perfiles: el analista de una corredora, el auditor y la administradora de la Bolsa. Su uso se explica en el [manual de usuario](manual_usuario.md). La aplicación tiene dos piezas:
 
-La aplicación tiene dos piezas:
+- **Pantallas (frontend):** React 19 y Vite 8, escritas en TypeScript y publicadas como sitio estático en **Vercel**. Muestran la grilla y los formularios, leen los CSV en el navegador y validan antes de enviar.
+- **Datos y reglas (backend):** **Supabase** en la nube, plan gratuito: PostgreSQL 17, autenticación, almacenamiento de archivos y una función del servidor. Guarda los datos, aplica los permisos de cada perfil, calcula los factores y lleva la bitácora.
 
-| Pieza | Tecnología | Dónde corre | Qué hace |
-|---|---|---|---|
-| **Pantallas** (frontend) | React 19 y Vite 8, escritas en TypeScript | **Vercel** (sitio estático) | Muestra la grilla y los formularios, lee los CSV en el navegador y valida antes de enviar |
-| **Datos y reglas** (backend) | **Supabase**: PostgreSQL 17, autenticación, almacenamiento de archivos y una función del servidor | Nube de Supabase (plan gratuito) | Guarda los datos, aplica los permisos de cada perfil, calcula los factores y lleva la bitácora |
+No hay un servidor intermedio propio: el navegador habla directo con Supabase. Por eso **la seguridad no depende de las pantallas, sino de la base de datos**:
 
-No hay un servidor intermedio propio: el navegador habla directo con Supabase. Por eso **la seguridad no depende de las pantallas**, sino de la base de datos:
+- **Permisos en cada fila (Row Level Security, RLS).** Las 11 tablas tienen reglas que la base aplica a cada consulta, por ejemplo: «un analista solo ve las oficiales y las filas de su corredora». Aunque alguien llame a la API sin pasar por las pantallas, recibe solo lo que su perfil permite. Las 30 reglas están en el [inventario del esquema](modelo_datos/inventario_esquema.md).
+- **Reglas de negocio en la base.** El cálculo de los factores desde los montos, la suma F8 a F16 ≤ 1 y la llave única se revisan en la base. La pantalla repite las reglas para avisar antes, pero quien decide es la base.
+- **Bitácora inalterable.** Cada alta, cambio o baja de una calificación o de un factor queda registrada por un *trigger* (un procedimiento que la base ejecuta sola), con quién, cuándo, el origen y los valores anteriores y nuevos. La tabla solo admite inserciones: `UPDATE`, `DELETE` y `TRUNCATE` están prohibidos por permisos y por un trigger que responde `BITACORA_INALTERABLE`.
+- **Números exactos.** Factores y montos se guardan como `NUMERIC(18,8)` y viajan como texto. Nunca pasan por los decimales de JavaScript, que redondean (`0,1 + 0,2 = 0,30000000000000004`). Así se cumplen los 8 decimales exactos (RNF-02).
 
-- **Permisos en cada fila (Row Level Security, RLS).** Las 11 tablas tienen reglas que la base aplica a cada consulta, por ejemplo: «un analista solo ve las oficiales y las filas de su corredora» y «solo el auditor y la administradora leen la bitácora». Aunque alguien llame a la API sin pasar por las pantallas, recibe solo lo que su perfil permite. Son 30 reglas, documentadas en el [inventario del esquema](modelo_datos/inventario_esquema.md).
-- **Reglas de negocio en la base.** El cálculo de los factores desde los montos, la suma F8 a F16 ≤ 1 y la llave única de cada calificación se revisan en la base de datos, no solo en la pantalla. La pantalla repite las reglas para avisar antes, pero quien decide es la base.
-- **Bitácora inalterable.** Cada alta, cambio o baja de una calificación o de un factor queda registrada automáticamente por un *trigger* (un procedimiento que la base ejecuta sola). Guarda quién, cuándo, el origen y los valores anteriores y nuevos. La tabla solo admite inserciones: `UPDATE`, `DELETE` y `TRUNCATE` están prohibidos por permisos y por un trigger que rechaza el intento con `BITACORA_INALTERABLE`.
-- **Números exactos.** Factores y montos se guardan como `NUMERIC(18,8)` y viajan como texto. La aplicación nunca los convierte a número decimal de JavaScript, que redondea (`0,1 + 0,2 = 0,30000000000000004`). Así se cumplen los 8 decimales exactos (RNF-02).
-
-Los diagramas del diseño están en `docs/02_diseno/diagramas/` (componentes: `06_desarrollo_componentes.drawio`; despliegue: `07_fisica_despliegue.drawio`). Los fragmentos de código más importantes, con su ruta y sus líneas, están en la [sección 4.3](informe/seccion_4_3_codigos.md).
+Los diagramas están en `docs/02_diseno/diagramas/`; los de componentes y despliegue son `06_desarrollo_componentes` y `07_fisica_despliegue`. Los fragmentos de código más importantes están en la [sección 4.3](informe/seccion_4_3_codigos.md).
 
 ## 2. Decisiones clave
 
-Todas las decisiones se registraron con número (D1 a D32), su contexto, las opciones evaluadas y la elegida. Estas son las que más definen el sistema:
+Cada decisión (D1 a D32) quedó registrada con su contexto, las opciones y la elegida, en `docs/02_decisiones.md`. Estas son las que más definen el sistema:
 
 | Decisión | Qué se decidió | Por qué |
 |---|---|---|
-| **D1** | La suma de F8 a F16 no puede superar 1. Los factores calculados desde montos se redondean con el método del **mayor resto**, para que sumen exacto | Lo exige el escenario de la HDU. Sin el mayor resto, tres factores redondeados por separado pueden sumar 1,00000001 |
-| **D8** | Un único proyecto Supabase en la nube, sin base local | Un equipo de tres personas comparte los mismos datos y las mismas reglas desde el primer día |
-| **D9** | La clave **publicable** de Supabase va en el repositorio; la clave secreta nunca | La publicable es pública por diseño (va en el navegador). La seguridad la da la RLS |
-| **D10 y D12** | Cerrar sesión invalida el acceso en la base. **Una sola sesión por cuenta** y cierre tras **30 minutos sin actividad** | En un sistema tributario con bitácora, cada cuenta debe operar desde un solo lugar a la vez |
-| **D11** | Consentimiento en el primer ingreso | Ley 19.628: la persona sabe qué se registra de sus acciones |
-| **D13** | Se usa el límite de intentos de Supabase, que cuenta por equipo (IP). Al alcanzarlo, la pantalla bloquea el formulario e informa la hora en que se puede volver a intentar | HU-01, escenario 2: protección contra el adivinado de contraseñas, sin bloquear cuentas ajenas |
-| **D14** | El **ajuste local**: si una corredora modifica una oficial, se crea su propia versión. La oficial no cambia y las demás corredoras siguen viéndola | RF-08: «la versión de la corredora manda» solo para esa corredora |
-| **D16 y D17** | Bitácora consultable por fecha, usuario, acción y corredora. Cada fila muestra la llave de la calificación **vigente en el momento del cambio** | El auditor reconstruye qué pasó aunque la calificación ya no exista o haya cambiado |
-| **D19** | Las cuentas las crea la administradora con una función del servidor (Edge Function), que entrega un enlace de activación de un solo uso | Crear usuarios requiere la clave secreta, y esa clave nunca puede llegar al navegador |
-| **D27 y D31** | Cargas masivas en dos capas: el navegador lee y valida el CSV, y la base vuelve a validar y graba **todo o nada**. La carga por montos procesa por lotes | Ninguna carga queda a medias. Se aprovecha el mismo cálculo del ingreso manual |
-| **D29** | Solo la administradora, con segundo factor, publica, corrige y retira oficiales. Una oficial con ajustes de corredoras no se puede retirar | RNF-01. Retirarla dejaría sin referencia los ajustes de las corredoras |
-
-El registro completo está en `docs/02_decisiones.md`.
+| **D1** | La suma de F8 a F16 no supera 1. Los factores calculados desde montos se redondean por **mayor resto** | Lo exige la HDU. Redondear cada factor por separado puede dar 1,00000001 |
+| **D8** | Un único proyecto Supabase en la nube, sin base local | El equipo comparte los mismos datos y reglas desde el primer día |
+| **D9** | La clave **publicable** de Supabase va en el repositorio; la secreta, nunca | La publicable va en el navegador por diseño; la seguridad la da la RLS |
+| **D10 y D12** | Cerrar sesión invalida el acceso en la base. **Una sesión por cuenta**, que se cierra tras **30 minutos** sin actividad | Con bitácora, cada cuenta debe operar desde un solo lugar |
+| **D11** | Consentimiento en el primer ingreso | Ley 19.628: la persona sabe qué se registra |
+| **D13** | Límite de intentos de Supabase por equipo (IP). La pantalla se bloquea e informa la hora de reintento | Frena el adivinado de contraseñas sin bloquear cuentas ajenas |
+| **D14** | **Ajuste local:** si una corredora modifica una oficial, se crea su propia versión; la oficial y las demás corredoras no cambian | RF-08: la versión de la corredora manda solo para ella |
+| **D16 y D17** | Bitácora filtrable por fecha, usuario, acción y corredora, con la llave **vigente en el momento del cambio** | El auditor reconstruye lo ocurrido aunque la calificación ya no exista |
+| **D19** | La administradora crea las cuentas con una función del servidor, que entrega un enlace de activación de un solo uso | Crear usuarios exige la clave secreta, que nunca llega al navegador |
+| **D27 y D31** | Cargas en dos capas: el navegador valida el CSV y la base valida de nuevo y graba **todo o nada** | Ninguna carga queda a medias |
+| **D29** | Solo la administradora, con segundo factor, publica, corrige y retira oficiales. Una oficial con ajustes no se retira | RNF-01; retirarla dejaría los ajustes sin referencia |
 
 ## 3. Límites del plan gratuito y cómo se respetan
 
-El proyecto usa el plan gratuito de Supabase. Sus límites condicionaron decisiones concretas:
-
 | Límite | Valor | Cómo se respeta |
 |---|---|---|
-| **Tamaño de la base** | 0,5 GB (512 MB). Al superarlo, Supabase deja la base en **solo lectura** | La base pesa 357 MB (12-dic), con 228.000 registros de bitácora. El 6-dic, unas pruebas de rendimiento repetidas la llevaron a 716 MB y quedó en solo lectura. Desde entonces se mide el tamaño antes y después de cada prueba pesada |
-| **Filas por carga** | Tope del equipo: **3.000 filas** por archivo (D27 adenda 6, D31 adenda 16) | Una carga de 10.000 filas en una sola transacción superaba los tiempos y el espacio temporal del plan. Las dos cargas (factores y montos) tienen el mismo tope, el diálogo «Ver formato» lo anuncia y la base lo vuelve a verificar |
-| **Tiempo por consulta** | 8 segundos para los usuarios conectados | Las consultas grandes usan índices diseñados para ellas. Por ejemplo, la página de la bitácora bajó de 175 ms a 12 ms (migración `20261211140000`). Cuando la sesión no es válida, la consulta se corta al inicio en vez de recorrer la tabla |
-| **Filas por respuesta de la API** | 1.000 (`max_rows`) | La grilla pagina de a 50 filas. La exportación CSV del auditor lee de a 500, con un tope de 10.000 |
+| **Tamaño de la base** | 512 MB; al superarlo, la base queda en **solo lectura** | Pesa 357 MB (12-dic), con 228.000 registros de bitácora. El 6-dic, pruebas de rendimiento repetidas la llevaron a 716 MB y quedó en solo lectura; desde entonces se mide el tamaño antes y después de cada prueba pesada |
+| **Filas por carga** | **3.000 filas** por archivo, tope del equipo (adendas 6 de D27 y 16 de D31) | 10.000 filas en una transacción superaban el tiempo y el espacio temporal del plan. Las dos cargas tienen el mismo tope; «Ver formato» lo anuncia y la base lo verifica |
+| **Tiempo por consulta** | 8 segundos | Índices para las consultas grandes: la página de la bitácora bajó de 175 ms a 12 ms (migración `20261211140000`) |
+| **Filas por respuesta** | 1.000 (`max_rows`) | La grilla pagina de a 50. La exportación del auditor lee de a 500, con un tope de 10.000 |
 
-Lo que no cubre el plan gratuito, y queda como recomendación para un uso real: copias de seguridad automáticas con restauración a un punto en el tiempo, más espacio y protección contra contraseñas filtradas (está desactivada en el plan gratuito; la marca el asesor de seguridad de Supabase).
+Para un uso real se recomienda un plan pagado. El gratuito no incluye respaldos automáticos con restauración a un punto en el tiempo, ni la protección contra contraseñas filtradas, que el asesor de seguridad de Supabase marca como desactivada.
 
 ## 4. Despliegue
 
-- **Pantallas.** Vercel publica automáticamente cada cambio que entra a la rama `main`. El sitio se compila con `npm run build` y solo necesita dos variables: la URL del proyecto Supabase y su clave publicable. `app/vercel.json` agrega los encabezados de seguridad: la política de contenido (CSP) solo permite el propio sitio y el Supabase del proyecto, e impide que la página se incruste en otra.
-- **Base de datos.** Cada cambio es una **migración** numerada en `supabase/migrations/` (34 al 12-dic). Se aplica con `supabase db push` solo después de la revisión del Tech Lead. Antes de cada aplicación se verifica que no haya sesiones abiertas, y después se corren las pruebas de la base: **220 pruebas** (`npm run db:test`), todas dentro de transacciones que se revierten.
-- **Contenedor.** `app/Dockerfile` permite correr las pantallas sin Vercel, con nginx y la misma política de seguridad.
-- **Calidad continua.** Cada cambio pasa por un Pull Request revisado. GitHub Actions corre la revisión de dependencias, el análisis de código, la verificación de tipos, **523 pruebas automáticas** y la búsqueda de claves filtradas en todo el historial (gitleaks). Las pruebas contra la API real (`npm run test:api`, 64 pruebas) se corren al cerrar cada historia de usuario.
+- **Pantallas.** Vercel publica cada cambio que entra a `main`. Solo necesita dos variables: la URL de Supabase y la clave publicable. `app/vercel.json` agrega los encabezados de seguridad: la política de contenido (CSP) solo admite el propio sitio y el Supabase del proyecto, y nadie puede incrustar la página. `app/Dockerfile` permite correrla sin Vercel, con nginx.
+- **Base de datos.** Cada cambio es una **migración** numerada en `supabase/migrations/` (34 al 12-dic) y se aplica con `supabase db push` después de la revisión del Tech Lead, sin sesiones abiertas. Luego corren las **220 pruebas** de la base (`npm run db:test`), dentro de transacciones que se revierten. [`script_bd_nuam.sql`](script_sql/script_bd_nuam.sql) crea la base completa desde cero.
+- **Calidad continua.** Cada cambio pasa por un Pull Request revisado. GitHub Actions corre el análisis de código, los tipos, **523 pruebas automáticas** y la búsqueda de claves filtradas (gitleaks). Las 64 pruebas contra la API real (`npm run test:api`) corren al cerrar cada historia de usuario. El resumen está en la [sección 4.4](informe/seccion_4_4_pruebas.md).
 
-El paso a paso de instalación y despliegue está en el [README](../../README.md), en las secciones «Paso a paso para empezar» y «Despliegue». El script que crea la base completa desde cero está en [`script_sql/script_bd_nuam.sql`](script_sql/script_bd_nuam.sql).
+El paso a paso está en el [README](../../README.md), secciones «Paso a paso para empezar» y «Despliegue».
 
 ## 5. Respaldo y restauración
 
-- **Respaldo.** `scripts/respaldo.ps1` descarga los roles, el esquema, los datos y el historial de migraciones. Antes de escribir, comprueba que la carpeta de destino esté excluida del repositorio, porque el respaldo contiene datos personales y credenciales cifradas.
-- **Restauración probada el 11-dic-2026.** El respaldo se restauró en un proyecto Supabase aparte, creado solo para la prueba y borrado después. Se comparó con producción:
-  - 22 de 26 conteos idénticos: calificaciones, factores, usuarios, reglas de permisos, triggers y migraciones. Las 4 diferencias son actividad posterior al respaldo;
-  - definiciones y permisos idénticos;
+- **Respaldo.** `scripts/respaldo.ps1` descarga los roles, el esquema, los datos y el historial de migraciones. Antes de escribir, comprueba que la carpeta de destino esté excluida del repositorio, porque contiene datos personales.
+- **Restauración probada el 11-dic-2026** en un proyecto Supabase aparte, borrado después. Comparada con producción:
+  - 22 de 26 conteos fueron idénticos; las 4 diferencias son actividad posterior al respaldo;
+  - las definiciones y los permisos fueron idénticos;
   - la bitácora siguió rechazando cambios;
-  - el cálculo de F8 dio 0,52277431;
-  - 209 de 212 pruebas de la base pasaron. Las 3 restantes dependen de un servicio que la copia no tenía activo.
-- **Lo que no está en el respaldo** y se configura aparte: la configuración de autenticación, la función del servidor y sus secretos, y los archivos CSV ya subidos.
+  - F8 dio 0,52277431;
+  - pasaron 209 de 212 pruebas; las 3 restantes dependen de un servicio que la copia no tenía activo.
+- **Fuera del respaldo** quedan la configuración de autenticación, la función del servidor con sus secretos y los CSV subidos: se configuran aparte.
 
-El procedimiento completo y los resultados están en [`respaldo_restauracion.md`](../03_construccion/respaldo_restauracion.md).
-
-## 6. Dónde está cada cosa
-
-| Documento | Ruta |
-|---|---|
-| Manual de usuario | [`docs/04_entrega_final/manual_usuario.md`](manual_usuario.md) |
-| Modelo de datos e inventario del esquema | [`docs/04_entrega_final/modelo_datos/`](modelo_datos/inventario_esquema.md) |
-| Códigos importantes (sección 4.3) | [`docs/04_entrega_final/informe/seccion_4_3_codigos.md`](informe/seccion_4_3_codigos.md) |
-| Pruebas (sección 4.4) | [`docs/04_entrega_final/informe/seccion_4_4_pruebas.md`](informe/seccion_4_4_pruebas.md) |
-| Recorrido de la demostración | [`docs/04_entrega_final/recorrido_eva3.md`](recorrido_eva3.md) |
-| Auditorías por historia de usuario | [`docs/03_construccion/auditorias/`](../03_construccion/auditorias/) |
-| Respaldo y restauración | [`docs/03_construccion/respaldo_restauracion.md`](../03_construccion/respaldo_restauracion.md) |
-| Plan de pruebas y matriz OWASP | [`docs/02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md`](../02_diseno/pruebas/plan_de_pruebas_y_matriz_owasp.md) |
+El procedimiento y los resultados están en [`respaldo_restauracion.md`](../03_construccion/respaldo_restauracion.md). Las auditorías de cada historia de usuario están en [`docs/03_construccion/auditorias/`](../03_construccion/auditorias/).

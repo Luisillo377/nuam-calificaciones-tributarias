@@ -12,7 +12,7 @@ Este manual explica, paso a paso, cómo usar el sistema con cada uno de sus tres
 
 Las cuentas son ficticias. Este manual no incluye correos, contraseñas ni códigos de acceso.
 
-**Marcadores de captura.** Donde dice `[CAPTURA: …]` falta una imagen de pantalla. La tabla de la sección 6 las reúne todas.
+**Capturas.** Las imágenes son de la aplicación en producción, tomadas durante las pruebas de cada historia de usuario, y muestran datos de prueba ficticios. Donde dice `[CAPTURA: …]` todavía falta una imagen: la sección 6 las reúne.
 
 ---
 
@@ -27,8 +27,6 @@ La administradora registra la cuenta y entrega a la persona un **enlace de activ
 3. Escribe tu **Contraseña nueva** y repítela en **Repite la contraseña**. La pantalla marca qué requisitos se cumplen («Cumple: …») y cuáles faltan («Falta: …»): al menos 12 caracteres, una minúscula, una mayúscula y un número.
 4. Pulsa **Guardar contraseña**. Aparece «Cuenta activada. Ya puedes iniciar sesión.»
 
-[CAPTURA: comun_activar_cuenta.png · cualquier perfil nuevo · formulario «Activar cuenta» con los requisitos de la contraseña marcados]
-
 **Mensajes comunes:**
 - «Este enlace de activación venció o ya se usó. Pide al administrador que registre tu cuenta de nuevo o que te entregue un enlace nuevo.»
 - «Este enlace de activación no es válido. Ábrelo completo, tal como te lo entregó el administrador, o pídele uno nuevo.»
@@ -42,8 +40,8 @@ La administradora registra la cuenta y entrega a la persona un **enlace de activ
 4. **Solo la primera vez**, aparece **Antes de comenzar**: explica que tus acciones quedan en una bitácora (Ley 19.628). Marca «Entiendo y acepto el registro de mis acciones» y pulsa **Continuar**.
 5. Llegas a **Calificaciones tributarias**.
 
-[CAPTURA: comun_login.png · cualquier perfil · pantalla «Iniciar sesión» vacía]
-[CAPTURA: comun_consentimiento.png · cualquier perfil en su primer ingreso · pantalla «Antes de comenzar»]
+![Pantalla «Iniciar sesión».](capturas/comun_login.png)
+*Pantalla «Iniciar sesión».*
 
 **Mensajes comunes:**
 - «Correo o contraseña incorrectos. Después de varios intentos fallidos el acceso se bloquea por un tiempo.»
@@ -77,7 +75,8 @@ Todos los perfiles parten en **Calificaciones tributarias**:
 
 María ve las calificaciones oficiales de la Bolsa y las de su corredora («Ves la versión oficial de la Bolsa y los ajustes de Corredora X.»). **No ve** las de otras corredoras.
 
-[CAPTURA: analista_grilla.png · María · grilla con filtros AC / Todos / 2025 y la barra de botones del analista]
+![La grilla de María con sus botones, después de grabar una carga por montos.](capturas/analista_grilla.jpg)
+*La grilla de María con sus botones, después de grabar una carga por montos.*
 
 Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **Carga x Monto**, **Modificar**, **Copiar** y **Eliminar**. Los tres últimos se activan al seleccionar una fila con el círculo de la izquierda. Sin selección, la nota dice «Selecciona una calificación de la grilla.»
 
@@ -86,13 +85,14 @@ Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **C
 1. Pulsa **Ingresar calificación**.
 2. Completa la cabecera:
    - **Mercado**, **Ejercicio** e **Instrumento** (letras y números, hasta 20);
-   - **Fecha de pago** (DD-MM-AAAA), **Descripción** y **Secuencia del evento** (número entero mayor que 0);
+   - **Fecha de pago** (DD-MM-AAAA), **Descripción** y **Secuencia del evento** (número entero mayor que 0). Si el instrumento no está inscrito, la secuencia la asigna el sistema al grabar: «Se asigna al grabar», mayor que 10.000 y sin repetirse;
    - **ISFUT**, y el **Factor de actualización** si corresponde (opcional).
 3. En la pestaña **Montos**, escribe los montos de cada columna (por ejemplo, columna 8: 192.770.580; columna 9: 64.161.878; columna 11: 111.812.860).
 4. Pulsa **Calcular**. El sistema calcula los factores a 8 decimales: «Calculados por el sistema a 8 decimales. Revisa los valores y pulsa Grabar, o corrígelos en la pestaña Factores.» Con el ejemplo, F8 = 0,52277431, F9 = 0,17400052 y F11 = 0,30322517.
 5. Pulsa **Grabar**. Aparece «Calificación grabada · secuencia N» y la nueva fila queda en la grilla con origen **Manual**.
 
-[CAPTURA: analista_ingreso_montos.png · María · formulario con los montos del ejemplo y los factores calculados (F8 0,52277431)]
+![Los factores que calculó el sistema desde los montos del ejemplo (F8 = 0,52277431), revisados en la pestaña Factores.](capturas/analista_ingreso_montos.jpg)
+*Los factores que calculó el sistema desde los montos del ejemplo (F8 = 0,52277431), revisados en la pestaña Factores.*
 
 **Mensajes comunes:**
 - «Ya existe una calificación con ese ejercicio, instrumento, fecha de pago y secuencia.»
@@ -115,7 +115,8 @@ Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **C
 - «El factor de la columna N debe estar entre 0 y 1, con hasta 8 decimales.»
 - «Todos los factores están en cero: ingresa al menos uno.»
 
-[CAPTURA: analista_ingreso_factores_error_suma.png · María · pestaña Factores con la suma de F8 a F16 mayor que 1 y su mensaje]
+![La suma de F8 a F16 supera 1: el aviso se pone rojo y Grabar se desactiva.](capturas/analista_ingreso_factores_error_suma.jpg)
+*La suma de F8 a F16 supera 1: el aviso se pone rojo y Grabar se desactiva.*
 
 ### 2.3 Modificar una calificación
 
@@ -124,7 +125,8 @@ Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **C
 3. Cambia los montos o los factores y pulsa **Grabar**. Aparece «Calificación modificada».
 4. **Si la fila es una oficial de la Bolsa**, el formulario avisa «Es oficial de la Bolsa: al grabar se creará un ajuste de tu corredora.» Al grabar, la oficial no cambia. Tu corredora pasa a ver su propia versión con la etiqueta **Ajuste**, y las demás corredoras siguen viendo la oficial.
 
-[CAPTURA: analista_ajuste_oficial.png · María · grilla con la oficial AIG y el ajuste de Corredora X (etiqueta Ajuste)]
+![Las filas con la etiqueta Ajuste son versiones de Corredora X sobre una oficial de la Bolsa.](capturas/analista_ajuste_oficial.jpg)
+*Las filas con la etiqueta Ajuste son versiones de Corredora X sobre una oficial de la Bolsa.*
 
 **Mensajes comunes:**
 - «No hay cambios que grabar: modifica algún dato.»
@@ -144,7 +146,8 @@ Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **C
 
 - Las oficiales no se pueden eliminar: «Las calificaciones oficiales de la Bolsa no se eliminan.»
 
-[CAPTURA: analista_eliminar_dialogo.png · María · diálogo «¿Eliminar esta calificación?»]
+![Diálogo «¿Eliminar esta calificación?».](capturas/analista_eliminar_dialogo.jpg)
+*Diálogo «¿Eliminar esta calificación?».*
 
 ### 2.6 Cargar factores desde un archivo (Carga x Factor)
 
@@ -157,9 +160,11 @@ Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **C
 4. Si todas las filas quedan **Lista** («Listo para grabar: no se encontraron errores.»), pulsa **Grabar**.
 5. Aparece «Carga grabada · N nuevas · M actualizadas». Una fila con la misma llave que una calificación existente de tu corredora la actualiza en vez de duplicarla.
 
-[CAPTURA: analista_ver_formato.png · María · diálogo «Formato del archivo» de Carga x Factor]
-[CAPTURA: analista_carga_factores_errores.png · María · vista previa de PRUEBAHU11_fila15.csv con filas «Con error»]
-[CAPTURA: analista_carga_factores_ok.png · María · vista previa de PRUEBAHU11_valido.csv con 3 filas «Lista» y el mensaje de carga grabada]
+![Las reglas del archivo, en el diálogo «Ver formato».](capturas/analista_ver_formato.png)
+*Las reglas del archivo, en el diálogo «Ver formato».*
+![La vista previa marca la fila 15, cuya fecha de pago no existe (31-02-2025), y no deja grabar.](capturas/analista_carga_factores_errores.jpg)
+*La vista previa marca la fila 15, cuya fecha de pago no existe (31-02-2025), y no deja grabar.*
+[CAPTURA: analista_carga_factores_ok.png · María · vista previa de PRUEBAHU11_valido.csv con sus filas «Lista», sin pulsar Grabar]
 
 **Mensajes comunes:**
 - «El archivo debe ser un .csv (separado por punto y coma). Los .xlsx, .txt u otros no se aceptan.»
@@ -179,8 +184,10 @@ Funciona igual que la carga de factores, pero el archivo trae los **montos** de 
 2. Pulsa **Elegir archivo**. Mientras la base calcula aparece «Calculando los factores en la base… puede tardar hasta un minuto.» Cada fila correcta queda **Calculada**.
 3. Revisa los factores (desliza la tabla hacia los lados) y pulsa **Grabar**.
 
-[CAPTURA: analista_carga_montos_mercado.png · María · vista previa de PRUEBAHU13_M_mercado.csv con la fila RF marcada]
-[CAPTURA: analista_carga_montos_ok.png · María · vista previa de PRUEBAHU13_M_valido.csv con las filas «Calculada»]
+![Una fila del mercado RF, que no calcula factores desde montos, queda «Con error».](capturas/analista_carga_montos_mercado.png)
+*Una fila del mercado RF, que no calcula factores desde montos, queda «Con error».*
+![Carga por montos de 150 filas sin errores: cada fila muestra el monto y el factor que calculó la base.](capturas/analista_carga_montos_ok.jpg)
+*Carga por montos de 150 filas sin errores: cada fila muestra el monto y el factor que calculó la base.*
 
 **Mensajes comunes:**
 - «Este mercado no calcula factores desde montos (hoy, solo AC).»
@@ -197,7 +204,8 @@ Cada corredora ve solo lo suyo y las oficiales. Andrés Soto, analista de Corred
 
 La base aplica este aislamiento por sí misma: aunque alguien intentara pedir los datos de otra corredora por fuera de la pantalla, no los recibiría.
 
-[CAPTURA: analista_otra_corredora.png · Andrés · grilla de Corredora Y sin las filas de Corredora X, con la oficial AIG en su valor de la Bolsa]
+![Andrés (Corredora Y) ve solo las oficiales, con origen Sistema: ninguna fila de Corredora X.](capturas/analista_otra_corredora.jpg)
+*Andrés (Corredora Y) ve solo las oficiales, con origen Sistema: ninguna fila de Corredora X.*
 
 ---
 
@@ -210,7 +218,8 @@ Jorge ve **todas** las calificaciones, las oficiales y las de cada corredora, en
 1. En **Calificaciones**, elige los filtros y pulsa **Buscar** (ver 1.4).
 2. La columna **Corredora** dice «Bolsa» en las oficiales y el nombre de la corredora en las demás.
 
-[CAPTURA: auditor_grilla.png · Jorge · grilla de solo lectura con la columna Corredora y el botón Exportar CSV]
+![Jorge ve las calificaciones de todas las corredoras, con la columna Corredora y el botón Exportar CSV.](capturas/auditor_grilla.png)
+*Jorge ve las calificaciones de todas las corredoras, con la columna Corredora y el botón Exportar CSV.*
 
 ### 3.2 Exportar a Excel (CSV)
 
@@ -220,8 +229,10 @@ Jorge ve **todas** las calificaciones, las oficiales y las de cada corredora, en
 
 **Nota:** Excel muestra `0,6` donde el archivo trae `0,60000000`, porque convierte el texto en número y omite los ceros finales. El valor es el mismo. Para ver los 8 decimales, da a esas columnas el formato numérico de 8 decimales.
 
-[CAPTURA: auditor_exportar.png · Jorge · aviso «Exporta las 10 calificaciones…» y el archivo descargado]
-[CAPTURA: auditor_csv_excel.png · Jorge · el CSV abierto en Excel con las columnas separadas]
+![Aviso con el número de calificaciones que se exportan y el archivo descargado.](capturas/auditor_exportar.png)
+*Aviso con el número de calificaciones que se exportan y el archivo descargado.*
+![El CSV abierto en Excel: cada dato en su columna.](capturas/auditor_csv_excel.png)
+*El CSV abierto en Excel: cada dato en su columna.*
 
 **Mensajes comunes:**
 - «No hay registros para exportar con los filtros actuales.» El botón queda desactivado.
@@ -237,8 +248,10 @@ La bitácora registra cada cambio sobre las calificaciones: quién lo hizo, cuá
 2. Usa los filtros **Desde**, **Hasta**, **Usuario**, **Acción** (Creó, Modificó, Eliminó), **Corredora** e **ID de calificación**.
 3. Pulsa la flecha (›) al inicio de una fila para ver su detalle. La tabla «Valores anteriores y nuevos» muestra cada campo con su **Valor anterior** y su **Valor nuevo**. La misma flecha lo oculta.
 
-[CAPTURA: auditor_bitacora.png · Jorge · bitácora filtrada por María]
-[CAPTURA: auditor_bitacora_detalle.png · Jorge · detalle de una modificación de F8 con el valor anterior y el nuevo]
+![La bitácora de los últimos 7 días, del cambio más reciente al más antiguo.](capturas/auditor_bitacora.jpg)
+*La bitácora de los últimos 7 días, del cambio más reciente al más antiguo.*
+![El detalle de un registro: cada campo con su valor anterior y su valor nuevo. En una creación, el valor anterior aparece como «—».](capturas/auditor_bitacora_detalle.png)
+*El detalle de un registro: cada campo con su valor anterior y su valor nuevo. En una creación, el valor anterior aparece como «—».*
 
 **Mensajes comunes:**
 - «No hay cambios en este rango.»
@@ -273,7 +286,8 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 3. Pulsa **Publicar**. Aparece «Publicada.», y todas las corredoras ven la nueva oficial con origen **Sistema**.
 4. Si una corredora ya tenía una calificación propia con la misma llave, el mensaje dice «Publicada. 1 corredora ya la tenía y la conserva como su ajuste.»
 
-[CAPTURA: admin_publicar.png · Paula · formulario «Publicar calificación oficial» con una oficial ficticia (AIG, 2025, secuencia 900020)]
+![Formulario «Publicar calificación oficial», con la suma de F8 a F16 igual a 1.](capturas/admin_publicar.jpg)
+*Formulario «Publicar calificación oficial», con la suma de F8 a F16 igual a 1.*
 
 **Mensajes comunes:**
 - «No está en el catálogo: solo se publican instrumentos inscritos.»
@@ -293,7 +307,8 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 2. Lee el diálogo «¿Retirar esta calificación oficial?»: «Dejará de verse para todas las corredoras. El retiro no se puede deshacer y queda registrado en la bitácora. Si alguna corredora la ajustó, no se puede retirar.»
 3. Confirma con **Retirar**. Aparece «Calificación retirada · secuencia N».
 
-[CAPTURA: admin_retirar_dialogo.png · Paula · diálogo «¿Retirar esta calificación oficial?»]
+![Diálogo «¿Retirar esta calificación oficial?» con el mensaje que aparece cuando una corredora la ajustó.](capturas/admin_retirar_dialogo.jpg)
+*Diálogo «¿Retirar esta calificación oficial?» con el mensaje que aparece cuando una corredora la ajustó.*
 
 **Mensaje común:** «No se puede retirar: hay corredoras que la ajustaron.»
 
@@ -304,7 +319,8 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 3. Pulsa **Registrar**. El diálogo **Cuenta registrada** muestra el **Enlace de activación**, que «se muestra **una sola vez**».
 4. Pulsa **Copiar** («Enlace copiado.») y entrégalo a la persona por un canal seguro.
 
-[CAPTURA: admin_usuarios.png · Paula · lista «Usuarios y roles» con la cuenta desactivada de Camila]
+![La lista «Usuarios y roles» con la cuenta de Camila desactivada. La columna de correos se tapó para este manual.](capturas/admin_usuarios.png)
+*La lista «Usuarios y roles» con la cuenta de Camila desactivada. La columna de correos se tapó para este manual.*
 [CAPTURA: admin_registrar.png · Paula · diálogo «Registrar usuario» con datos ficticios, antes de enviar]
 
 **Mensajes comunes:**
@@ -316,12 +332,13 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 ### 4.6 Desactivar una cuenta y cerrar sus sesiones
 
 - **Desactivar:**
-  1. En la fila de la cuenta, pulsa **Desactivar cuenta**.
-  2. Confirma en «¿Desactivar la cuenta de [nombre]?». Aparece «La cuenta de [nombre] quedó desactivada.»
+  1. En la fila de la cuenta, pulsa **Desactivar**.
+  2. Confirma en «¿Desactivar la cuenta de [nombre]?» con **Desactivar cuenta**. Aparece «La cuenta de [nombre] quedó desactivada.»
   3. La persona ya no puede entrar. Sus calificaciones y su historial no se borran.
 - **Cerrar sesiones:** pulsa **Cerrar sesiones** en la fila de la cuenta. Aparece «Se cerró 1 sesión de [nombre].» Sirve, por ejemplo, cuando alguien dejó la sesión abierta en otro equipo.
 
-[CAPTURA: admin_cerrar_sesiones.png · Paula · mensaje «Se cerró 1 sesión de Jorge Silva.»]
+![Mensaje después de pulsar «Cerrar sesiones» en la fila de Andrés.](capturas/admin_cerrar_sesiones.png)
+*Mensaje después de pulsar «Cerrar sesiones» en la fila de Andrés.*
 
 **Mensajes comunes:**
 - «No puedes desactivar tu propia cuenta.»
@@ -342,65 +359,45 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 
 ---
 
-## 6. Capturas pendientes
+## 6. Capturas
 
-Todas las capturas van en `docs/04_entrega_final/capturas/`, con el nombre indicado. Deben tomarse en producción con las cuentas ficticias, y **no deben mostrar** correos, contraseñas, el código QR ni la clave del segundo factor.
+Las capturas están en `docs/04_entrega_final/capturas/`. Salen de las evidencias de las auditorías (`docs/03_construccion/auditorias/evidencias/`), todas tomadas en producción salvo la del inicio de sesión. Se descartaron las que mostraban una versión anterior de la pantalla, por ejemplo «Hasta 10.000 filas» o la barra del analista sin «Carga x Monto».
 
-### Auditor → Cerda
+### Origen de cada captura
 
-| # | Archivo | Qué mostrar | Sección |
-|---|---|---|---|
-| 1 | `auditor_grilla.png` | Grilla de solo lectura con la columna Corredora y el botón Exportar CSV | 3.1 |
-| 2 | `auditor_exportar.png` | Aviso «Exporta las 10 calificaciones…» y el archivo descargado | 3.2 |
-| 3 | `auditor_csv_excel.png` | El CSV abierto en Excel con las columnas separadas | 3.2 |
-| 4 | `auditor_bitacora.png` | Bitácora filtrada por María | 3.3 |
-| 5 | `auditor_bitacora_detalle.png` | Detalle de una modificación de F8 con el valor anterior y el nuevo | 3.3 |
+| Captura | Evidencia de origen | Ajuste |
+|---|---|---|
+| `auditor_grilla.png` | `HU-15_M1_grilla_auditor.png` | — |
+| `auditor_exportar.png` | `HU-15_M2_exportar_csv.png` | — |
+| `auditor_csv_excel.png` | `HU-15_M3_csv_en_excel.png` | — |
+| `auditor_bitacora.jpg` | `HU-03_bitacora_500_post_push_auditor.jpg` | — |
+| `auditor_bitacora_detalle.png` | `HU-04_M2_7_bitacora_camila.png` | — |
+| `analista_otra_corredora.jpg` | `HU-14_M2_4b_andres_ve_sistema.jpg` | Recortada arriba: la barra de botones era anterior a «Carga x Monto» |
+| `comun_login.png` | `T20_docker_login_localhost.png` | — (imagen Docker del mismo código; la pantalla es idéntica a producción) |
+| `analista_grilla.jpg` | `HU-13_Z13_2_carga_normal_grabada.jpg` | — |
+| `analista_ingreso_montos.jpg` | `HU-07_M3_2_maria_corregir_factores.jpg` | — |
+| `analista_ingreso_factores_error_suma.jpg` | `HU-07_M2_1_maria_suma_excede.jpg` | — |
+| `analista_ajuste_oficial.jpg` | `HU-14_M2_1_maria_ajuste.jpg` | — |
+| `analista_eliminar_dialogo.jpg` | `HU-14_M3_2a_dialogo_eliminar_ajuste.jpg` | Recortada al diálogo, por la misma barra de botones |
+| `analista_ver_formato.png` | `HU-11_adenda6_ver_formato_3000.png` | — |
+| `analista_carga_factores_errores.jpg` | `HU-11_M2_maria_fila15_fec_pago.jpg` | — |
+| `analista_carga_montos_mercado.png` | `HU-13_mercado_sin_calculo_produccion.png` | — |
+| `analista_carga_montos_ok.jpg` | `HU-13_Z13_1_carga_normal_vista_previa.jpg` | — |
+| `admin_publicar.jpg` | `HU-14_M1_1_formulario_publicar.jpg` | — |
+| `admin_retirar_dialogo.jpg` | `HU-14_M2_5_retirar_con_ajustes.jpg` | — |
+| `admin_usuarios.png` | `HU-04_M2_4_camila_desactivada.png` | Se tapó la columna Correo |
+| `admin_cerrar_sesiones.png` | `HU-04_M2_6_cerrar_sesiones_andres.png` | — |
 
-Las capturas 1 a 3 pueden partir de las evidencias M1 a M3 de la HU-15 (`docs/03_construccion/auditorias/evidencias/HU-15_M*.png`).
+**Sin captura, a propósito:** activar la cuenta (1.1) y la pantalla de consentimiento (1.2). Las dos exigen una cuenta recién creada, y para no escribir en producción se describen solo con texto.
 
-### Soto → Andrés (analista de Corredora Y)
+### Capturas que faltan (3, todas de Luis)
 
-| # | Archivo | Qué mostrar | Sección |
-|---|---|---|---|
-| 6 | `analista_otra_corredora.png` | Grilla de Corredora Y sin las filas de Corredora X, con la oficial AIG en su valor de la Bolsa | 2.8 |
+Ninguna escribe en producción: solo hay que abrir la pantalla y capturarla.
 
-Conviene tomarla justo después de que María haga su ajuste sobre AIG (2.3), para que se note la diferencia.
+| # | Archivo | Perfil | Qué mostrar | Sección |
+|---|---|---|---|---|
+| 1 | `analista_carga_factores_ok.png` | María | Vista previa de `PRUEBAHU11_valido.csv` (está en `app/src/dev/csv/`) con sus filas «Lista». Capturar **sin** pulsar Grabar y después pulsar Cancelar | 2.6 |
+| 2 | `admin_verificacion.png` | Paula | Pantalla «Verificación en dos pasos» con el campo vacío. Sin el QR ni la clave | 4.1 |
+| 3 | `admin_registrar.png` | Paula | Diálogo «Registrar usuario» con datos ficticios escritos. Capturar **sin** pulsar Registrar y después cerrar el diálogo | 4.5 |
 
-### Luis → María (analista)
-
-| # | Archivo | Qué mostrar | Sección |
-|---|---|---|---|
-| 7 | `comun_login.png` | Pantalla «Iniciar sesión» vacía | 1.2 |
-| 8 | `comun_consentimiento.png` | Pantalla «Antes de comenzar» (primer ingreso) | 1.2 |
-| 9 | `comun_activar_cuenta.png` | Formulario «Activar cuenta» con los requisitos marcados | 1.1 |
-| 10 | `analista_grilla.png` | Grilla con filtros AC / Todos / 2025 y los botones del analista | 2 |
-| 11 | `analista_ingreso_montos.png` | Ingreso por montos con el ejemplo y F8 0,52277431 | 2.1 |
-| 12 | `analista_ingreso_factores_error_suma.png` | Pestaña Factores con la suma de F8 a F16 mayor que 1 | 2.2 |
-| 13 | `analista_ajuste_oficial.png` | La oficial AIG y el ajuste de Corredora X (etiqueta Ajuste) | 2.3 |
-| 14 | `analista_eliminar_dialogo.png` | Diálogo «¿Eliminar esta calificación?» | 2.5 |
-| 15 | `analista_ver_formato.png` | Diálogo «Formato del archivo» de Carga x Factor | 2.6 |
-| 16 | `analista_carga_factores_errores.png` | Vista previa de `PRUEBAHU11_fila15.csv` con filas «Con error» | 2.6 |
-| 17 | `analista_carga_factores_ok.png` | Vista previa de `PRUEBAHU11_valido.csv` con 3 filas «Lista» y la carga grabada | 2.6 |
-| 18 | `analista_carga_montos_mercado.png` | Vista previa de `PRUEBAHU13_M_mercado.csv` con la fila RF marcada | 2.7 |
-| 19 | `analista_carga_montos_ok.png` | Vista previa de `PRUEBAHU13_M_valido.csv` con las filas «Calculada» | 2.7 |
-
-La captura 9 necesita una cuenta recién registrada; se puede tomar al registrar una cuenta de prueba en 4.5.
-
-### Luis → Paula (administradora)
-
-| # | Archivo | Qué mostrar | Sección |
-|---|---|---|---|
-| 20 | `admin_verificacion.png` | Pantalla «Verificación en dos pasos», sin el QR ni la clave | 4.1 |
-| 21 | `admin_publicar.png` | Formulario «Publicar calificación oficial» con AIG, 2025, secuencia 900020 | 4.2 |
-| 22 | `admin_retirar_dialogo.png` | Diálogo «¿Retirar esta calificación oficial?» | 4.4 |
-| 23 | `admin_usuarios.png` | Lista «Usuarios y roles» con la cuenta desactivada de Camila | 4.5 |
-| 24 | `admin_registrar.png` | Diálogo «Registrar usuario» con datos ficticios, antes de enviar | 4.5 |
-| 25 | `admin_cerrar_sesiones.png` | Mensaje «Se cerró 1 sesión de Jorge Silva.» | 4.6 |
-
-**Total: 25 capturas:**
-- 5 del auditor;
-- 1 de Andrés;
-- 13 de María, incluidas las comunes;
-- 6 de Paula.
-
-Si se publica una oficial de prueba (captura 21), hay que retirarla al terminar (captura 22) para dejar la nube como estaba: 10 calificaciones, 4 de ellas oficiales.
+A Cerda (auditor) y a Soto (Andrés) no les queda ninguna: las suyas salieron de las evidencias de la HU-15 y de la HU-14.

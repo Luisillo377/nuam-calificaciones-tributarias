@@ -1,13 +1,14 @@
 -- =====================================================================
 -- NUAM-70 · Verificación de SOLO LECTURA tras ejecutar script_bd_nuam.sql
--- (32 migraciones + seed.sql) en un proyecto Supabase limpio
+-- (34 migraciones + seed.sql) en un proyecto Supabase limpio
 -- (EVA 4, ítem 5 y sección 4.2).
 --
 -- Comprueba: tablas, vistas, FK, RLS activa, políticas RLS (public y
 -- Storage/Realtime), filas cargadas por catálogos y seed.sql, CHECK de
 -- posicion en 1..3000 (migración #31), eliminación de ix_bitacora_jsonb
--- (migración #30) y tope de 3.000 en privado.verificar_filas_carga
--- (migración #32).
+-- (migración #30), tope de 3.000 en privado.verificar_filas_carga
+-- (migración #32), índice parcial ix_bitacora_calif_llave (migración #33)
+-- y eliminación de bitacora_llave_vigente (migración #34).
 -- Ejecutar en SQL Editor -> New query -> Run (Captura 2).
 -- =====================================================================
 
@@ -94,6 +95,19 @@ WITH metricas AS (
              AND p.prosrc LIKE '%> 3000%'
              AND p.prosrc LIKE '%3.000 filas%'
              AND p.prosrc NOT LIKE '%10000%')
+  UNION ALL
+  SELECT 19,
+         'Índice parcial ix_bitacora_calif_llave creado',
+         1::bigint,
+         (SELECT count(*) FROM pg_indexes
+           WHERE schemaname = 'public' AND indexname = 'ix_bitacora_calif_llave')
+  UNION ALL
+  SELECT 20,
+         'Función bitacora_llave_vigente eliminada (0 esperados)',
+         0::bigint,
+         (SELECT count(*) FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'public' AND p.proname = 'bitacora_llave_vigente')
 )
 SELECT comprobacion,
        esperado,

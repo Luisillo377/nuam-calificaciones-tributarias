@@ -12,7 +12,7 @@ Este manual explica, paso a paso, cómo usar el sistema con cada uno de sus tres
 
 Las cuentas son ficticias. Este manual no incluye correos, contraseñas ni códigos de acceso.
 
-**Capturas.** Las imágenes son de la aplicación en producción, tomadas durante las pruebas de cada historia de usuario, y muestran datos de prueba ficticios. Donde dice `[CAPTURA: …]` todavía falta una imagen: la sección 6 las reúne.
+**Capturas.** Las imágenes son de la aplicación en producción y muestran datos de prueba ficticios. Casi todas se tomaron durante las pruebas de cada historia de usuario; la sección 6 dice de dónde sale cada una.
 
 ---
 
@@ -164,7 +164,8 @@ Los botones del analista son **Ingresar calificación**, **Carga x Factor**, **C
 *Las reglas del archivo, en el diálogo «Ver formato».*
 ![La vista previa marca la fila 15, cuya fecha de pago no existe (31-02-2025), y no deja grabar.](capturas/analista_carga_factores_errores.jpg)
 *La vista previa marca la fila 15, cuya fecha de pago no existe (31-02-2025), y no deja grabar.*
-[CAPTURA: analista_carga_factores_ok.png · María · vista previa de PRUEBAHU11_valido.csv con sus filas «Lista», sin pulsar Grabar]
+![Vista previa de PRUEBAHU11_valido.csv: 3 filas «Lista», 0 con errores y «Listo para grabar». Nada se graba hasta pulsar Grabar.](capturas/analista_carga_factores_ok.png)
+*Vista previa de PRUEBAHU11_valido.csv: 3 filas «Lista», 0 con errores y «Listo para grabar». Nada se graba hasta pulsar Grabar.*
 
 **Mensajes comunes:**
 - «El archivo debe ser un .csv (separado por punto y coma). Los .xlsx, .txt u otros no se aceptan.»
@@ -273,7 +274,8 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
    - escribe el código de 6 dígitos y pulsa **Activar y continuar**.
 3. **Las veces siguientes** aparece **Verificación en dos pasos**: «Ingresa el código de 6 dígitos de tu app autenticadora.» Escríbelo y pulsa **Verificar**.
 
-[CAPTURA: admin_verificacion.png · Paula · pantalla «Verificación en dos pasos» (sin mostrar el QR ni la clave)]
+![Pantalla «Verificación en dos pasos»: Paula escribe el código de 6 dígitos de su app autenticadora.](capturas/admin_verificacion.png)
+*Pantalla «Verificación en dos pasos»: Paula escribe el código de 6 dígitos de su app autenticadora.*
 
 **Mensajes comunes:**
 - «El código no es válido o ya expiró. Revisa que la hora de tu teléfono esté sincronizada.»
@@ -321,11 +323,20 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 
 ![La lista «Usuarios y roles» con la cuenta de Camila desactivada. La columna de correos se tapó para este manual.](capturas/admin_usuarios.png)
 *La lista «Usuarios y roles» con la cuenta de Camila desactivada. La columna de correos se tapó para este manual.*
-[CAPTURA: admin_registrar.png · Paula · diálogo «Registrar usuario» con datos ficticios, antes de enviar]
+
+![Diálogo «Registrar usuario» con datos ficticios, antes de pulsar Registrar.](capturas/admin_registrar.png)
+*Diálogo «Registrar usuario» con datos ficticios, antes de pulsar Registrar.*
+
+**Cómo se valida el RUT.** El RUT debe tener su dígito verificador correcto, calculado con el módulo 11, y no puede repetirse entre cuentas. Se revisa en tres lugares, así que un RUT malo no entra aunque alguien se salte la pantalla:
+- **en el navegador**, mientras se escribe, para avisar antes de enviar;
+- **en la función del servidor** que crea la cuenta (`admin-crear-usuario`), con la misma regla;
+- **en la base de datos**, con la restricción `CHECK ck_usuarios_rut` para el dígito verificador y una restricción de valor único en la columna `rut`.
+
+Si el RUT ya existe, la función no deja nada a medias: borra la cuenta que alcanzó a crear en la autenticación.
 
 **Mensajes comunes:**
-- «Ya existe una cuenta con ese correo o ese RUT.»
 - «El dígito verificador no corresponde a este RUT.»
+- «Ya existe una cuenta con ese correo o ese RUT.»
 - «Un analista debe pertenecer a una corredora.» y «Solo los analistas pertenecen a una corredora.»
 - «Revisa los datos marcados: hay campos incompletos o con un formato que no corresponde.»
 
@@ -361,7 +372,7 @@ Paula administra la versión oficial de la Bolsa («Administras la versión ofic
 
 ## 6. Capturas
 
-Las capturas están en `docs/04_entrega_final/capturas/`. Salen de las evidencias de las auditorías (`docs/03_construccion/auditorias/evidencias/`), todas tomadas en producción salvo la del inicio de sesión. Se descartaron las que mostraban una versión anterior de la pantalla, por ejemplo «Hasta 10.000 filas» o la barra del analista sin «Carga x Monto».
+Las capturas están en `docs/04_entrega_final/capturas/`. Todas son de producción. 19 salen de las evidencias de las auditorías (`docs/03_construccion/auditorias/evidencias/`) y 4 se tomaron el 12-dic para este manual. Se descartaron las que mostraban una versión anterior de la pantalla, por ejemplo «Hasta 10.000 filas» o la barra del analista sin «Carga x Monto».
 
 ### Origen de cada captura
 
@@ -373,7 +384,6 @@ Las capturas están en `docs/04_entrega_final/capturas/`. Salen de las evidencia
 | `auditor_bitacora.jpg` | `HU-03_bitacora_500_post_push_auditor.jpg` | — |
 | `auditor_bitacora_detalle.png` | `HU-04_M2_7_bitacora_camila.png` | — |
 | `analista_otra_corredora.jpg` | `HU-14_M2_4b_andres_ve_sistema.jpg` | Recortada arriba: la barra de botones era anterior a «Carga x Monto» |
-| `comun_login.png` | `T20_docker_login_localhost.png` | — (imagen Docker del mismo código; la pantalla es idéntica a producción) |
 | `analista_grilla.jpg` | `HU-13_Z13_2_carga_normal_grabada.jpg` | — |
 | `analista_ingreso_montos.jpg` | `HU-07_M3_2_maria_corregir_factores.jpg` | — |
 | `analista_ingreso_factores_error_suma.jpg` | `HU-07_M2_1_maria_suma_excede.jpg` | — |
@@ -390,14 +400,13 @@ Las capturas están en `docs/04_entrega_final/capturas/`. Salen de las evidencia
 
 **Sin captura, a propósito:** activar la cuenta (1.1) y la pantalla de consentimiento (1.2). Las dos exigen una cuenta recién creada, y para no escribir en producción se describen solo con texto.
 
-### Capturas que faltan (3, todas de Luis)
+### Tomadas en producción el 12-dic-2026 para este manual
 
-Ninguna escribe en producción: solo hay que abrir la pantalla y capturarla.
+| Captura | Qué muestra | Sección |
+|---|---|---|
+| `comun_login.png` | Pantalla «Iniciar sesión» | 1.2 |
+| `analista_carga_factores_ok.png` | Vista previa de `PRUEBAHU11_valido.csv`, sin grabar | 2.6 |
+| `admin_verificacion.png` | Pantalla «Verificación en dos pasos», sin el QR ni la clave | 4.1 |
+| `admin_registrar.png` | Diálogo «Registrar usuario» con datos ficticios, sin enviar | 4.5 |
 
-| # | Archivo | Perfil | Qué mostrar | Sección |
-|---|---|---|---|---|
-| 1 | `analista_carga_factores_ok.png` | María | Vista previa de `PRUEBAHU11_valido.csv` (está en `app/src/dev/csv/`) con sus filas «Lista». Capturar **sin** pulsar Grabar y después pulsar Cancelar | 2.6 |
-| 2 | `admin_verificacion.png` | Paula | Pantalla «Verificación en dos pasos» con el campo vacío. Sin el QR ni la clave | 4.1 |
-| 3 | `admin_registrar.png` | Paula | Diálogo «Registrar usuario» con datos ficticios escritos. Capturar **sin** pulsar Registrar y después cerrar el diálogo | 4.5 |
-
-A Cerda (auditor) y a Soto (Andrés) no les queda ninguna: las suyas salieron de las evidencias de la HU-15 y de la HU-14.
+No falta ninguna captura.

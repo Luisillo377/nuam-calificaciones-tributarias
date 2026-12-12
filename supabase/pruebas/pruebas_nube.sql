@@ -2346,6 +2346,53 @@ BEGIN
   END LOOP;
   RESET ROLE;
 
+  -- B11 · La llave vigente (D17) no recorre toda la historia (20261211140000).
+  -- Ningún UPDATE trae la llave en su foto, así que se busca hacia atrás. La
+  -- calificación 170 tiene más de 60 UPDATE después de su único INSERT: antes
+  -- de la migración su página leía 9.647 bloques; con el índice parcial y la
+  -- llave calculada en la vista, 1.143. Tope de 3.000. La bitácora es inmutable,
+  -- así que el caso no cambia; si no hay historia, la prueba falla (no pasa en vacío).
+  SELECT count(*) INTO n FROM bitacora WHERE calificacion_id = 170 AND accion = 'UPDATE';
+  PERFORM t_como(JORGE);
+  SET LOCAL ROLE authenticated;
+  v_json := t_plan($q$
+    SELECT * FROM public.v_bitacora
+     WHERE fecha_hora >= '2026-11-01T03:00Z' AND fecha_hora < '2027-01-01T03:00Z'
+       AND accion = 'UPDATE' AND calificacion_id = 170
+     ORDER BY fecha_hora DESC, id DESC LIMIT 50$q$);
+  RESET ROLE;
+  v_n2 := (v_json #>> '{Plan,Shared Hit Blocks}')::bigint + (v_json #>> '{Plan,Shared Read Blocks}')::bigint;
+  f8 := (v_json #>> '{Plan,Actual Rows}')::numeric;
+  r := r || CASE WHEN n >= 60 AND f8 = 50 AND v_n2 <= 3000
+                 THEN format('OK    B11 la página de UPDATE de la calificación 170 (%s UPDATE en su historia) lee %s bloques (máximo 3.000; antes 9.647)', n, v_n2)
+                 ELSE format('FALLA B11 la página de UPDATE de la calificación 170 lee %s bloques con %s filas (máximo 3.000; mínimo 60 UPDATE en la historia, hay %s)', v_n2, f8, n) END;
+
+  -- B12 · Sesión no vigente: la vista corta al inicio (20261211140000).
+  -- Jorge con un session_id que no existe: mi_rol() es NULL y la RLS da falso.
+  -- Antes, la página de la semana recorría todo el rango antes de devolver 0
+  -- filas (58.649 bloques, 20 s) y la app recibía un 500 por el statement_timeout
+  -- de 8 s. Ahora la condición de la vista se evalúa una vez y no se lee el índice.
+  PERFORM set_config('request.jwt.claim.sub', JORGE, true),
+          set_config('request.jwt.claims', json_build_object('sub', JORGE, 'role', 'authenticated', 'aal', 'aal1',
+                                                            'session_id', 'b1000000-0000-4000-8000-00000000b010')::text, true);
+  SET LOCAL ROLE authenticated;
+  v_json := t_plan($q$
+    WITH pgrst_source AS ( SELECT "public"."v_bitacora".* FROM "public"."v_bitacora"
+      WHERE "public"."v_bitacora"."fecha_hora" >= '2026-12-01T03:00Z' AND "public"."v_bitacora"."fecha_hora" < '2026-12-10T03:00Z'
+      ORDER BY "public"."v_bitacora"."fecha_hora" DESC, "public"."v_bitacora"."id" DESC LIMIT 50 OFFSET 0 ),
+    pgrst_source_count AS ( SELECT 1 FROM "public"."v_bitacora"
+      WHERE "public"."v_bitacora"."fecha_hora" >= '2026-12-01T03:00Z' AND "public"."v_bitacora"."fecha_hora" < '2026-12-10T03:00Z' )
+    SELECT (SELECT pg_catalog.count(*) FROM pgrst_source_count) AS total_result_set,
+           pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), '[]') AS body
+      FROM ( SELECT * FROM pgrst_source ) _postgrest_t$q$);
+  SELECT count(*) INTO n FROM v_bitacora WHERE fecha_hora >= '2026-12-01T03:00Z' AND fecha_hora < '2026-12-10T03:00Z';
+  RESET ROLE;
+  v_n2 := (v_json #>> '{Plan,Shared Hit Blocks}')::bigint + (v_json #>> '{Plan,Shared Read Blocks}')::bigint;
+  f8 := (v_json ->> 'Execution Time')::numeric;
+  r := r || CASE WHEN n = 0 AND v_n2 <= 50 AND f8 < 1000
+                 THEN format('OK    B12 con la sesión no vigente la bitácora devuelve 0 filas leyendo %s bloques en %s ms (máximo 50 bloques y 1 s)', v_n2, round(f8, 1))
+                 ELSE format('FALLA B12 con la sesión no vigente la bitácora devuelve %s filas, lee %s bloques y tarda %s ms (máximo 50 bloques y 1 s)', n, v_n2, round(f8, 1)) END;
+
   -- B8 · Sin JOIN, v_bitacora es una vista simple y Postgres la marca como
   -- actualizable (db:types le genera Insert/Update). Lo que la protege es el
   -- permiso: authenticated solo tiene SELECT. INSERT, UPDATE y DELETE sobre la

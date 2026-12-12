@@ -26,6 +26,6 @@
     "m2:ajuste": "npm run m2:ajuste -w app"
   },
   "devDependencies": {
-    "supabase": "3.1.0"
+    "supabase": "3.5.0"
   }
 }

@@ -1,6 +1,6 @@
 # 4.3 Códigos importantes (borrador)
 
-Esta sección muestra seis fragmentos del código del sistema. Cada uno resuelve un requisito difícil del caso nuam. La ruta y las líneas corresponden a la rama `main` del repositorio al 11-dic-2026. Cada fragmento de base de datos cita la última migración que define esa función, política o trigger, y se comparó con la definición vigente en la nube (`pg_get_functiondef`, `pg_get_triggerdef` y `pg_policies`). Hay un séptimo fragmento reservado para la HU-15, que se agrega cuando entre a `main`.
+Esta sección muestra siete fragmentos del código del sistema. Cada uno resuelve un requisito difícil del caso nuam. La ruta y las líneas corresponden a la rama `main` del repositorio al 11-dic-2026. Cada fragmento de base de datos cita la última migración que define esa función, política o trigger, y se comparó con la definición vigente en la nube (`pg_get_functiondef`, `pg_get_triggerdef` y `pg_policies`).
 
 | # | Fragmento | Requisito | Archivo |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Esta sección muestra seis fragmentos del código del sistema. Cada uno resuelve
 | 4 | Bitácora en bloque para las cargas | HU-11, HU-13 (adenda 16 de D31) | `supabase/migrations/20261210120000_carga_bitacora_en_bloque.sql` |
 | 5 | Carga por lotes con revisión en la base | HU-13 (adendas 15 y 16 de D31) | `app/src/calificaciones/carga.ts` |
 | 6 | Decimales exactos leídos como texto | RNF-02 | `app/src/lib/formato.ts` y `app/src/lib/csv.ts` |
-| 7 | `neutralizarFormula` (pendiente) | HU-15 | Se agrega cuando el PR de la HU-15 entre a `main` |
+| 7 | Fórmulas neutralizadas en la exportación CSV | HU-15, RF-19, OWASP A03-c | `app/src/lib/csv.ts` y `app/src/calificaciones/exportar.ts` |
 
 ---
 
@@ -236,8 +236,45 @@ En la base, los valores son `NUMERIC(18,8)`. Al leerlos, la bitácora los devuel
 - Un error de redondeo en un factor tributario cambia el crédito que recibe el inversionista.
 - Lo comprueban la prueba B3f (la vista entrega `"0.40000000"` y `"9999999999.99999999"` como texto) y las pruebas de `formato.test.ts` y `csv.test.ts`.
 
-## 7. `neutralizarFormula` (HU-15, pendiente)
+## 7. Fórmulas neutralizadas en la exportación CSV
 
-Este fragmento se completa cuando el PR de la HU-15 (exportación CSV del auditor) entre a `main`. Debe mostrar:
-- cómo una celda que empieza con `=`, `+`, `-` o `@` se exporta de forma que Excel no la ejecute como fórmula (inyección CSV);
-- la ruta y las líneas definitivas en `main`.
+**Rutas:**
+- `app/src/lib/csv.ts`, líneas 109 a 117;
+- `app/src/calificaciones/exportar.ts`, líneas 44 a 55.
+
+```ts
+const PELIGROSOS = ['=', '+', '-', '@', '\t', '\r']
+
+/** HU-15 · OWASP A03-c (Código 6 EV2): evita que Excel ejecute una celda como fórmula (CSV injection). */
+export function neutralizarFormula(valor: string): string {
+  if (valor.length > 0 && PELIGROSOS.includes(valor[0])) {
+    return `'${valor}`
+  }
+  return valor
+}
+
+// exportar.ts, líneas 44 a 55
+/** Escapado RFC 4180 para separador «;»: encierra entre comillas si hay ;, ", CR o LF. */
+export function escaparCeldaCsv(valor: string): string {
+  if (/[;"\r\n]/.test(valor)) {
+    return `"${valor.replace(/"/g, '""')}"`
+  }
+  return valor
+}
+
+/** Aplica neutralización de fórmulas (A03-c) y luego escapado RFC 4180 a una celda de texto. */
+export function celdaTextoCsv(valor: string): string {
+  return escaparCeldaCsv(neutralizarFormula(valor))
+}
+```
+
+**Qué hace.** El auditor exporta las calificaciones a un CSV que abre en Excel (RF-19). Excel ejecuta como fórmula cualquier celda que empiece con `=`, `+`, `-` o `@`, aunque venga en un CSV. Para evitarlo:
+- `neutralizarFormula` antepone un apóstrofo cuando el texto empieza con uno de esos caracteres, o con un tabulador o un retorno de carro;
+- Excel muestra entonces el valor como texto y no lo evalúa;
+- `celdaTextoCsv` neutraliza primero y después escapa la celda según RFC 4180, de modo que `=SUM(A1;B1)` sale como `"'=SUM(A1;B1)"`.
+
+Se aplica a todo texto libre del archivo: corredora, mercado, instrumento y descripción. Es el Código 6 del informe EV2, sin cambios.
+
+**Por qué importa:**
+- Una descripción como `=HYPERLINK("http://evil.example","clic")`, grabada por una corredora, podría abrir un sitio externo en el equipo del auditor (OWASP A03, amenaza 10 de la Tabla 20 del EV2).
+- Lo comprueban las pruebas de `csv.test.ts` y `exportar.test.tsx` con los vectores `=CMD|' /C calc'!A0`, `+1+1`, `-2+3`, `@SUM(1+1)`, tabulador y retorno de carro, y también que un `-` en medio del texto no se toque.

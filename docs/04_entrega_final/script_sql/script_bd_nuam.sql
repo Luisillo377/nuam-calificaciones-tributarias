@@ -1,8 +1,8 @@
 -- =====================================================================
 -- Script SQL único (DDL + DML) · Mantenedor de Calificaciones Tributarias nuam
 -- Asignatura: INACAP TIHV43 · Entrega Final (EVA 4, ítem 5 y sección 4.2)
--- Fecha (última migración): 2026-12-11 (20261211140000_bitacora_llave_indice.sql)
--- Contenido: 33 migraciones de supabase/migrations/ en orden + supabase/seed.sql
+-- Fecha (última migración): 2026-12-12 (20261212120000_quitar_llave_vigente.sql)
+-- Contenido: 34 migraciones de supabase/migrations/ en orden + supabase/seed.sql
 -- Regenerar con: npm run db:script
 --
 -- REQUISITOS ANTES DE EJECUTAR (en un proyecto Supabase nuevo):
@@ -7038,6 +7038,22 @@ SELECT b.id,
 -- Los permisos se conservan con CREATE OR REPLACE; se repiten por claridad (20261209120000).
 REVOKE ALL ON public.v_bitacora FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.v_bitacora TO authenticated;
+
+-- ===== 20261212120000_quitar_llave_vigente.sql =====
+-- =====================================================================
+-- HU-03 · Bitácora: se quita bitacora_llave_vigente (código muerto)
+--
+-- Desde 20261211140000, v_bitacora calcula la llave vigente (D17) con
+-- subconsultas propias y ya no llama a esta función. Nada más la usa: ni otra
+-- vista, ni otra función, ni la app (database.types.ts solo la listaba).
+-- Quitarla evita que existan dos copias de la regla D17 que puedan divergir.
+--
+-- DROP sin CASCADE: si algún objeto todavía dependiera de ella, la migración
+-- falla en vez de borrar ese objeto en silencio.
+-- La regla D17 sigue probada por B3c, B3d, B3e y B11 en pruebas_nube.sql.
+-- =====================================================================
+
+DROP FUNCTION public.bitacora_llave_vigente(public.bitacora, text);
 
 -- ===== seed.sql =====
 -- =====================================================================

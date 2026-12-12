@@ -293,7 +293,7 @@ El frontend se publica en **Vercel**; el backend sigue siendo el proyecto Supaba
   2. **Encabezados de seguridad** en todas las respuestas: `Content-Security-Policy` (solo scripts, estilos, fuentes e imágenes del propio sitio, y conexiones solo a nuestro Supabase), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `Permissions-Policy` (sin cámara, micrófono ni ubicación). Si la app empieza a cargar algo de otro dominio, hay que agregarlo a la CSP o el navegador lo bloqueará.
 - **Después del primer despliegue** (dueño del proyecto): agregar la URL de producción a *Site URL* / *Redirect URLs* de Supabase Auth (`…/activar-cuenta`) y a `ORIGENES_APP` de la Edge Function `admin-crear-usuario` (ver la sección anterior); si no, el enlace de activación y el registro de usuarios no funcionan desde el sitio publicado.
 
-URL de producción: (pendiente)
+URL de producción: https://nuam-calificaciones-tributarias.vercel.app
 
 ---
 

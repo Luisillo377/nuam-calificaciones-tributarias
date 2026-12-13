@@ -327,6 +327,7 @@ Registro inalterable de solo inserción (`append-only`, RNF-05) que audita todo 
   - `accion IN ('INSERT', 'UPDATE', 'DELETE')`
 - **Índices:**
   - `ix_bitacora_calif_id (calificacion_id, id)` (reemplazó a `ix_bitacora_calif` en `20261114024232_bitacora_consulta.sql`)
+  - `ix_bitacora_calif_llave (calificacion_id, id) WHERE valor_nuevo ?| array['instrumento', 'mercado', 'ejercicio', 'secuencia_evento']` (índice parcial agregado en `20261211140000_bitacora_llave_indice.sql` para resolver la llave vigente en `v_bitacora`)
   - `ix_bitacora_fecha_id (fecha_hora DESC, id DESC) INCLUDE (accion, corredor_id, usuario_id, calificacion_id)` (índice cubriente que reemplazó a `ix_bitacora_fecha` en `20261209120000_bitacora_conteo_sin_fila.sql`)
   - `ix_bitacora_usuario (usuario_id)`
   - `ix_bitacora_corredor (corredor_id)`
